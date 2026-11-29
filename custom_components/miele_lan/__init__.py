@@ -500,8 +500,11 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             },
             group_id=group_id,
             exclude_ha_fab=ha_fab,
+            # Quiet: an appliance that stays off fails this every check, and
+            # its unavailable entities already say so (like #102 for polls).
             probe=lambda ip: signed_get_fabs(
                 ip=ip, group_id_hex=group_id, group_key_hex=group_key,
+                failure_level=logging.DEBUG,
             ),
             zeroconf=shared_zc,
             create_task=lambda coro, name: entry.async_create_background_task(

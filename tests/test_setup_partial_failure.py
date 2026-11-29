@@ -225,3 +225,32 @@ def test_watcher_gets_the_known_addresses_of_missed_appliances(monkeypatch) -> N
     # the enrolled address of the one whose first refresh failed. Not the
     # working appliance's.
     assert seen == [{off: "203.0.113.3", FLAKY: "203.0.113.2"}]
+
+
+def test_watcher_probes_quietly(monkeypatch) -> None:
+    """An appliance that stays off fails every periodic check; each failure
+    must log at debug, not warn every 10 minutes."""
+    import logging
+
+    probes: list = []
+    levels: list[int] = []
+
+    class _ProbeWatcher(_Watcher):
+        def __init__(self, *, probe, **kwargs) -> None:
+            super().__init__(**kwargs)
+            probes.append(probe)
+
+    async def _signed_get_fabs(*, ip, group_id_hex, group_key_hex, failure_level):
+        levels.append(failure_level)
+        return []
+
+    _patch_setup(monkeypatch, watcher=_ProbeWatcher)
+    monkeypatch.setattr(miele_lan, "signed_get_fabs", _signed_get_fabs)
+
+    async def _main():
+        assert await miele_lan._setup_cloud(_Hass(), _Entry()) is True
+        await probes[0]("203.0.113.2")
+
+    asyncio.run(_main())
+
+    assert levels == [logging.DEBUG]

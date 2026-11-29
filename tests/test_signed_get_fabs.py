@@ -68,3 +68,16 @@ def test_failure_is_logged_with_the_reason(monkeypatch, caplog):
         fabs = _run(enrollment_mod.signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
     assert fabs == [] and len(calls) == 2
     assert any("OSError" in r.getMessage() and "no route" in r.getMessage() for r in caplog.records)
+
+
+def test_failure_can_be_logged_quietly(monkeypatch, caplog):
+    """The recovery watcher re-checks an appliance that is switched off every
+    10 minutes; each failure is expected and must not be a warning."""
+    client, _ = _fake_client([OSError("no route"), OSError("no route")])
+    monkeypatch.setattr(enrollment_mod, "MieleLanClient", client)
+    with caplog.at_level(logging.DEBUG, logger=enrollment_mod.__name__):
+        fabs = _run(enrollment_mod.signed_get_fabs(
+            ip="10.0.0.5", group_id_hex="A", group_key_hex="B", failure_level=logging.DEBUG,
+        ))
+    assert fabs == []
+    assert [r.levelno for r in caplog.records if "no route" in r.getMessage()] == [logging.DEBUG]

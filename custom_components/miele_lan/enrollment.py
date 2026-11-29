@@ -770,7 +770,11 @@ async def mdns_discover_household(
 
 
 async def signed_get_fabs(
-    *, ip: str, group_id_hex: str, group_key_hex: str
+    *,
+    ip: str,
+    group_id_hex: str,
+    group_key_hex: str,
+    failure_level: int = logging.WARNING,
 ) -> list[str]:
     """Signed GET /Devices to learn the fab number(s) at this IP.
 
@@ -778,6 +782,10 @@ async def signed_get_fabs(
     first request (it has to wake its network module), so a single short
     attempt reports "no devices" for a household whose key is fine. Try twice
     with a generous timeout and keep the reason of the last failure visible.
+
+    `failure_level` is the level that failure is logged at. Setup wants a
+    warning; the recovery watcher's repeated checks of an appliance that is
+    switched off pass DEBUG, since failing there is the expected outcome.
     """
     err: Exception | None = None
     for _attempt in range(2):
@@ -789,7 +797,8 @@ async def signed_get_fabs(
                 return [k for k in devices.keys() if k]
         except Exception as exc:  # noqa: BLE001
             err = exc
-    _LOGGER.warning(
+    _LOGGER.log(
+        failure_level,
         "[%s] signed GET /Devices failed: %s: %s",
         ip, type(err).__name__, err,
     )
