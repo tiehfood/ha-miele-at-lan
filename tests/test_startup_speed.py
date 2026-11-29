@@ -37,11 +37,7 @@ def _run_enroll_all(monkeypatch, devices, static, *, barrier=None):
             subscriptions_ok=["/State/"], enrolled_at=0.0,
         )
 
-    async def _no_refine(failed, **_kwargs):
-        return failed
-
     monkeypatch.setattr(enrollment_mod, "enroll_device", _slow_enroll_device)
-    monkeypatch.setattr(enrollment_mod, "_refine_failure_reasons", _no_refine)
 
     start = time.monotonic()
     result = asyncio.run(enroll_all(

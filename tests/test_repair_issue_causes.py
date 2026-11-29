@@ -15,7 +15,6 @@ from asyncmiele.exceptions.network import (
     ResponseError,
 )
 
-from custom_components.miele_lan import enrollment as enrollment_mod
 from custom_components.miele_lan.enrollment import (
     DeviceIpResolver,
     enroll_all,
@@ -46,12 +45,7 @@ def test_an_answer_that_refuses_is_not_transient(err) -> None:
     assert not is_transient_failure(err)
 
 
-def test_an_appliance_without_an_address_is_transient(monkeypatch) -> None:
-    async def _no_refine(failed, **_kwargs):
-        return failed
-
-    monkeypatch.setattr(enrollment_mod, "_refine_failure_reasons", _no_refine)
-
+def test_an_appliance_without_an_address_is_transient() -> None:
     result = asyncio.run(enroll_all(
         [{"fabNr": "000100000001"}],
         group_id_hex="00" * 8,

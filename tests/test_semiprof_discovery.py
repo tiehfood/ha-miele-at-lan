@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT))
 from custom_components.miele_lan import enrollment as enrollment_mod  # noqa: E402
 from custom_components.miele_lan.const import MIELE_SERVICE_TYPES  # noqa: E402
 from custom_components.miele_lan.enrollment import (  # noqa: E402
-    _mdns_groups_by_hostname,
     mdns_discover_household,
     mdns_household_ids,
 )
@@ -118,17 +117,6 @@ def test_household_ids_include_semiprofessional_only_household(monkeypatch) -> N
     groups = asyncio.run(mdns_household_ids(timeout=0, zeroconf=_FakeZeroconf()))
 
     assert groups == {GROUP}
-
-
-def test_groups_by_hostname_include_semiprofessional(monkeypatch) -> None:
-    _patch_browser(monkeypatch)
-
-    hostnames = asyncio.run(_mdns_groups_by_hostname(timeout=0, zeroconf=_FakeZeroconf()))
-
-    assert hostnames == {
-        "miele-001d63fffe0a0a01.local": GROUP,
-        "miele-001d63fffe0a0a02.local": GROUP,
-    }
 
 
 def test_push_listener_advertises_under_every_service_type() -> None:

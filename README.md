@@ -308,8 +308,7 @@ If you cannot fix the network, enter static IP addresses under [Configure](#opti
 1. Look under **Settings** > **System** > **Repairs** for "Miele appliance(s) could not be enrolled". It names each appliance by its fab (serial) number and gives the reason.
 2. **"no LAN IP found"**: Home Assistant cannot find the appliance on the network. See [Appliance not found](#appliance-not-found-or-setup-fails), or enter its IP address under [Configure](#optional-configure).
 3. **"signed verify failed"**: the appliance is offline, or it is in a different household.
-4. **"not commissioned into any household"**: the appliance was never fully added to your Miele household. On the appliance, open the settings menu, go to **Miele@home**, reset it, and add it again in the Miele app. Then reload Miele@LAN.
-5. **"belongs to household …, but this entry is …"**: the appliance is in a different Miele household. See the next question.
+4. **The log says "this LAN has Miele appliance(s) in household …, which is not this entry's household …"**: an appliance on your network is in a different Miele household. If it is yours, see the next question. It can also be a neighbour's appliance.
 
 If the missing appliance is your only one, there is no Repairs entry. Check the log instead (see [Getting help](#getting-help)).
 
