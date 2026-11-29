@@ -21,12 +21,17 @@ from custom_components.miele_lan.enrollment import (  # noqa: E402
     enroll_all,
 )
 
-SLOW = 0.3
+# Generous: only reached when enrolment runs one appliance at a time, in
+# which case the barrier below never fills and the test fails instead of
+# hanging.
+NOT_CONCURRENT = 5.0
 
 
-def _run_enroll_all(monkeypatch, devices, static):
+def _run_enroll_all(monkeypatch, devices, static, *, barrier=None):
     async def _slow_enroll_device(*, fab, host_ip, **_kwargs):
-        await asyncio.sleep(SLOW)
+        if barrier is not None:
+            # Every resolvable appliance must be in flight at once to pass.
+            await asyncio.wait_for(barrier.wait(), NOT_CONCURRENT)
         return EnrolledDevice(
             fab=fab, host_ip=host_ip, route=fab, supervision_ok=False,
             subscriptions_ok=["/State/"], enrolled_at=0.0,
@@ -56,10 +61,13 @@ def test_enroll_all_waits_for_the_slowest_appliance_not_the_sum(monkeypatch) -> 
     devices = [{"fabNr": f"00000000000{i}"} for i in range(1, 5)]
     static = {d["fabNr"]: f"203.0.113.{i}" for i, d in enumerate(devices, start=1)}
 
-    result, elapsed = _run_enroll_all(monkeypatch, devices, static)
+    # Proves the overlap without timing it: no appliance finishes until all
+    # four have started.
+    barrier = asyncio.Barrier(len(devices))
+
+    result, _ = _run_enroll_all(monkeypatch, devices, static, barrier=barrier)
 
     assert [e.fab for e in result.enrolled] == [d["fabNr"] for d in devices]
-    assert elapsed < SLOW * 2, f"took {elapsed:.2f}s for 4 appliances"
 
 
 def test_enroll_all_keeps_unresolvable_appliances_as_failures(monkeypatch) -> None:
@@ -87,7 +95,9 @@ def test_resolver_answers_unknown_fab_without_an_mdns_browse() -> None:
 
     assert known == "203.0.113.1"
     assert unknown is None
-    assert elapsed < 0.1
+    # The browse it replaces took 4 s; anything well under that is fine and
+    # leaves room for a busy runner.
+    assert elapsed < 1.0
 
 
 class _FakeRaw:

@@ -6,7 +6,6 @@ tests pin how setup schedules the per-appliance work, not what that work does.
 
 import asyncio
 import sys
-import time
 from pathlib import Path
 from types import MappingProxyType
 
@@ -24,7 +23,11 @@ from homeassistant.exceptions import ConfigEntryNotReady  # noqa: E402
 
 WASHER = "000100000001"
 DRYER = "000100000002"
-SLOW = 0.3
+# Generous bounds that only matter when the code under test is wrong: a
+# refresh waiting for one that never starts, or setup waiting for a sweep
+# that never ends. They are not how long the passing case takes.
+NOT_CONCURRENT = 5.0
+SETUP_TIMEOUT = 5.0
 
 
 def _enrolled(fab: str, ip: str) -> EnrolledDevice:
@@ -141,18 +144,27 @@ def _patch_setup(monkeypatch, *, refresh, cleanup=None) -> list[str]:
 
 
 def test_first_refresh_waits_for_the_slowest_appliance_not_the_sum(monkeypatch) -> None:
+    barrier: asyncio.Barrier | None = None
+
     async def _refresh(fab: str) -> None:
-        # The washer finishes last, so the order check below is meaningful.
-        await asyncio.sleep(SLOW if fab == WASHER else SLOW * 0.8)
+        # Proves the overlap without timing it: neither refresh finishes until
+        # both have started, which sequential refreshes never reach.
+        assert barrier is not None
+        await asyncio.wait_for(barrier.wait(), NOT_CONCURRENT)
+        if fab == WASHER:
+            # The washer finishes last, so the order check below is meaningful.
+            for _ in range(5):
+                await asyncio.sleep(0)
 
     events = _patch_setup(monkeypatch, refresh=_refresh)
     hass = _Hass()
 
-    start = time.monotonic()
-    assert asyncio.run(miele_lan._setup_cloud(hass, _Entry())) is True
-    elapsed = time.monotonic() - start
+    async def _main() -> bool:
+        nonlocal barrier
+        barrier = asyncio.Barrier(2)
+        return await miele_lan._setup_cloud(hass, _Entry())
 
-    assert elapsed < SLOW * 1.4, f"took {elapsed:.2f}s, refreshes ran one after another"
+    assert asyncio.run(_main()) is True
     assert events == [f"refreshed {DRYER}", f"refreshed {WASHER}"]
     bundle = hass.data[miele_lan.DOMAIN]["entry1"]
     # Enrollment order, not the order the refreshes finished in.
@@ -165,7 +177,7 @@ def test_a_failed_first_refresh_lets_the_others_finish_before_closing_clients(
     async def _refresh(fab: str) -> None:
         if fab == WASHER:
             raise ConfigEntryNotReady("HTTP error 404: API error for /State")
-        await asyncio.sleep(SLOW)
+        await asyncio.sleep(0.05)
 
     events = _patch_setup(monkeypatch, refresh=_refresh)
 
@@ -196,7 +208,7 @@ def test_setup_does_not_wait_for_the_stale_subscription_sweep(monkeypatch) -> No
     entry = _Entry()
 
     async def _main() -> None:
-        ok = await asyncio.wait_for(miele_lan._setup_cloud(_Hass(), entry), SLOW)
+        ok = await asyncio.wait_for(miele_lan._setup_cloud(_Hass(), entry), SETUP_TIMEOUT)
         assert ok is True
         for _ in range(10):  # let the background sweep start
             await asyncio.sleep(0)
