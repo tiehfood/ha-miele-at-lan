@@ -174,7 +174,7 @@ def _discover(monkeypatch, infos: dict[str, _FakeServiceInfo], fabs_by_ip: dict[
         probed_ips.append(ip)
         return fabs_by_ip.get(ip, [])
 
-    monkeypatch.setattr(enrollment_mod, "_signed_get_fabs", _fake_signed_get_fabs)
+    monkeypatch.setattr(enrollment_mod, "signed_get_fabs", _fake_signed_get_fabs)
 
     results = asyncio.run(mdns_discover_household(
         GROUP, "00" * 64, timeout=0, zeroconf=_FakeAsyncZeroconf(infos), **kwargs
@@ -333,7 +333,7 @@ def test_signed_get_fabs_probes_run_concurrently(monkeypatch) -> None:
         await asyncio.sleep(probe_delay)
         return []
 
-    monkeypatch.setattr(enrollment_mod, "_signed_get_fabs", _slow_signed_get_fabs)
+    monkeypatch.setattr(enrollment_mod, "signed_get_fabs", _slow_signed_get_fabs)
 
     start = time.monotonic()
     asyncio.run(mdns_discover_household(

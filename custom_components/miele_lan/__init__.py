@@ -42,11 +42,11 @@ from .coordinator import MieleLanCoordinator
 from .enrollment import (
     DeviceIpResolver,
     EnrolledDevice,
-    _signed_get_fabs,
     cleanup_stale_subscriptions,
     enroll_all,
     mdns_discover_household,
     mdns_household_ids,
+    signed_get_fabs,
 )
 from .enrollment_report import FailedDevice, issue_translation_placeholders, summary_line
 from .recovery import MissedApplianceWatcher, note_setup_result
@@ -500,7 +500,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             },
             group_id=group_id,
             exclude_ha_fab=ha_fab,
-            probe=lambda ip: _signed_get_fabs(
+            probe=lambda ip: signed_get_fabs(
                 ip=ip, group_id_hex=group_id, group_key_hex=group_key,
             ),
             zeroconf=shared_zc,

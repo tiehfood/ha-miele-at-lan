@@ -736,13 +736,13 @@ async def mdns_discover_household(
     )
 
     # Signed GET /Devices on each hit to learn the actual fab number(s), all at
-    # once: _signed_get_fabs() retries once with a 15s timeout, and awaiting
+    # once: signed_get_fabs() retries once with a 15s timeout, and awaiting
     # the hits one after another would add up to 30s per unreachable appliance
     # on top of every other hit's probe.
     hit_list = list(hits.values())
     fabs_per_hit = await asyncio.gather(
         *(
-            _signed_get_fabs(
+            signed_get_fabs(
                 ip=hit["ip"], group_id_hex=group_id_hex, group_key_hex=group_key_hex
             )
             for hit in hit_list
@@ -769,7 +769,7 @@ async def mdns_discover_household(
     return results
 
 
-async def _signed_get_fabs(
+async def signed_get_fabs(
     *, ip: str, group_id_hex: str, group_key_hex: str
 ) -> list[str]:
     """Signed GET /Devices to learn the fab number(s) at this IP.
@@ -804,5 +804,6 @@ __all__ = [
     "enroll_device",
     "enroll_all",
     "mdns_discover_household",
+    "signed_get_fabs",
     "PUSH_RESOURCES",
 ]
