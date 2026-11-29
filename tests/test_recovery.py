@@ -275,19 +275,29 @@ def test_gap_grows_once_per_recovery_reload_not_per_setup(monkeypatch) -> None:
     assert hass.data[DATA_RECOVERY_RELOADS]["entry1"].gap == 2 * MIN_RELOAD_GAP
 
 
-def test_gap_starts_over_once_the_appliance_is_back(monkeypatch) -> None:
+def test_gap_keeps_growing_while_another_appliance_is_missing(monkeypatch) -> None:
+    """Two appliances that take turns being missed: each recovery reload
+    brings back the one it was for and misses the other. Starting over each
+    time would reload the entry every MIN_RELOAD_GAP."""
     clock = _Clock(monkeypatch)
     hass = _FakeHass()
     _setup_then_push_until_reload(hass, clock, {MISSING})
     _setup_then_push_until_reload(hass, clock, {MISSING})
     assert hass.data[DATA_RECOVERY_RELOADS]["entry1"].gap == 2 * MIN_RELOAD_GAP
 
-    # This reload brought it back; another appliance is still missing.
+    # This reload brought MISSING back, but another appliance is missing now.
     note_setup_result(hass, "entry1", {"000100000003"})
-    assert hass.data[DATA_RECOVERY_RELOADS]["entry1"].gap == MIN_RELOAD_GAP
+    assert hass.data[DATA_RECOVERY_RELOADS]["entry1"].gap == 4 * MIN_RELOAD_GAP
 
-    # A setup with nothing missing forgets the history altogether.
+
+def test_gap_starts_over_once_nothing_is_missing(monkeypatch) -> None:
+    clock = _Clock(monkeypatch)
+    hass = _FakeHass()
+    _setup_then_push_until_reload(hass, clock, {MISSING})
+    _setup_then_push_until_reload(hass, clock, {MISSING})
+
     note_setup_result(hass, "entry1", set())
+
     assert "entry1" not in hass.data[DATA_RECOVERY_RELOADS]
 
 

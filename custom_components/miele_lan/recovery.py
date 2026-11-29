@@ -21,10 +21,11 @@ normal setup path:
 
 Reloads are rate-limited per config entry, and the limit is kept across the
 reloads themselves. The gap starts at `MIN_RELOAD_GAP` and doubles, up to
-`MAX_RELOAD_GAP`, after every recovery reload that did not bring its
-appliance back (see `note_setup_result`). An appliance that pushes but keeps
-failing its first refresh therefore cannot make the integration reload, and
-take every appliance unavailable, every few minutes.
+`MAX_RELOAD_GAP`, after every recovery reload that left any appliance
+missing, and starts over only once none is (see `note_setup_result`). An
+appliance that pushes but keeps failing its first refresh, or two that take
+turns being missed, therefore cannot make the integration reload, and take
+every appliance unavailable, every few minutes.
 
 A reload briefly makes every appliance's entities unavailable. Adding the
 missed appliance's coordinator and entities in place would avoid that, but
@@ -71,15 +72,16 @@ def note_setup_result(
     entry_id: str,
     missing: set[str],
     *,
-    min_gap: float = MIN_RELOAD_GAP,
     max_gap: float = MAX_RELOAD_GAP,
 ) -> None:
     """Called at the end of every setup with the appliances it missed.
 
-    After a recovery reload that did not bring its appliance back, the gap
-    before the next one doubles; once that appliance is back, it starts
-    over. Each recovery reload is judged once, so a manual reload in between
-    does not grow the gap again.
+    After a recovery reload that left any appliance missing, the gap before
+    the next one doubles, even if the appliance it was for came back: two
+    appliances that take turns being missed would otherwise reload the entry
+    every `MIN_RELOAD_GAP`. Only a setup that misses nothing starts it over. Each
+    recovery reload is judged once, so a manual reload in between does not
+    grow the gap again.
     """
     reloads: dict[str, RecoveryReloads] = hass.data.setdefault(DATA_RECOVERY_RELOADS, {})
     state = reloads.get(entry_id)
@@ -90,15 +92,11 @@ def note_setup_result(
         return
     if not state.pending:
         return
-    still_missing = state.pending & missing
-    if still_missing:
-        state.gap = min(state.gap * 2, max_gap)
-        _LOGGER.info(
-            "the recovery reload did not bring back %s — the next one waits "
-            "at least %.0f min", ", ".join(sorted(still_missing)), state.gap / 60,
-        )
-    else:
-        state.gap = min_gap
+    state.gap = min(state.gap * 2, max_gap)
+    _LOGGER.info(
+        "after the recovery reload, %s still missing — the next one waits "
+        "at least %.0f min", ", ".join(sorted(missing)), state.gap / 60,
+    )
     state.pending = frozenset()
 
 
