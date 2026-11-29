@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .const import DOMAIN, MIELE_SERVICE_TYPES
+from .push_listener import DEFAULT_DEVICE_TYPE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -213,6 +214,10 @@ class MissedApplianceWatcher:
             for k, v in (info.properties or {}).items()
         }
         if (props.get("group") or "").upper() != self._group_id:
+            return
+        if props.get("devicetype") == str(DEFAULT_DEVICE_TYPE):
+            # Another Home Assistant's push listener in this household: not
+            # our fab, but never an appliance either (same check as discovery).
             return
         ips = [ip for ip in info.parsed_addresses() if ip not in self._enrolled_ips]
         if not ips:

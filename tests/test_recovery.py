@@ -45,8 +45,10 @@ class _FakeHass:
 
 
 class _Info:
-    def __init__(self, ip: str, group: str = GROUP) -> None:
+    def __init__(self, ip: str, group: str = GROUP, devicetype: int | None = None) -> None:
         self.properties = {b"group": group.encode()}
+        if devicetype is not None:
+            self.properties[b"devicetype"] = str(devicetype).encode()
         self._ip = ip
 
     def parsed_addresses(self) -> list[str]:
@@ -158,22 +160,36 @@ def test_announcement_of_missed_appliance_reloads(monkeypatch) -> None:
 
 
 def test_announcements_that_cannot_be_a_missed_appliance_are_not_probed(monkeypatch) -> None:
+    from custom_components.miele_lan.push_listener import DEFAULT_DEVICE_TYPE
+
     names = {
         "Miele WWV980._mieleathome._tcp.local.": _Info(ENROLLED_IP),
         f"Miele G7000.{SEMIPROF}": _Info("203.0.113.9", group="AAAAAAAAAAAAAAAA"),
         f"HomeAssistant {HA_FAB}.{SEMIPROF}": _Info("203.0.113.226"),
+        # Another Home Assistant's push listener in the same household: not
+        # our fab, but it advertises the listener's device type.
+        f"HomeAssistant 000999000077.{SEMIPROF}": _Info(
+            "203.0.113.227", devicetype=DEFAULT_DEVICE_TYPE,
+        ),
     }
     _patch_browser(monkeypatch, list(names))
+    probed: list[str] = []
+
+    async def _probe(ip):
+        probed.append(ip)
+        return []
+
     hass = _FakeHass()
 
     async def _main():
-        watcher = _watcher(hass, zeroconf=_FakeZeroconf(names))
+        watcher = _watcher(hass, probe=_probe, zeroconf=_FakeZeroconf(names))
         await watcher.async_start()
         await asyncio.sleep(0.05)
         await watcher.async_stop()
 
     _run(_main)
 
+    assert probed == []
     assert hass.config_entries.reloads == []
 
 
