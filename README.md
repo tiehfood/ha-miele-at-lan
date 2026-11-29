@@ -327,11 +327,12 @@ Check the log (see [Getting help](#getting-help)).
 
 ### My country is not in the list
 
-Pick the country your Miele **account** is registered in. 50 countries are supported:
+Pick the country your Miele **account** is registered in. 66 countries are supported:
 
 ```
-ae at au be bg br ca ch cl cn cy cz de dk ee es fi fr gb gr hk hr hu ie il in it jp
-kr lt lu lv mx my nl no nz pl pt ro rs se sg si sk th tr ua us za
+ae ar at au be bg br ca ch cl cn co cy cz de dk ee eg es fi fr gb ge gr gt hk hr hu
+id ie il in is it jp kr kw lb lt lu lv md mt mx my ng nl no nz pa ph pl pt qa ro rs
+sa se sg si sk th tr ua us za
 ```
 
 If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the country.

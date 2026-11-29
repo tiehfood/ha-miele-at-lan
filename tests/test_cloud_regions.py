@@ -56,7 +56,21 @@ def test_apk_extracted_ids_unchanged() -> None:
 
 
 def test_tables_cover_the_same_countries() -> None:
-    assert set(cloud.CONSUMER_CLIENT_IDS) == set(cloud.GIGYA_DC_BY_COUNTRY)
+    assert set(cloud.CONSUMER_CLIENT_IDS) == (
+        set(cloud.GIGYA_DC_BY_COUNTRY) | set(cloud.IMPORTER_REGION_BY_COUNTRY)
+    )
+    assert not set(cloud.GIGYA_DC_BY_COUNTRY) & set(cloud.IMPORTER_REGION_BY_COUNTRY)
+
+
+def test_importer_countries_share_one_client_id() -> None:
+    # /V3/Locales (checked 2026-11-29) lists 17 importer organisations on one
+    # login tenant; Indonesia and the Philippines are the two on the AS backend.
+    importers = cloud.IMPORTER_REGION_BY_COUNTRY
+    assert len(importers) == 17
+    for cc in importers:
+        assert cloud.CONSUMER_CLIENT_IDS[cc] == cloud.IMPORTER_CLIENT_ID, cc
+    assert {cc for cc, region in importers.items() if region == "AS"} == {"id", "ph"}
+    assert set(importers.values()) <= set(cloud.REST_HOST_BY_REGION)
 
 
 def test_country_codes_are_lowercase_iso_alpha2() -> None:
@@ -78,6 +92,7 @@ def test_regions_that_were_previously_unreachable_are_present() -> None:
 @pytest.mark.parametrize("cc,expected_first", [
     ("au", "AS"), ("nz", "AS"), ("sg", "AS"), ("my", "AS"), ("th", "AS"),
     ("de", "EU"), ("gb", "EU"), ("us", "EU"), ("za", "EU"),
+    ("id", "AS"), ("ph", "AS"), ("il", "EU"), ("ar", "EU"),
 ])
 def test_region_candidates_order(cc: str, expected_first: str) -> None:
     assert cloud.region_candidates(cc)[0] == expected_first

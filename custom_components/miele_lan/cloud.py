@@ -23,6 +23,33 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
+# Countries served by an importer have no MAP tenant. They share one login
+# tenant, at the endpoint /V3/Locales names (see `resolve_oidc`), and the id
+# below is the one that endpoint echoes, kept as the fallback for a failed
+# probe. The value is the REST region /V3/Locales gives the country. Israel is
+# confirmed on a real account (#96); the others are listed as /V3/Locales has
+# them.
+IMPORTER_CLIENT_ID = "PicVDy1_KWKIiaU8KB1Ioc24"
+IMPORTER_REGION_BY_COUNTRY: dict[str, str] = {
+    "ar": "EU",
+    "co": "EU",
+    "eg": "EU",
+    "ge": "EU",
+    "gt": "EU",
+    "id": "AS",
+    "il": "EU",
+    "is": "EU",
+    "kw": "EU",
+    "lb": "EU",
+    "md": "EU",
+    "mt": "EU",
+    "ng": "EU",
+    "pa": "EU",
+    "ph": "AS",
+    "qa": "EU",
+    "sa": "EU",
+}
+
 # Per-country MAP consumer client_ids. Regenerate with
 # `python tools/dump_map_countries.py`: Miele's MAP gateway serves these itself
 # over an unauthenticated redirect, so they no longer have to be lifted out of
@@ -55,10 +82,6 @@ CONSUMER_CLIENT_IDS: dict[str, str] = {
     "hr": "HD4OUUQYAw_5DtVFSe4-rYzR",
     "hu": "2mm2yscHPGJ4tJCVjd6mp-to",
     "ie": "_UU4TA2Iei5eEf0XkYp3ZRKF",
-    # Israel is served by an importer and has no MAP tenant. It logs in at the
-    # endpoint /V3/Locales names (see `resolve_oidc`); this is the id that
-    # endpoint echoes, kept as the fallback for a failed probe.
-    "il": "PicVDy1_KWKIiaU8KB1Ioc24",
     "in": "5KwIy81GoVqNkxkB20OtTNaf",
     "it": "ARQyaYB0ZxLxJ1SJcjJgctuV",
     "jp": "wk4iaS04nYkN4seEsZbKQ2xB",
@@ -84,6 +107,7 @@ CONSUMER_CLIENT_IDS: dict[str, str] = {
     "ua": "bDsz9awSMOt-631KZK2J7dUg",
     "us": "HpsWh2gzgKqRBduPpkZ4Yui9",
     "za": "A0sngQGYP8ZvfZ100eJGZD4M",
+    **dict.fromkeys(IMPORTER_REGION_BY_COUNTRY, IMPORTER_CLIENT_ID),
 }
 
 # Country -> Gigya data centre backing that sales company, from the same probe.
@@ -113,7 +137,6 @@ GIGYA_DC_BY_COUNTRY: dict[str, str] = {
     "hr": "eu1",
     "hu": "eu1",
     "ie": "eu1",
-    "il": "eu1",  # not probed: /V3/Locales puts Israel on the EU backend
     "in": "eu1",
     "it": "eu1",
     "jp": "us1",
@@ -168,8 +191,14 @@ def region_candidates(cc: str) -> list[str]:
     GET against one of two hosts, the caller can just try both and keep whichever
     serves the household. That beats maintaining a country -> region table nobody
     can verify for every market, which is what previously limited setup to the EU.
+
+    An importer country has no MAP redirect; there the region /V3/Locales names
+    decides which backend is asked first.
     """
-    dc = GIGYA_DC_BY_COUNTRY.get(cc.lower(), "eu1")
+    cc = cc.lower()
+    if IMPORTER_REGION_BY_COUNTRY.get(cc) == "AS":
+        return ["AS", "EU"]
+    dc = GIGYA_DC_BY_COUNTRY.get(cc, "eu1")
     return ["AS", "EU"] if dc == "au1" else ["EU", "AS"]
 
 
@@ -682,6 +711,8 @@ async def fetch_pairing_tan(
 
 __all__ = [
     "CONSUMER_CLIENT_IDS",
+    "IMPORTER_CLIENT_ID",
+    "IMPORTER_REGION_BY_COUNTRY",
     "REDIRECT_URI",
     "OAUTH_SCOPE",
     "REST_HOST_BY_REGION",
