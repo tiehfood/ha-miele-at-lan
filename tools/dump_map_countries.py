@@ -111,6 +111,7 @@ def check(rows: list[tuple[str, str, str]]) -> int:
     from custom_components.miele_lan.cloud import (  # noqa: E402
         CONSUMER_CLIENT_IDS,
         GIGYA_DC_BY_COUNTRY,
+        IMPORTER_REGION_BY_COUNTRY,
     )
 
     live_ids = {cc: cid for cc, _, cid in rows}
@@ -123,7 +124,8 @@ def check(rows: list[tuple[str, str, str]]) -> int:
         elif CONSUMER_CLIENT_IDS[cc] != cid:
             print(f"CHANGED  {cc}: cloud.py={CONSUMER_CLIENT_IDS[cc]} MAP={cid}")
             drift += 1
-    for cc in sorted(set(CONSUMER_CLIENT_IDS) - set(live_ids)):
+    # Importer countries log in outside MAP, so MAP not knowing them is expected.
+    for cc in sorted(set(CONSUMER_CLIENT_IDS) - set(live_ids) - set(IMPORTER_REGION_BY_COUNTRY)):
         print(f"STALE    {cc}: in cloud.py but MAP no longer recognises it")
         drift += 1
     for cc, dc in sorted(live_dcs.items()):
