@@ -59,6 +59,7 @@ from .const import (
     DOP1_SWITCHLIGHT_LICHTQUELLE_MAIN,
     DOP1_SWITCHLIGHT_OBJECT_ID,
     DOP1_SWITCHLIGHT_STRUKTUR_VERSION,
+    DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE,
     LAUNDRY_FAMILY,
     OPCODE_LIGHT_OFF,
     OPCODE_LIGHT_ON,
@@ -68,9 +69,11 @@ from .const import (
     PROCESS_ACTION_PAUSE,
     PROCESS_ACTION_START,
     PROCESS_ACTION_STOP,
+    PROGRAM_PARAMETER_TARGET_TEMPERATURE,
     PROGRAM_SELECT_LEAF,
     PROGRAM_SELECT_UNIT,
     RUN_ON_TIME_MINUTES,
+    SELECTION_TYPE_PARAMETER,
     STATUS_IN_USE,
     STATUS_PROGRAMMED,
     STATUS_WAITING_TO_START,
@@ -179,6 +182,33 @@ def build_program_select_payload(current: bytes, program_id: int) -> bytes:
     if off != len(body) or patched != {1, 3}:
         raise ValueError("2/1577 read does not have the expected layout")
     return bytes(body)
+
+
+_DOP2_U16 = 0x05
+_DOP2_U32 = 0x08
+_PARAMETER_FORMATS = {_DOP2_U16: ">H", _DOP2_U32: ">I"}
+
+
+def build_program_parameter_payload(
+    program_id: int, parameter_id: int, dtype: int, value: int
+) -> bytes:
+    """Build the DOP2 2/1577 write that sets one parameter of a programme.
+
+    What the app's oven `PsSelectMessage` sends: attr 1 ProgId (E16), attr 3
+    SelectionType (E8, 2 = parameter), attr 2 the parameter's id (U16) and
+    attr 7 a struct holding only that parameter. An oven answers HTTP 500 to
+    the read object written back, which is what `build_program_select_payload`
+    does for dishwashers (#61).
+    """
+    attributes = (
+        struct.pack(">HBH", 1, 0x07, program_id)
+        + struct.pack(">HBB", 3, 0x04, SELECTION_TYPE_PARAMETER)
+        + struct.pack(">HBH", 2, _DOP2_U16, parameter_id)
+        + struct.pack(">HBHHB", 7, 0x10, 1, parameter_id, dtype)
+        + struct.pack(_PARAMETER_FORMATS[dtype], value)
+    )
+    header = struct.pack(">HHHHH", PROGRAM_SELECT_UNIT, PROGRAM_SELECT_LEAF, 0, 0, 4)
+    return struct.pack(">H", len(header) + len(attributes)) + header + attributes
 
 
 def _check_dishwasher_precondition(state: dict[str, Any], action: int) -> str | None:
@@ -383,6 +413,33 @@ def _decrypt_body(raw: bytes, signature: bytes, group_key: bytes, resource: str)
     return plain.rstrip(b"\x20")
 
 
+def _plain_body(raw: bytes, sig_header: str | None, group_key: bytes, resource: str) -> bytes:
+    """A response body as sent, or decrypted when it came with a signature."""
+    if not sig_header:
+        return raw  # unencrypted error/text body
+    sig_hex = sig_header.split(":", 1)[1]
+    if len(sig_hex) % 2:
+        sig_hex = "0" + sig_hex
+    return _decrypt_body(raw, binascii.a2b_hex(sig_hex), group_key, resource)
+
+
+def _error_code(
+    raw: bytes, sig_header: str | None, group_key: bytes, resource: str
+) -> int | None:
+    """The code of a refused request, if its body is `{"Error": n}`.
+
+    The appliance says there why it refused, which the HTTP status alone
+    does not: an oven answers 500 both to a command it cannot run now and
+    to a value outside the programme's range.
+    """
+    try:
+        body = json.loads(_plain_body(raw, sig_header, group_key, resource))
+    except (ValueError, IndexError):
+        return None
+    code = body.get("Error") if isinstance(body, dict) else None
+    return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+
 async def _patched_request_bytes(
     self: MieleClient,
     method: str,
@@ -455,20 +512,14 @@ async def _patched_request_bytes(
             raw = await resp.read()
             status = resp.status
 
+            sig_header = resp.headers.get("X-Signature")
             if status not in allowed_status:
-                raise ResponseError(status, f"API error for {resource}")
+                err = ResponseError(status, f"API error for {resource}")
+                err.error_code = _error_code(raw, sig_header, self.group_key, resource)
+                raise err
             if status == 204 or not raw:
                 return status, b""
-
-            sig_header = resp.headers.get("X-Signature")
-            if not sig_header:
-                return status, raw  # unencrypted error/text body
-
-            sig_hex = sig_header.split(":", 1)[1]
-            if len(sig_hex) % 2:
-                sig_hex = "0" + sig_hex
-            sig_bytes = binascii.a2b_hex(sig_hex)
-            return status, _decrypt_body(raw, sig_bytes, self.group_key, resource)
+            return status, _plain_body(raw, sig_header, self.group_key, resource)
     except asyncio.TimeoutError as exc:
         raise NetworkTimeoutError(str(exc)) from exc
     except aiohttp.ClientError as exc:
@@ -784,6 +835,11 @@ class MieleLanClient:
                     "'Mobile controllable' in the appliance's settings menu and try again."
                 ) from exc
             if status == 500:
+                if getattr(exc, "error_code", None) == DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE:
+                    raise HomeAssistantError(
+                        "The appliance rejected the temperature: it is outside "
+                        "the range the selected programme allows."
+                    ) from exc
                 raise HomeAssistantError(
                     "The appliance rejected the command (HTTP 500). This can happen "
                     "if it isn't in a state that accepts it right now, or if this "
@@ -830,6 +886,23 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"Unexpected programme selection data from the appliance ({exc})."
             ) from exc
+        await self._put_dop2(resource, payload)
+
+    async def set_target_temperature(self, program_id: int, celsius: int) -> None:
+        """Set the target temperature of an oven's selected or running programme.
+
+        One parameter write to DOP2 2/1577 (`build_program_parameter_payload`),
+        with `program_id` taken from /State.ProgramID. On an H7264B (XKM
+        EK037, FW 04.05) it was answered 204 before the start and while the
+        programme ran, where the new temperature applied in place (#61).
+        """
+        payload = build_program_parameter_payload(
+            program_id, PROGRAM_PARAMETER_TARGET_TEMPERATURE, _DOP2_U16, celsius * 100
+        )
+        resource = (
+            f"/Devices/{self._route}/DOP2/"
+            f"{PROGRAM_SELECT_UNIT}/{PROGRAM_SELECT_LEAF}?idx1=0&idx2=0"
+        )
         await self._put_dop2(resource, payload)
 
     # --- light / power convenience ------------------------------------------

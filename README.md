@@ -54,7 +54,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 
 | Appliance | What you can see | What you can control |
 |---|---|---|
-| **Oven** (including steam, combi and microwave ovens) | Status, programme, phase, time remaining, time elapsed, start time, progress, finish time, cavity and core temperature, target temperatures, door, notifications | Stop program, Power, Light, Wake |
+| **Oven** (including steam, combi and microwave ovens) | Status, programme, phase, time remaining, time elapsed, start time, progress, finish time, cavity and core temperature, target temperatures, door, notifications | Stop program, Target temperature, Power, Light, Wake |
 | **Hob** | Status, per cooking zone: power level, residual heat, timer, pot detected. Cooktop timer | — (view only) ¹ |
 | **Dishwasher** | Status, programme, phase, times, progress, finish time, door, notifications. On some models: AutoDos PowerDisk, salt and rinse aid levels, energy and water use ² | Start, Stop (remote), Pause, Resume, Power, Wake, Programme ³ |
 | **Washing machine, tumble dryer, washer-dryer** | Status, programme, phase, times, progress, finish time, door, notifications, target temperature, spin speed, drying step, Smart grid. On some models: TwinDos fill levels and dosage, energy and water use ² | Start, Stop (remote), Wake ⁴ |
@@ -230,7 +230,8 @@ Use the buttons on the appliance's device page.
 - **Washing machine and dryer:** **Start** and **Stop (remote)**.
   Start works when the machine is **Waiting to start**, or when it is **Programmed** and **Mobile Start** is switched on at the machine with no delayed start set.
   Stop works while a programme is waiting to start or running.
-- **Oven:** **Stop program**.
+- **Oven:** **Stop program**, and **Target temperature** to change the temperature of the selected or running programme.
+  It is available while the oven has a programme selected. Each programme has its own temperature range; the oven refuses a value outside it and keeps the old one.
 - **Power:** ovens, dishwashers, coffee systems, dish warmers and some hoods have a **Power** switch.
   If the appliance is in deep standby, Home Assistant wakes it and tries again. A switch can then take a few seconds.
 - **Wake:** wakes the appliance from deep standby so it accepts commands. On washing machines and dryers this also switches the display on.
@@ -346,10 +347,11 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 - **"Stop is not available right now"**: Stop only works while a programme is waiting to start or running.
 - **"The appliance refused this command (HTTP …)"**: the appliance did not accept the command in its current state. Check the points above.
 
-**Power, Stop program and Programme:**
+**Power, Stop program, Target temperature and Programme:**
 
 - **"Remote control was refused"**: switch on **Remote control** / **Mobile controllable** in the appliance's settings menu.
 - **"This appliance's firmware does not accept remote commands over the local API"**: some firmware blocks the Power switch and the programme choice over the home network. There is nothing to fix in Home Assistant. Start, Stop, Wake and Light can still work on these appliances.
+- **"The appliance rejected the temperature"**: the selected programme does not allow this temperature. Choose one inside the range the oven offers for that programme.
 - **"The appliance rejected the command (HTTP 500)"**: the appliance cannot carry out this command right now, or this model does not support it over the home network.
 
 ### The Power switch takes a few seconds

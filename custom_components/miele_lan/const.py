@@ -114,6 +114,14 @@ PROGRAM_SELECT_LEAF = 1577
 # DOP2 GLOBAL_ProgramList leaf — the programmes the appliance offers.
 PROGRAM_LIST_LEAF = 1584
 
+# An oven takes one programme parameter per 2/1577 write: SelectionType 2 and
+# the parameter's id, as the app's oven PsSelectMessage sends it (#61).
+SELECTION_TYPE_PARAMETER = 2
+PROGRAM_PARAMETER_TARGET_TEMPERATURE = 6  # U16, °C × 100
+# `{"Error": n}` in the HTTP 500 an H7264B answers to a temperature outside
+# the range of the selected programme; the old value stays.
+DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE = 29270
+
 # Opcode → label.  Sourced from MieleDop2Structures.UserRequestOven (akappner/MieleRESTServer)
 # and confirmed working on the H7560BP oven via DOP2 writes (light, switch on/off). Not
 # universal: on a G7310 dishwasher (issue #16) the same opcodes answer HTTP 500 and have
@@ -267,6 +275,11 @@ OVEN_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.STEAM_OVEN_MICRO,
     MieleAppliance.DIALOG_OVEN,
     MieleAppliance.STEAM_OVEN_MK2,
+)
+
+# Ovens that heat to a set temperature. A plain microwave only has power levels.
+TARGET_TEMPERATURE_FAMILY: tuple[MieleAppliance, ...] = tuple(
+    t for t in OVEN_FAMILY if t is not MieleAppliance.MICROWAVE
 )
 
 LAUNDRY_FAMILY: tuple[MieleAppliance, ...] = (
