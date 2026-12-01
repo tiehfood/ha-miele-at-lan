@@ -21,6 +21,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -48,7 +49,14 @@ from .enrollment import (
     mdns_household_ids,
     signed_get_fabs,
 )
-from .enrollment_report import FailedDevice, issue_translation_placeholders, summary_line
+from .enrollment_report import (
+    LEGACY_ISSUE_ID_PREFIX,
+    FailedDevice,
+    issue_id,
+    issue_translation_placeholders,
+    summary_line,
+)
+from .entity import model_label
 from .recovery import MissedApplianceWatcher, note_setup_result
 from .push_listener import (
     MielePushListener,
@@ -391,7 +399,11 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not isinstance(result, Exception):
                 continue
             _LOGGER.warning("[%s] first refresh failed, leaving it out: %s", fab, result)
-            refresh_failed.append(FailedDevice(fab=fab, reason=f"first refresh failed: {result}"))
+            # Its key worked a moment ago during enrollment, so this is the
+            # appliance or its connection, not its setup.
+            refresh_failed.append(
+                FailedDevice(fab=fab, reason=f"first refresh failed: {result}", transient=True)
+            )
             bundle["clients"].remove(client)
             try:
                 await client.__aexit__(None, None, None)
@@ -433,23 +445,35 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "network blocks mDNS/multicast."
         )
 
-    issue_id = f"unenrolled_devices_{entry.entry_id}"
     failed = enrollment_result.failed + refresh_failed
     line = summary_line(len(bundle["coordinators"]), failed)
-    if failed:
-        _LOGGER.warning(line)
+    _LOGGER.log(logging.WARNING if failed else logging.INFO, line)
+    # Earlier versions listed every appliance in one issue, which was deleted
+    # and created again whenever that list changed.
+    ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
+    device_types = {d.get("fabNr") or d.get("fab"): d.get("deviceType") for d in devices}
+    for f in failed:
+        name = registered_appliance_name(hass, entry.entry_id, f.fab)
+        if f.transient and name is not None:
+            # Set up before: its device stays, with its entities unavailable
+            # until it answers, which is how Home Assistant shows a device it
+            # cannot reach. There is nothing for the user to fix, so no issue;
+            # one raised earlier is left as it is. The watcher brings it back.
+            continue
         ir.async_create_issue(
             hass,
             DOMAIN,
-            issue_id,
+            issue_id(entry.entry_id, f.fab),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
-            translation_key="unenrolled_devices",
-            translation_placeholders=issue_translation_placeholders(failed),
+            translation_key="appliance_unreachable" if f.transient else "appliance_not_set_up",
+            translation_placeholders=issue_translation_placeholders(
+                f, name or model_label(device_types.get(f.fab)),
+            ),
         )
-    else:
-        _LOGGER.info(line)
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    # Only an appliance that set up is known to be fine again.
+    for fab in bundle["coordinators"]:
+        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
 
     bundle["options_unsub"] = entry.add_update_listener(_async_options_updated)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = bundle
@@ -517,6 +541,23 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def registered_appliance_name(
+    hass: HomeAssistant, entry_id: str, fab: str
+) -> str | None:
+    """The name Home Assistant shows for this appliance's device (the user's
+    own name first), or None if this entry has never set it up.
+
+    Looks only at this entry's devices: an identifier is unique within a
+    config entry, not across them, and the registry's lookup by identifier
+    alone is deprecated for that reason.
+    """
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry_id):
+        if (DOMAIN, fab) in device.identifiers:
+            return device.name_by_user or device.name
+    return None
+
+
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Options flow changed the static-IP map — reload so it takes effect."""
     await hass.config_entries.async_reload(entry.entry_id)
@@ -568,8 +609,13 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     every appliance and disabling our SuperVision peer entry. Best-effort —
     failures are logged but never block removal.
     """
-    ir.async_delete_issue(hass, DOMAIN, f"unenrolled_devices_{entry.entry_id}")
     enrolled_hosts = hass.data.get(DATA_ENROLLED_HOSTS, {}).pop(entry.entry_id, {})
+    ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
+    known_fabs = {
+        d.get("fabNr") or d.get("fab") for d in entry.data.get(CONF_DEVICES) or []
+    } | set(enrolled_hosts) | set(entry.options.get(CONF_STATIC_IPS) or {})
+    for fab in sorted(f for f in known_fabs if f):
+        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
     if entry.data.get("flow_kind") != "cloud":
         return
     group_id = entry.data.get(CONF_GROUP_ID)
