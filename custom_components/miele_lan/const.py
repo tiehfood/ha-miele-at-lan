@@ -114,6 +114,53 @@ PROGRAM_SELECT_LEAF = 1577
 # DOP2 GLOBAL_ProgramList leaf — the programmes the appliance offers.
 PROGRAM_LIST_LEAF = 1584
 
+# DOP2 GLOBAL_NTFCTN_Show leaf — what the appliance is telling the user (#15).
+NOTIFICATIONS_LEAF = 131
+# Info ids of a dishwasher, as the Miele app's dishwasher module maps them to
+# texts. The id space is per appliance family: an oven uses the same numbers
+# for other things.
+DISHWASHER_NOTIFICATION_LABELS: dict[int, str] = {
+    **dict.fromkeys((1, 2, 25, 601), "fault_restart"),
+    **dict.fromkeys(
+        (18, 19, 24, 26, 36, 38, 40, 42, 51, 78, 84, 85, 179, 594, 595, 600),
+        "technical_fault",
+    ),
+    11: "water_drain_fault",
+    **dict.fromkeys((12, 13, 14), "water_inlet_fault"),
+    15: "intake_temperature_fault",
+    33: "open_door_manually",
+    70: "waterproof",
+    92: "hygiene_info",
+    170: "add_rinse_aid",
+    171: "add_salt",
+    173: "open_water_tap",
+    177: "clean_filters",
+    562: "door_open",
+    604: "powerdisk_almost_empty",
+    606: "insert_powerdisk",
+    608: "autodos_cleaning",
+    990: "close_door",
+    991: "dishes_can_be_added",
+    992: "remote_update",
+    993: "demo_mode",
+    994: "press_start",
+    995: "powerdisk_change",
+    **dict.fromkeys((6021, 6022), "autodos_fault"),
+    6023: "powerdisk_empty",
+    **dict.fromkeys((6051, 6052), "autodos_lid_open"),
+    **dict.fromkeys((6070, 6071), "spray_arm_blocked"),
+}
+NOTIFICATION_OTHER = "other"  # an id the table does not know
+NOTIFICATION_KEYS: list[str] = [
+    *sorted(set(DISHWASHER_NOTIFICATION_LABELS.values())),
+    NOTIFICATION_OTHER,
+]
+
+
+def notification_key(info_id: int) -> str:
+    return DISHWASHER_NOTIFICATION_LABELS.get(info_id, NOTIFICATION_OTHER)
+
+
 # An oven takes one programme parameter per 2/1577 write: SelectionType 2 and
 # the parameter's id, as the app's oven PsSelectMessage sends it (#61).
 SELECTION_TYPE_PARAMETER = 2

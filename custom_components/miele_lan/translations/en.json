@@ -2155,6 +2155,39 @@
           "3": "3",
           "boost": "Boost"
         }
+      },
+      "notification": {
+        "name": "Active notification",
+        "state": {
+          "none": "None",
+          "add_rinse_aid": "Add rinse aid",
+          "add_salt": "Add salt",
+          "autodos_cleaning": "AutoDos cleaning",
+          "autodos_fault": "AutoDos fault",
+          "autodos_lid_open": "AutoDos lid open",
+          "clean_filters": "Remove and clean the filters",
+          "close_door": "Close the door",
+          "demo_mode": "Demo mode active",
+          "dishes_can_be_added": "Dishes can be added",
+          "door_open": "Door open",
+          "fault_restart": "Fault: restart the appliance, call Miele Service if it occurs again",
+          "hygiene_info": "Hygiene info",
+          "insert_powerdisk": "Insert a PowerDisk or deactivate AutoDos",
+          "intake_temperature_fault": "Fault: water intake temperature",
+          "open_door_manually": "Open the door by hand and call Miele Service",
+          "open_water_tap": "Open the water tap",
+          "powerdisk_almost_empty": "PowerDisk almost empty",
+          "powerdisk_change": "PowerDisk change",
+          "powerdisk_empty": "PowerDisk empty",
+          "press_start": "Press Start to continue",
+          "remote_update": "Remote update",
+          "spray_arm_blocked": "Spray arm blocked",
+          "technical_fault": "Technical fault, call Miele Service",
+          "water_drain_fault": "Water drain fault",
+          "water_inlet_fault": "Water inlet fault",
+          "waterproof": "Waterproof system",
+          "other": "Other"
+        }
       }
     },
     "binary_sensor": {
@@ -2262,6 +2295,44 @@
       },
       "resume_process": {
         "name": "Resume"
+      }
+    },
+    "event": {
+      "notification": {
+        "name": "Notification",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "add_rinse_aid": "Add rinse aid",
+              "add_salt": "Add salt",
+              "autodos_cleaning": "AutoDos cleaning",
+              "autodos_fault": "AutoDos fault",
+              "autodos_lid_open": "AutoDos lid open",
+              "clean_filters": "Remove and clean the filters",
+              "close_door": "Close the door",
+              "demo_mode": "Demo mode active",
+              "dishes_can_be_added": "Dishes can be added",
+              "door_open": "Door open",
+              "fault_restart": "Fault: restart the appliance, call Miele Service if it occurs again",
+              "hygiene_info": "Hygiene info",
+              "insert_powerdisk": "Insert a PowerDisk or deactivate AutoDos",
+              "intake_temperature_fault": "Fault: water intake temperature",
+              "open_door_manually": "Open the door by hand and call Miele Service",
+              "open_water_tap": "Open the water tap",
+              "powerdisk_almost_empty": "PowerDisk almost empty",
+              "powerdisk_change": "PowerDisk change",
+              "powerdisk_empty": "PowerDisk empty",
+              "press_start": "Press Start to continue",
+              "remote_update": "Remote update",
+              "spray_arm_blocked": "Spray arm blocked",
+              "technical_fault": "Technical fault, call Miele Service",
+              "water_drain_fault": "Water drain fault",
+              "water_inlet_fault": "Water inlet fault",
+              "waterproof": "Waterproof system",
+              "other": "Other"
+            }
+          }
+        }
       }
     },
     "fan": {

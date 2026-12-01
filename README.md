@@ -56,7 +56,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 |---|---|---|
 | **Oven** (including steam, combi and microwave ovens) | Status, programme, phase, time remaining, time elapsed, start time, progress, finish time, cavity and core temperature, target temperatures, door, notifications | Stop program, Target temperature, Power, Light, Wake |
 | **Hob** | Status, per cooking zone: power level, residual heat, timer, pot detected. Cooktop timer | — (view only) ¹ |
-| **Dishwasher** | Status, programme, phase, times, progress, finish time, door, notifications. On some models: AutoDos PowerDisk, salt and rinse aid levels, energy and water use ² | Start, Stop (remote), Pause, Resume, Power, Wake, Programme ³ |
+| **Dishwasher** | Status, programme, phase, times, progress, finish time, door, notifications. On some models: AutoDos PowerDisk, salt and rinse aid levels, what a notification says, energy and water use ² | Start, Stop (remote), Pause, Resume, Power, Wake, Programme ³ |
 | **Washing machine, tumble dryer, washer-dryer** | Status, programme, phase, times, progress, finish time, door, notifications, target temperature, spin speed, drying step, Smart grid. On some models: TwinDos fill levels and dosage, energy and water use ² | Start, Stop (remote), Wake ⁴ |
 | **Fridge, freezer, fridge-freezer** | Temperature and target temperature per zone, door per zone, SuperCool, SuperFreeze | — (view only) ⁵ |
 | **Wine cabinet** | Temperature and target temperature per zone, door per zone | — (view only) ⁵ |
@@ -206,7 +206,7 @@ This option needs the appliance announcements (mDNS) to reach Home Assistant dur
 
 ### After setup
 
-- **Values and entities fill in over time.** Many sensors show "Unknown" until the appliance is switched on. Consumable levels, energy totals and the dishwasher programme list are added once the appliance first answers. See [A sensor stays "Unknown" or empty](#a-sensor-stays-unknown-or-empty) under Troubleshooting.
+- **Values and entities fill in over time.** Many sensors show "Unknown" until the appliance is switched on. Consumable levels, energy totals, the dishwasher programme list and the dishwasher's **Active notification** are added once the appliance first answers. See [A sensor stays "Unknown" or empty](#a-sensor-stays-unknown-or-empty) under Troubleshooting.
 - **Added a new appliance to your household later?** Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Reload**. The new appliance is picked up.
 - **Something missing?** See [One appliance is missing](#one-appliance-is-missing-the-others-work) under Troubleshooting.
 
@@ -268,6 +268,7 @@ Useful entities for automations:
 - **Finish time** and **Remaining**, for "ready at" messages.
 - **Door**, for example to remind you to unload the dishwasher.
 - **Failure** and **Notification**, which turn on when the appliance reports a problem or a message.
+- **Active notification**, on dishwashers that share it (seen on G7310, G7650 and G7655): what the notification says, for example **Add salt**, **Add rinse aid** or **PowerDisk empty**. Its attributes list every active notification. The **Notification** event fires once for each new one, so an automation does not have to compare states. Both follow the dishwasher within about a minute while it is switched on, and the dishwasher is never woken for them.
 
 Create automations as usual under **Settings** > **Automations & scenes**.
 

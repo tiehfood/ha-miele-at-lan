@@ -42,14 +42,22 @@ from .const import (
     DISHWASHER_FAMILY,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
+    NOTIFICATIONS_LEAF,
     OVEN_FAMILY,
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
     PF_DA_KOHLEFILTER_GRENZE_AKTUELL,
     PROGRAM_LIST_LEAF,
+    STATUS_OFF,
     MieleAppliance,
     is_idle_state,
 )
-from .dop2 import parse_global_device_context, parse_hours_of_operation, parse_program_list
+from .dop2 import (
+    Notifications,
+    parse_global_device_context,
+    parse_hours_of_operation,
+    parse_notifications,
+    parse_program_list,
+)
 from .enrollment import EnrolledDevice
 from .polling import POLL_FALLBACK_INTERVAL, PUSH_STALE_AFTER, decide_poll_interval
 from .push_listener import PushEvent
@@ -77,6 +85,7 @@ IDENT_SETUP_RETRY_ATTEMPTS = 3  # bounded retries given to /Ident before platfor
 IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
 PROGRAM_LIST_MAX_MISSES = 3  # 2/1584 reads without a list before giving up
+NOTIFICATIONS_MAX_MISSES = 3  # 2/131 reads without an answer before giving up
 
 
 def model_name(ident: dict[str, Any]) -> str:
@@ -130,6 +139,8 @@ class MieleLanData:
     door_state: int | None = None
     # Programme ids from DOP2 2/1584, read once; None until then.
     program_list: list[int] | None = None
+    # Active notifications from DOP2 2/131; None until the leaf has answered.
+    notifications: Notifications | None = None
 
 
 class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
@@ -173,6 +184,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = False
         self._device_context_fresh = False
         self._program_list_misses = 0
+        self._notifications_last_try: float = float("-inf")
+        self._notifications_misses = 0
         self._hood_filters_last_fetch: float = float("-inf")
         self._hood_filters_unsupported: bool = False
         self._last_push_at: float | None = None
@@ -391,6 +404,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 await self._maybe_refresh_hours_of_operation()
                 await self._maybe_refresh_device_context()
                 await self._maybe_fetch_program_list()
+                await self._maybe_refresh_notifications()
                 await self._maybe_refresh_hood_filters()
         except Exception as err:  # noqa: BLE001
             self._consecutive_poll_failures += 1
@@ -709,6 +723,58 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             )
             return
         self._data.program_list = ids
+
+    async def _maybe_refresh_notifications(self) -> None:
+        """Read the dishwasher's active notifications (DOP2 2/131, #15).
+
+        Only while /State shows the dishwasher switched on: it empties the
+        list when it switches off, and a sleeping one is not woken for it.
+        Once the leaf has answered it is read on every poll, and a read that
+        fails keeps the last list. Until then it is tried on the slow cadence
+        and given up after NOTIFICATIONS_MAX_MISSES, since a DOP2 timeout
+        stalls an EK037's whole HTTP server for up to a minute.
+        """
+        if (
+            self.device_type not in DISHWASHER_FAMILY
+            or self.protocol_version == 2  # the old protocol has no DOP2
+            or self._notifications_misses >= NOTIFICATIONS_MAX_MISSES
+        ):
+            return
+        answered = self._data.notifications is not None
+        # Status 0 is the all-zero /State of an appliance on its way to standby.
+        if self._data.state.get("Status") in (None, 0, STATUS_OFF):
+            if answered:
+                self._data.notifications = Notifications()
+            return
+        now = time.monotonic()
+        if not answered:
+            if now - self._notifications_last_try < DEVICE_CONTEXT_REFRESH_INTERVAL:
+                return
+            self._notifications_last_try = now
+        try:
+            st, body = await self.client.raw._request_bytes(
+                "GET",
+                f"/Devices/{self.fab}/DOP2/2/{NOTIFICATIONS_LEAF}?idx1=0&idx2=0",
+                allowed_status=(200, 403, 404, 500),
+            )
+        except Exception as err:  # noqa: BLE001
+            st, body = 0, b""
+            _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
+        parsed = parse_notifications(body) if st == 200 else None
+        if parsed is not None:
+            self._data.notifications = parsed
+            return
+        if answered or (st == 500 and not body):
+            # An empty 500 is a network module that is asleep (G7655); it
+            # costs no stall and says nothing about the leaf.
+            return
+        self._notifications_misses += 1
+        if st in (403, 404):
+            self._notifications_misses = NOTIFICATIONS_MAX_MISSES
+        _LOGGER.debug(
+            "[%s] DOP2 2/131 gave no notifications (HTTP %d, %d bytes), miss %d/%d",
+            self.fab, st, len(body), self._notifications_misses, NOTIFICATIONS_MAX_MISSES,
+        )
 
     async def _maybe_refresh_hood_filters(self) -> None:
         """Read the hood's grease/charcoal filter saturation grades.

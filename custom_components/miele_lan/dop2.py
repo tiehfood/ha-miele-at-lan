@@ -299,6 +299,40 @@ def parse_program_list(payload: bytes) -> list[int]:
     return [i for i in ids[:valid] if isinstance(i, int) and i > 0]
 
 
+@dataclass(frozen=True)
+class Notifications:
+    """Active entries of DOP2 2/131, in the order the appliance lists them."""
+
+    info_ids: tuple[int, ...] = ()
+    error_ids: tuple[int, ...] = ()
+
+
+def parse_notifications(payload: bytes) -> Notifications | None:
+    """DOP2 2/131 — GLOBAL_NTFCTN_Show: what the appliance is telling the user.
+
+    Field 1 Infos and field 3 Errors are lists of slots whose field 1 is the
+    Id (E16 for an info, U32 for an error); an empty slot has Id 0. Seen on a
+    G7310 (five info slots, one error slot of two fields) and a G7655 (the
+    error slot has a third field), #15. Returns None for anything that is
+    not a 2/131 read.
+    """
+    if len(payload) < 12:
+        return None
+    unit, leaf = struct.unpack_from(">HH", payload, 2)
+    if (unit, leaf) != (2, 131):
+        return None
+    root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
+
+    def ids(field: int) -> tuple[int, ...]:
+        slots = root.get(field, (None, None))[1]
+        if not isinstance(slots, list):
+            return ()
+        found = (slot.get(1, (None, None))[1] for slot in slots if isinstance(slot, dict))
+        return tuple(i for i in found if isinstance(i, int) and i > 0)
+
+    return Notifications(info_ids=ids(1), error_ids=ids(3))
+
+
 def parse_global_device_context(payload: bytes) -> dict[str, Any]:
     """DOP2 2/1585 — GLOBAL_DeviceContext.
 

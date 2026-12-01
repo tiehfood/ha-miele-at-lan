@@ -2155,6 +2155,39 @@
           "3": "3",
           "boost": "Intensivstufe"
         }
+      },
+      "notification": {
+        "name": "Aktiver Hinweis",
+        "state": {
+          "none": "Keiner",
+          "add_rinse_aid": "Klarspüler nachfüllen",
+          "add_salt": "Salz nachfüllen",
+          "autodos_cleaning": "AutoDos-Reinigung",
+          "autodos_fault": "AutoDos-Fehler",
+          "autodos_lid_open": "AutoDos-Deckel offen",
+          "clean_filters": "Siebe herausnehmen und reinigen",
+          "close_door": "Tür schließen",
+          "demo_mode": "Demo-Modus aktiv",
+          "dishes_can_be_added": "Geschirr kann nachgelegt werden",
+          "door_open": "Tür offen",
+          "fault_restart": "Fehler: Gerät neu starten, bei erneutem Auftreten Miele Kundendienst rufen",
+          "hygiene_info": "Hygiene-Info",
+          "insert_powerdisk": "PowerDisk einsetzen oder AutoDos deaktivieren",
+          "intake_temperature_fault": "Fehler: Zulauftemperatur",
+          "open_door_manually": "Tür von Hand öffnen und Miele Kundendienst rufen",
+          "open_water_tap": "Wasserhahn öffnen",
+          "powerdisk_almost_empty": "PowerDisk fast leer",
+          "powerdisk_change": "PowerDisk-Wechsel",
+          "powerdisk_empty": "PowerDisk leer",
+          "press_start": "Start drücken, um fortzufahren",
+          "remote_update": "Remote Update",
+          "spray_arm_blocked": "Sprüharm blockiert",
+          "technical_fault": "Technischer Fehler, Miele Kundendienst rufen",
+          "water_drain_fault": "Fehler Wasserablauf",
+          "water_inlet_fault": "Fehler Wasserzulauf",
+          "waterproof": "Waterproof-System",
+          "other": "Sonstiger"
+        }
       }
     },
     "binary_sensor": {
@@ -2262,6 +2295,44 @@
       },
       "resume_process": {
         "name": "Fortsetzen"
+      }
+    },
+    "event": {
+      "notification": {
+        "name": "Hinweis",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "add_rinse_aid": "Klarspüler nachfüllen",
+              "add_salt": "Salz nachfüllen",
+              "autodos_cleaning": "AutoDos-Reinigung",
+              "autodos_fault": "AutoDos-Fehler",
+              "autodos_lid_open": "AutoDos-Deckel offen",
+              "clean_filters": "Siebe herausnehmen und reinigen",
+              "close_door": "Tür schließen",
+              "demo_mode": "Demo-Modus aktiv",
+              "dishes_can_be_added": "Geschirr kann nachgelegt werden",
+              "door_open": "Tür offen",
+              "fault_restart": "Fehler: Gerät neu starten, bei erneutem Auftreten Miele Kundendienst rufen",
+              "hygiene_info": "Hygiene-Info",
+              "insert_powerdisk": "PowerDisk einsetzen oder AutoDos deaktivieren",
+              "intake_temperature_fault": "Fehler: Zulauftemperatur",
+              "open_door_manually": "Tür von Hand öffnen und Miele Kundendienst rufen",
+              "open_water_tap": "Wasserhahn öffnen",
+              "powerdisk_almost_empty": "PowerDisk fast leer",
+              "powerdisk_change": "PowerDisk-Wechsel",
+              "powerdisk_empty": "PowerDisk leer",
+              "press_start": "Start drücken, um fortzufahren",
+              "remote_update": "Remote Update",
+              "spray_arm_blocked": "Sprüharm blockiert",
+              "technical_fault": "Technischer Fehler, Miele Kundendienst rufen",
+              "water_drain_fault": "Fehler Wasserablauf",
+              "water_inlet_fault": "Fehler Wasserzulauf",
+              "waterproof": "Waterproof-System",
+              "other": "Sonstiger"
+            }
+          }
+        }
       }
     },
     "fan": {
