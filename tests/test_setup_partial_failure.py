@@ -82,14 +82,20 @@ class _Watcher:
 
 
 class _ConfigEntries:
+    def __init__(self, entries=()) -> None:
+        self._entries = list(entries)
+
     async def async_forward_entry_setups(self, entry, platforms) -> None:
         return None
 
+    def async_entries(self, domain) -> list:
+        return self._entries
+
 
 class _Hass:
-    def __init__(self) -> None:
+    def __init__(self, entries=()) -> None:
         self.data: dict = {}
-        self.config_entries = _ConfigEntries()
+        self.config_entries = _ConfigEntries(entries)
 
 
 class _Entry:
@@ -411,7 +417,7 @@ OUR_GROUP = _Entry.data["group_id"]
 OTHER_GROUP = "FEDCBA9876543210"
 
 
-def _hint(monkeypatch, caplog, lan_groups) -> list[str]:
+def _hint(monkeypatch, caplog, lan_groups, configured_groups=()) -> list[str]:
     async def _household_ids(*, timeout, zeroconf):
         if isinstance(lan_groups, Exception):
             raise lan_groups
@@ -421,6 +427,7 @@ def _hint(monkeypatch, caplog, lan_groups) -> list[str]:
     with caplog.at_level("DEBUG", logger=miele_lan.__name__):
         asyncio.run(miele_lan._hint_other_households(
             group_id=OUR_GROUP.lower(), unenrolled=["000100000003"], zeroconf=object(),
+            configured_groups=configured_groups,
         ))
     return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
 
@@ -437,12 +444,30 @@ def test_no_hint_when_only_our_household_is_on_the_lan(monkeypatch, caplog) -> N
     assert _hint(monkeypatch, caplog, {OUR_GROUP}) == []
 
 
+def test_no_hint_for_a_household_another_entry_is_set_up_for(monkeypatch, caplog) -> None:
+    """Two households on one LAN, each with its own entry, are a normal install."""
+    lan = {OUR_GROUP, OTHER_GROUP}
+
+    assert _hint(monkeypatch, caplog, lan, {OUR_GROUP, OTHER_GROUP}) == []
+
+
+def test_hint_still_names_a_household_no_entry_is_set_up_for(monkeypatch, caplog) -> None:
+    stranger = "1111222233334444"
+    lan = {OUR_GROUP, OTHER_GROUP, stranger}
+
+    warnings = _hint(monkeypatch, caplog, lan, {OUR_GROUP, OTHER_GROUP})
+
+    assert len(warnings) == 1
+    assert f"household {stranger}, which is not" in warnings[0]
+    assert OTHER_GROUP not in warnings[0]
+
+
 def test_a_failed_household_browse_is_not_a_warning(monkeypatch, caplog) -> None:
     assert _hint(monkeypatch, caplog, OSError("no multicast")) == []
     assert "household check after failed enrollment failed" in caplog.text
 
 
-def _setup_with_hint_spy(monkeypatch, failed) -> list[dict]:
+def _setup_with_hint_spy(monkeypatch, failed, entries=()) -> list[dict]:
     calls: list[dict] = []
 
     async def _spy(**kwargs) -> None:
@@ -452,7 +477,7 @@ def _setup_with_hint_spy(monkeypatch, failed) -> list[dict]:
     monkeypatch.setattr(miele_lan, "_hint_other_households", _spy)
 
     async def _main():
-        assert await miele_lan._setup_cloud(_Hass(), _Entry()) is True
+        assert await miele_lan._setup_cloud(_Hass(entries), _Entry()) is True
         await asyncio.sleep(0)  # let the background check run
 
     asyncio.run(_main())
@@ -466,6 +491,22 @@ def test_setup_checks_for_other_households_when_enrollment_failed(monkeypatch) -
     calls = _setup_with_hint_spy(monkeypatch, [FailedDevice(fab=off, reason="no LAN IP found")])
 
     assert [(c["group_id"], c["unenrolled"]) for c in calls] == [(OUR_GROUP, [off])]
+
+
+def test_setup_passes_the_households_of_all_entries_to_the_check(monkeypatch) -> None:
+    from custom_components.miele_lan.enrollment_report import FailedDevice
+
+    class _OtherEntry:
+        entry_id = "entry2"
+        data = {"group_id": OTHER_GROUP.lower()}
+
+    calls = _setup_with_hint_spy(
+        monkeypatch,
+        [FailedDevice(fab="000100000003", reason="no LAN IP found")],
+        entries=[_Entry(), _OtherEntry()],
+    )
+
+    assert [c["configured_groups"] for c in calls] == [{OUR_GROUP, OTHER_GROUP}]
 
 
 def test_a_failed_first_refresh_alone_does_not_check_households(monkeypatch) -> None:

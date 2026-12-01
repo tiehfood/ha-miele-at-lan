@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection
 from typing import Any
 
 from homeassistant.components import zeroconf as ha_zeroconf
@@ -503,11 +504,17 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # off, so look for other households on the LAN and say so once. In the
     # background: it is a 4 s browse that only adds a hint. Appliances whose
     # first refresh failed answered a signed request, so they are ours.
+    # A household that another Miele@LAN entry is set up for is expected on
+    # this LAN, so it is not worth a hint.
     if enrollment_result.failed:
         entry.async_create_background_task(
             hass,
             _hint_other_households(
                 group_id=group_id,
+                configured_groups={
+                    (e.data.get(CONF_GROUP_ID) or "").upper()
+                    for e in hass.config_entries.async_entries(DOMAIN)
+                },
                 unenrolled=[f.fab for f in enrollment_result.failed],
                 zeroconf=shared_zc,
             ),
@@ -557,7 +564,11 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _hint_other_households(
-    *, group_id: str, unenrolled: list[str], zeroconf: Any
+    *,
+    group_id: str,
+    unenrolled: list[str],
+    zeroconf: Any,
+    configured_groups: Collection[str] = (),
 ) -> None:
     """Log once when appliances could not be enrolled and this LAN has Miele
     appliances in another household.
@@ -568,13 +579,17 @@ async def _hint_other_households(
     the household IDs on the LAN still tell the user where to look. Like the
     hint setup gives when the cloud lists no appliances. Best effort: it only
     adds a hint, so a failed browse is not worth more than a debug line.
+
+    ``configured_groups`` are the households Miele@LAN entries are set up for
+    (upper case). Two households on one LAN, each with its own entry, are a
+    normal install: the other entry's household is no hint at anything.
     """
     try:
         lan_groups = await mdns_household_ids(timeout=4.0, zeroconf=zeroconf)
     except Exception as err:  # noqa: BLE001 - a hint must never break anything
         _LOGGER.debug("household check after failed enrollment failed: %s", err)
         return
-    others = sorted(lan_groups - {group_id.upper()})
+    others = sorted(lan_groups - {group_id.upper()} - set(configured_groups))
     if not others:
         return
     _LOGGER.warning(
