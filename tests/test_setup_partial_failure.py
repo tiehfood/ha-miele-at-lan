@@ -155,7 +155,7 @@ def _patch_setup(monkeypatch, *, failed=(), watcher=_Watcher) -> list[dict]:
         miele_lan.ir, "async_delete_issue",
         lambda hass, domain, issue_id: DELETED_ISSUES.append(issue_id),
     )
-    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, fab: None)
+    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, entry_id, fab: None)
     _Client.closed.clear()
     _Watcher.created.clear()
     return issues
@@ -291,7 +291,7 @@ def test_issue_names_appliances_like_home_assistant_does(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         miele_lan, "registered_appliance_name",
-        lambda hass, fab: "Downstairs dishwasher" if fab == off else None,
+        lambda hass, entry_id, fab: "Downstairs dishwasher" if fab == off else None,
     )
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _TypedEntry())) is True
@@ -312,7 +312,7 @@ def test_unreachable_appliance_that_is_set_up_raises_no_issue(monkeypatch) -> No
     back; there is nothing for the user to fix. Its issue from before, if
     any, is neither deleted nor raised again."""
     issues = _patch_setup(monkeypatch)  # FLAKY fails its first refresh
-    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, fab: "Dryer")
+    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, entry_id, fab: "Dryer")
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _Entry())) is True
 
@@ -342,7 +342,7 @@ def test_failure_the_user_can_fix_raises_an_issue_even_when_set_up(monkeypatch) 
     off = "000100000003"
     reason = "appliance belongs to household 1111111111111111, but this entry is 0123456789ABCDEF"
     issues = _patch_setup(monkeypatch, failed=[FailedDevice(fab=off, reason=reason)])
-    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, fab: "Dishwasher")
+    monkeypatch.setattr(miele_lan, "registered_appliance_name", lambda hass, entry_id, fab: "Dishwasher")
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _TypedEntry())) is True
 
@@ -367,19 +367,37 @@ def test_only_an_appliance_that_set_up_has_its_issue_deleted(monkeypatch) -> Non
 def test_registered_appliance_name_prefers_the_users_name(monkeypatch) -> None:
     from types import SimpleNamespace
 
-    devices = {
-        GOOD: SimpleNamespace(name="Washing Machine", name_by_user="Basement washer"),
-        FLAKY: SimpleNamespace(name="Tumble Dryer", name_by_user=None),
+    def device(fab, name, name_by_user=None, domain=miele_lan.DOMAIN):
+        return SimpleNamespace(
+            identifiers={(domain, fab)}, name=name, name_by_user=name_by_user
+        )
+
+    other = "000100000008"
+    by_entry = {
+        "entry1": [
+            device(GOOD, "Washing Machine", "Basement washer"),
+            device(FLAKY, "Tumble Dryer"),
+            # Same serial under another integration's domain is not ours.
+            device("000100000007", "Oven", domain="miele"),
+        ],
+        "entry2": [device(other, "Hob")],
     }
+    registry = object()
+    monkeypatch.setattr(miele_lan.dr, "async_get", lambda hass: registry)
 
-    class _Registry:
-        def async_get_device(self, *, identifiers):
-            ((domain, fab),) = identifiers
-            assert domain == miele_lan.DOMAIN
-            return devices.get(fab)
+    def entries_for_config_entry(reg, entry_id):
+        assert reg is registry
+        return by_entry.get(entry_id, [])
 
-    monkeypatch.setattr(miele_lan.dr, "async_get", lambda hass: _Registry())
+    monkeypatch.setattr(
+        miele_lan.dr, "async_entries_for_config_entry", entries_for_config_entry
+    )
 
-    assert miele_lan.registered_appliance_name(None, GOOD) == "Basement washer"
-    assert miele_lan.registered_appliance_name(None, FLAKY) == "Tumble Dryer"
-    assert miele_lan.registered_appliance_name(None, "000100000009") is None
+    assert miele_lan.registered_appliance_name(None, "entry1", GOOD) == "Basement washer"
+    assert miele_lan.registered_appliance_name(None, "entry1", FLAKY) == "Tumble Dryer"
+    assert miele_lan.registered_appliance_name(None, "entry1", "000100000009") is None
+    assert miele_lan.registered_appliance_name(None, "entry1", "000100000007") is None
+    # An identifier is unique per config entry, so another entry's device
+    # does not count as set up here.
+    assert miele_lan.registered_appliance_name(None, "entry1", other) is None
+    assert miele_lan.registered_appliance_name(None, "entry2", other) == "Hob"

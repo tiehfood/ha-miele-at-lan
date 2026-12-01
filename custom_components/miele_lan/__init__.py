@@ -453,7 +453,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
     device_types = {d.get("fabNr") or d.get("fab"): d.get("deviceType") for d in devices}
     for f in failed:
-        name = registered_appliance_name(hass, f.fab)
+        name = registered_appliance_name(hass, entry.entry_id, f.fab)
         if f.transient and name is not None:
             # Set up before: its device stays, with its entities unavailable
             # until it answers, which is how Home Assistant shows a device it
@@ -541,13 +541,21 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-def registered_appliance_name(hass: HomeAssistant, fab: str) -> str | None:
+def registered_appliance_name(
+    hass: HomeAssistant, entry_id: str, fab: str
+) -> str | None:
     """The name Home Assistant shows for this appliance's device (the user's
-    own name first), or None if it has never been set up here."""
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, fab)})
-    if device is None:
-        return None
-    return device.name_by_user or device.name
+    own name first), or None if this entry has never set it up.
+
+    Looks only at this entry's devices: an identifier is unique within a
+    config entry, not across them, and the registry's lookup by identifier
+    alone is deprecated for that reason.
+    """
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry_id):
+        if (DOMAIN, fab) in device.identifiers:
+            return device.name_by_user or device.name
+    return None
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
