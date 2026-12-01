@@ -1,4 +1,4 @@
-"""`_signed_get_fabs` must survive an appliance that is slow to wake from standby.
+"""`signed_get_fabs` must survive an appliance that is slow to wake from standby.
 
 A single short attempt used to turn "key is fine, appliance asleep" into
 "no devices reported", with the real reason hidden at DEBUG level.
@@ -48,7 +48,7 @@ def _run(coro):
 def test_retries_after_a_timeout(monkeypatch):
     client, calls = _fake_client([asyncio.TimeoutError(), {"000111": {}}])
     monkeypatch.setattr(enrollment_mod, "MieleLanClient", client)
-    fabs = _run(enrollment_mod._signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
+    fabs = _run(enrollment_mod.signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
     assert fabs == ["000111"]
     assert len(calls) == 2
     assert all(t >= 10 for t in calls)  # generous timeout for a sleeping appliance
@@ -57,7 +57,7 @@ def test_retries_after_a_timeout(monkeypatch):
 def test_success_needs_one_attempt(monkeypatch):
     client, calls = _fake_client([{"000222": {}}])
     monkeypatch.setattr(enrollment_mod, "MieleLanClient", client)
-    fabs = _run(enrollment_mod._signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
+    fabs = _run(enrollment_mod.signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
     assert fabs == ["000222"] and len(calls) == 1
 
 
@@ -65,6 +65,19 @@ def test_failure_is_logged_with_the_reason(monkeypatch, caplog):
     client, calls = _fake_client([OSError("no route"), OSError("no route")])
     monkeypatch.setattr(enrollment_mod, "MieleLanClient", client)
     with caplog.at_level(logging.WARNING, logger=enrollment_mod.__name__):
-        fabs = _run(enrollment_mod._signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
+        fabs = _run(enrollment_mod.signed_get_fabs(ip="10.0.0.5", group_id_hex="A", group_key_hex="B"))
     assert fabs == [] and len(calls) == 2
     assert any("OSError" in r.getMessage() and "no route" in r.getMessage() for r in caplog.records)
+
+
+def test_failure_can_be_logged_quietly(monkeypatch, caplog):
+    """The recovery watcher re-checks an appliance that is switched off every
+    10 minutes; each failure is expected and must not be a warning."""
+    client, _ = _fake_client([OSError("no route"), OSError("no route")])
+    monkeypatch.setattr(enrollment_mod, "MieleLanClient", client)
+    with caplog.at_level(logging.DEBUG, logger=enrollment_mod.__name__):
+        fabs = _run(enrollment_mod.signed_get_fabs(
+            ip="10.0.0.5", group_id_hex="A", group_key_hex="B", failure_level=logging.DEBUG,
+        ))
+    assert fabs == []
+    assert [r.levelno for r in caplog.records if "no route" in r.getMessage()] == [logging.DEBUG]

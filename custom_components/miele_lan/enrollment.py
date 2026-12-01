@@ -736,13 +736,13 @@ async def mdns_discover_household(
     )
 
     # Signed GET /Devices on each hit to learn the actual fab number(s), all at
-    # once: _signed_get_fabs() retries once with a 15s timeout, and awaiting
+    # once: signed_get_fabs() retries once with a 15s timeout, and awaiting
     # the hits one after another would add up to 30s per unreachable appliance
     # on top of every other hit's probe.
     hit_list = list(hits.values())
     fabs_per_hit = await asyncio.gather(
         *(
-            _signed_get_fabs(
+            signed_get_fabs(
                 ip=hit["ip"], group_id_hex=group_id_hex, group_key_hex=group_key_hex
             )
             for hit in hit_list
@@ -769,8 +769,12 @@ async def mdns_discover_household(
     return results
 
 
-async def _signed_get_fabs(
-    *, ip: str, group_id_hex: str, group_key_hex: str
+async def signed_get_fabs(
+    *,
+    ip: str,
+    group_id_hex: str,
+    group_key_hex: str,
+    failure_level: int = logging.WARNING,
 ) -> list[str]:
     """Signed GET /Devices to learn the fab number(s) at this IP.
 
@@ -778,6 +782,10 @@ async def _signed_get_fabs(
     first request (it has to wake its network module), so a single short
     attempt reports "no devices" for a household whose key is fine. Try twice
     with a generous timeout and keep the reason of the last failure visible.
+
+    `failure_level` is the level that failure is logged at. Setup wants a
+    warning; the recovery watcher's repeated checks of an appliance that is
+    switched off pass DEBUG, since failing there is the expected outcome.
     """
     err: Exception | None = None
     for _attempt in range(2):
@@ -789,7 +797,8 @@ async def _signed_get_fabs(
                 return [k for k in devices.keys() if k]
         except Exception as exc:  # noqa: BLE001
             err = exc
-    _LOGGER.warning(
+    _LOGGER.log(
+        failure_level,
         "[%s] signed GET /Devices failed: %s: %s",
         ip, type(err).__name__, err,
     )
@@ -804,5 +813,6 @@ __all__ = [
     "enroll_device",
     "enroll_all",
     "mdns_discover_household",
+    "signed_get_fabs",
     "PUSH_RESOURCES",
 ]

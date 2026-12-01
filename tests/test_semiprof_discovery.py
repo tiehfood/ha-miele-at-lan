@@ -98,7 +98,7 @@ def test_discover_household_finds_semiprofessional_dishwasher(monkeypatch) -> No
     async def _fake_signed_get_fabs(*, ip, group_id_hex, group_key_hex):
         return fabs_by_ip[ip]
 
-    monkeypatch.setattr(enrollment_mod, "_signed_get_fabs", _fake_signed_get_fabs)
+    monkeypatch.setattr(enrollment_mod, "signed_get_fabs", _fake_signed_get_fabs)
 
     results = asyncio.run(mdns_discover_household(
         GROUP, "00" * 64, timeout=0, zeroconf=_FakeZeroconf(),
