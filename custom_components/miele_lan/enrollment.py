@@ -32,7 +32,7 @@ from asyncmiele.exceptions.network import (
 
 from .api import MieleLanClient
 from .const import MIELE_SERVICE_TYPES
-from .enrollment_report import FailedDevice, refine_failure_reason
+from .enrollment_report import FailedDevice
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -441,91 +441,7 @@ async def enroll_all(
     results = await asyncio.gather(*(_enroll_one(fab) for fab in fabs))
     enrolled = [r for r in results if isinstance(r, EnrolledDevice)]
     failed = [r for r in results if isinstance(r, FailedDevice)]
-    if failed:
-        failed = await _refine_failure_reasons(
-            failed, our_group_id=group_id_hex, zeroconf=resolver.zeroconf
-        )
     return EnrollmentResult(enrolled=enrolled, failed=failed)
-
-
-async def _refine_failure_reasons(
-    failed: list[FailedDevice],
-    *,
-    our_group_id: str,
-    zeroconf: Any | None,
-) -> list[FailedDevice]:
-    """One mDNS sweep to name the real cause behind generic failure reasons.
-
-    Best-effort: any trouble here must not break setup — appliances just
-    keep their original (correct, if less specific) reason.
-    """
-    try:
-        groups_by_hostname = await _mdns_groups_by_hostname(zeroconf=zeroconf)
-    except Exception as err:
-        _LOGGER.debug("mDNS sweep for failure-reason refinement failed: %s", err)
-        return failed
-    if not groups_by_hostname:
-        return failed
-
-    from .push_listener import synthetic_mac_hostname
-
-    refined: list[FailedDevice] = []
-    for f in failed:
-        hostname = synthetic_mac_hostname(f.fab).rstrip(".").lower()
-        advertised_group = groups_by_hostname.get(hostname)
-        reason = refine_failure_reason(
-            f.reason, advertised_group=advertised_group, our_group=our_group_id
-        )
-        refined.append(f if reason == f.reason else FailedDevice(fab=f.fab, reason=reason))
-    return refined
-
-
-async def _mdns_groups_by_hostname(
-    *,
-    timeout: float = 4.0,
-    zeroconf: Any | None = None,
-) -> dict[str, str]:
-    """One mDNS browse — `{hostname.lower(): group}` for every
-    Miele service (`MIELE_SERVICE_TYPES`) currently visible on the LAN.
-
-    Shares the browse across all failed devices instead of resolving one at
-    a time, and reuses HA's shared zeroconf instance when given (same reason
-    as `DeviceIpResolver` — avoid a competing `AsyncZeroconf`).
-    """
-    try:
-        from zeroconf import IPVersion, ServiceStateChange
-        from zeroconf.asyncio import AsyncServiceBrowser, AsyncZeroconf
-    except ImportError:
-        return {}
-
-    hostnames: dict[str, str] = {}
-    owns_zc = zeroconf is None
-    zc = zeroconf if zeroconf is not None else AsyncZeroconf(ip_version=IPVersion.V4Only)
-    pending: list[asyncio.Task] = []
-
-    async def _resolve(service_type: str, name: str) -> None:
-        info = await zc.async_get_service_info(service_type, name, timeout=2000)
-        if info is None or not info.server:
-            return
-        hostnames[info.server.rstrip(".").lower()] = _decode_txt_group(info)
-
-    def _on_state(zeroconf, service_type, name, state_change):  # type: ignore[no-untyped-def]
-        if state_change is ServiceStateChange.Added:
-            pending.append(asyncio.create_task(_resolve(service_type, name)))
-
-    browser = AsyncServiceBrowser(
-        zc.zeroconf, list(MIELE_SERVICE_TYPES), handlers=[_on_state]
-    )
-    try:
-        await asyncio.sleep(timeout)
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-    finally:
-        await browser.async_cancel()
-        if owns_zc:
-            await zc.async_close()
-
-    return hostnames
 
 
 def _decode_txt_group(info: Any) -> str:
@@ -559,20 +475,9 @@ class DeviceIpResolver:
         self,
         *,
         static: dict[str, str] | None = None,
-        zeroconf: Any | None = None,
     ) -> None:
         self._static = static or {}
         self._cache: dict[str, str] = {}
-        # When given, mDNS helpers reuse HA's shared AsyncZeroconf instance
-        # instead of spinning up a competing one — avoids the HA frame-helper
-        # warning and prevents the two from contesting the same UDP socket on
-        # restart-heavy paths (issue #2).
-        self._zc: Any | None = zeroconf
-
-    @property
-    def zeroconf(self) -> Any | None:
-        """The shared `AsyncZeroconf` instance, if one was given at construction."""
-        return self._zc
 
     def remember(self, fab: str, ip: str) -> None:
         self._cache[fab] = ip

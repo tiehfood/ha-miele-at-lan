@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection
 from typing import Any
 
 from homeassistant.components import zeroconf as ha_zeroconf
@@ -322,7 +323,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise
     bundle["listener"] = listener
 
-    resolver = DeviceIpResolver(static=merged_static_ips, zeroconf=shared_zc)
+    resolver = DeviceIpResolver(static=merged_static_ips)
     try:
         enrollment_result = await enroll_all(
             devices,
@@ -500,6 +501,27 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, _cleanup_all(), f"{DOMAIN} stale-subscription cleanup"
     )
 
+    # An appliance in another household can't be told apart from one that is
+    # off, so look for other households on the LAN and say so once. In the
+    # background: it is a 4 s browse that only adds a hint. Appliances whose
+    # first refresh failed answered a signed request, so they are ours.
+    # A household that another Miele@LAN entry is set up for is expected on
+    # this LAN, so it is not worth a hint.
+    if enrollment_result.failed:
+        entry.async_create_background_task(
+            hass,
+            _hint_other_households(
+                group_id=group_id,
+                configured_groups={
+                    (e.data.get(CONF_GROUP_ID) or "").upper()
+                    for e in hass.config_entries.async_entries(DOMAIN)
+                },
+                unenrolled=[f.fab for f in enrollment_result.failed],
+                zeroconf=shared_zc,
+            ),
+            f"{DOMAIN} household check",
+        )
+
     # Appliances setup could not enrol (off, asleep, flaky Wi-Fi) come back
     # through a reload once they are reachable, instead of staying unavailable
     # until the user reloads by hand.
@@ -540,6 +562,47 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         bundle["recovery"] = watcher
         await watcher.async_start()
     return True
+
+
+async def _hint_other_households(
+    *,
+    group_id: str,
+    unenrolled: list[str],
+    zeroconf: Any,
+    configured_groups: Collection[str] = (),
+) -> None:
+    """Log once when appliances could not be enrolled and this LAN has Miele
+    appliances in another household.
+
+    An appliance commissioned into another household fails its signed request,
+    so nothing identifies it by fab, and its mDNS hostname comes from its
+    Wi-Fi MAC, not the fab. That rules out naming the cause per appliance, but
+    the household IDs on the LAN still tell the user where to look. Like the
+    hint setup gives when the cloud lists no appliances. Best effort: it only
+    adds a hint, so a failed browse is not worth more than a debug line.
+
+    ``configured_groups`` are the households Miele@LAN entries are set up for
+    (upper case). Two households on one LAN, each with its own entry, are a
+    normal install: the other entry's household is no hint at anything.
+    """
+    try:
+        lan_groups = await mdns_household_ids(timeout=4.0, zeroconf=zeroconf)
+    except Exception as err:  # noqa: BLE001 - a hint must never break anything
+        _LOGGER.debug("household check after failed enrollment failed: %s", err)
+        return
+    others = sorted(lan_groups - {group_id.upper()} - set(configured_groups))
+    if not others:
+        return
+    _LOGGER.warning(
+        "%d appliance(s) could not be set up (%s), and this LAN has Miele "
+        "appliance(s) in household %s, which is not this entry's household "
+        "%s. If one of them is yours, it is commissioned into a household "
+        "whose key this entry doesn't have. Re-pair it in the Miele app so it "
+        "joins the account's current household, or set it up with 'Paste "
+        "household credentials' if you can obtain the GroupKey for that "
+        "household.",
+        len(unenrolled), ", ".join(unenrolled), ", ".join(others), group_id.upper(),
+    )
 
 
 def registered_appliance_name(
