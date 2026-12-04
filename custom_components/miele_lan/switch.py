@@ -122,10 +122,18 @@ class MieleLanSwitch(MieleLanEntity, SwitchEntity):
         except Exception:  # noqa: BLE001
             return None
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.entity_description.turn_on_fn(self.coordinator.client)
+    async def _switch(self, on: bool) -> None:
+        description = self.entity_description
+        if description.key == "power" and self.coordinator.power_dop1_supported:
+            await self.coordinator.client.set_power_dop1(on)
+        elif on:
+            await description.turn_on_fn(self.coordinator.client)
+        else:
+            await description.turn_off_fn(self.coordinator.client)
         await self.coordinator.async_request_refresh()
 
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._switch(True)
+
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.entity_description.turn_off_fn(self.coordinator.client)
-        await self.coordinator.async_request_refresh()
+        await self._switch(False)

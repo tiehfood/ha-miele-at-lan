@@ -40,6 +40,7 @@ from .api import ActionRejectedError, MieleLanClient
 from .const import (
     DOMAIN,
     DISHWASHER_FAMILY,
+    DOP1_POWER_FAMILY,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
     NOTIFICATIONS_LEAF,
@@ -273,6 +274,13 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         appliances keep read-only ventilation telemetry and the /State light.
         """
         return self.device_type is MieleAppliance.HOOD and self.protocol_version == 2
+
+    @property
+    def power_dop1_supported(self) -> bool:
+        """Whether power is switched with the Dop1 DeviceAction write: a
+        warming drawer or coffee machine on the older protocol, which has
+        no DOP2 to take the usual power write."""
+        return self.device_type in DOP1_POWER_FAMILY and self.protocol_version == 2
 
     @property
     def hours_of_operation_supported(self) -> bool:

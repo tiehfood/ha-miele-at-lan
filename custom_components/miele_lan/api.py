@@ -49,6 +49,10 @@ from .const import (
     APPLIANCE_STATE_UNIT,
     DEVICE_ACTION_WAKE,
     DISHWASHER_FAMILY,
+    DOP1_DEVICE_ACTION_OBJECT_ID,
+    DOP1_DEVICE_ACTION_STRUKTUR_VERSION,
+    DOP1_DEVICE_ACTION_SWITCH_OFF,
+    DOP1_DEVICE_ACTION_SWITCH_ON,
     DOP1_LIGHTINGMODE_COOKING,
     DOP1_LIGHTINGMODE_OFF,
     DOP1_LUEFTERSTEUERUNG_OBJECT_ID,
@@ -355,6 +359,16 @@ def build_dop1_main_light_request(on: bool, dim_value: int = 0xFFFF) -> str:
     struct.pack_into(">H", section, 11, 0)  # KW_Dimmwert
     return _dop1_request(
         DOP1_SWITCHLIGHT_OBJECT_ID, DOP1_REQUEST_TYPE_WRITE, bytes(section)
+    )
+
+
+def build_dop1_device_action_request(on: bool) -> str:
+    """DeviceAction write — switch the appliance on or off at the panel."""
+    action = DOP1_DEVICE_ACTION_SWITCH_ON if on else DOP1_DEVICE_ACTION_SWITCH_OFF
+    return _dop1_request(
+        DOP1_DEVICE_ACTION_OBJECT_ID,
+        DOP1_REQUEST_TYPE_WRITE,
+        bytes([DOP1_DEVICE_ACTION_STRUKTUR_VERSION, action]),
     )
 
 
@@ -1096,6 +1110,12 @@ class MieleLanClient:
         await self._dop1_post(
             build_dop1_fan_level_request(level), what="Fan level write"
         )
+
+    async def set_power_dop1(self, on: bool) -> None:
+        """Switch a warming drawer or coffee machine on the older protocol
+        on or off via Dop1 DeviceAction, as the app does. Not yet confirmed
+        on an appliance."""
+        await self._dop1_post(build_dop1_device_action_request(on), what="Power write")
 
     async def set_fan_run_on_time(self, minutes: int) -> None:
         """Set the hood fan's run-on time (Nachlaufzeit) in minutes."""

@@ -255,6 +255,16 @@ DOP1_SWITCHLIGHT_LICHTQUELLE_MAIN = 1
 DOP1_LIGHTINGMODE_OFF = 0
 DOP1_LIGHTINGMODE_COOKING = 4
 
+# "DeviceAction" — panel power, from the app's SwitchPowerStateAction for
+# warming drawers and ApplianceStateAction for coffee machines. 2-byte write
+# section: [0] Struktur_Version = 1, [1] Action (2 switch on, 3 switch off).
+# On the older protocol the DOP2 power write answers 404, as on an ESW7010
+# that the Miele cloud could still switch (#105).
+DOP1_DEVICE_ACTION_OBJECT_ID = "1101"
+DOP1_DEVICE_ACTION_STRUKTUR_VERSION = 1
+DOP1_DEVICE_ACTION_SWITCH_ON = 2
+DOP1_DEVICE_ACTION_SWITCH_OFF = 3
+
 # Generic "Programmierfunktion" settings object (Setting_PF_Lesen/Schreiben_BE).
 # One object id for both directions, distinguished by the request-type byte.
 # Only the read is used here:
@@ -378,6 +388,13 @@ CYCLE_FAMILY: tuple[MieleAppliance, ...] = (
 # would just leave an oven owner guessing which button to press.
 START_STOP_PROCESS_FAMILY: tuple[MieleAppliance, ...] = (
     *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
+)
+
+# Appliances whose power the app switches with the Dop1 DeviceAction object
+# when they are on the older protocol (ProtocolVersion 2).
+DOP1_POWER_FAMILY: tuple[MieleAppliance, ...] = (
+    MieleAppliance.DISH_WARMER,
+    MieleAppliance.COFFEE_SYSTEM,
 )
 
 HOB_FAMILY: tuple[MieleAppliance, ...] = (
