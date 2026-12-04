@@ -113,6 +113,9 @@ PROGRAM_SELECT_UNIT = 2
 PROGRAM_SELECT_LEAF = 1577
 # DOP2 GLOBAL_ProgramList leaf — the programmes the appliance offers.
 PROGRAM_LIST_LEAF = 1584
+# DOP2 leaf with what a dryer's selected programme allows and uses: its
+# drying steps and extras (see dop2.parse_dryer_options).
+PROGRAM_OPTIONS_LEAF = 1574
 
 # DOP2 GLOBAL_NTFCTN_Show leaf — what the appliance is telling the user (#15).
 NOTIFICATIONS_LEAF = 131
@@ -168,6 +171,11 @@ PROGRAM_PARAMETER_TARGET_TEMPERATURE = 6  # U16, °C × 100
 # `{"Error": n}` in the HTTP 500 an H7264B answers to a temperature outside
 # the range of the selected programme; the old value stays.
 DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE = 29270
+# `{"Error": n}` in the HTTP 500 a TWH780WP dryer answers to a 2/1577
+# programme selection while Mobile Start is not active (RemoteEnable[2] 0).
+# Mobile Start is active only once it is chosen and Start is pressed at the
+# machine; the same write was accepted then.
+DOP2_ERROR_MOBILE_START_INACTIVE = 28678
 
 # Opcode → label.  Sourced from MieleDop2Structures.UserRequestOven (akappner/MieleRESTServer)
 # and confirmed working on the H7560BP oven via DOP2 writes (light, switch on/off). Not
@@ -378,6 +386,32 @@ CYCLE_FAMILY: tuple[MieleAppliance, ...] = (
 START_STOP_PROCESS_FAMILY: tuple[MieleAppliance, ...] = (
     *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
 )
+
+# Devices whose programme list (DOP2 2/1584) is read and offered as a
+# Programme select, written through 2/1577. Laundry uses the same
+# read-modify-write of GLOBAL_PS_Select as the app's laundry
+# SelectProgramAction; on a dryer, a programme chosen in the app made the
+# /State Start go through, where Start alone was refused.
+PROGRAM_SELECT_FAMILY: tuple[MieleAppliance, ...] = (
+    *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
+)
+
+# Dryers whose drying step and extras are read from DOP2 2/1574 and written
+# through 2/1577 (decoded on a TWH780WP). Washers are left out: their
+# 2/1574 has not been decoded.
+DRYER_OPTIONS_FAMILY: tuple[MieleAppliance, ...] = (MieleAppliance.TUMBLE_DRYER,)
+
+# Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep
+# the TWH780WP reported for each (64 -> 0, 16 -> 2, 4 -> 4). 512 is the
+# app's HygieneDry, which /State reports as 7.
+DRYING_STEP_BITS: dict[int, str] = {
+    4: "hand_iron_1",
+    16: "normal",
+    64: "extra_dry",
+    512: "hygiene_dry",
+}
+# Extra slots of 2/1577 and 2/1574 on a dryer, by the key of their switch.
+DRYER_EXTRA_SLOTS: dict[str, int] = {"drycare_40": 10}
 
 HOB_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.HOB_HIGHLIGHT,

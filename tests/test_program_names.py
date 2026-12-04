@@ -12,7 +12,7 @@ from custom_components.miele_lan.program_names import (
     DISHWASHER_OLD,
     program_id_table,
 )
-from custom_components.miele_lan.sensor import _program_name
+from custom_components.miele_lan.sensor import program_name
 
 ROOT = Path(__file__).parents[1] / "custom_components/miele_lan"
 OLD_OVEN_TABLES = (
@@ -142,16 +142,16 @@ def _coordinator(device_type, protocol, tech_type):
 
 def test_sensor_prefers_model_then_generation_then_type() -> None:
     older = _coordinator(MieleAppliance.OVEN, 2, "H 6660 BP")
-    assert _program_name(older, {"ProgramID": 10}) == "conventional_heat"
-    assert _program_name(older, {"ProgramID": 60000}) == "60000"
+    assert program_name(older, {"ProgramID": 10}) == "conventional_heat"
+    assert program_name(older, {"ProgramID": 60000}) == "60000"
     reported = _coordinator(MieleAppliance.OVEN_MICROWAVE, 2, "H6800BMX")
-    assert _program_name(reported, {"ProgramID": 15}) == "browning"
+    assert program_name(reported, {"ProgramID": 15}) == "browning"
     unknown = _coordinator(MieleAppliance.OVEN, None, "")
-    assert _program_name(unknown, {"ProgramID": 10}) == "full_grill"
+    assert program_name(unknown, {"ProgramID": 10}) == "full_grill"
     washer = _coordinator(MieleAppliance.WASHING_MACHINE, 4, "WWE360")
-    assert _program_name(washer, {"ProgramID": 1}) == "cottons"
+    assert program_name(washer, {"ProgramID": 1}) == "cottons"
     dryer = _coordinator(MieleAppliance.TUMBLE_DRYER, None, "")
-    assert _program_name(dryer, {"ProgramID": 31}) == "bed_linen"
+    assert program_name(dryer, {"ProgramID": 31}) == "bed_linen"
 
 
 def test_every_name_is_translated() -> None:

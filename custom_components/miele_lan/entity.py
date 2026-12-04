@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any, Callable
+
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import check_selection_precondition
 from .const import DEFAULT_NAME, DOMAIN, MieleAppliance
 from .coordinator import MieleLanCoordinator
 
@@ -101,3 +107,42 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
             sw_version=ident.get("xkm_release_version") or None,
             configuration_url=configuration_url,
         )
+
+
+def late_entity_adder(
+    coord: MieleLanCoordinator,
+    async_add_entities: AddEntitiesCallback,
+    ready: Callable[[], bool],
+    make: Callable[[], list[Any]],
+) -> Callable[[], None]:
+    """A coordinator listener that adds `make()` once, the first time
+    `ready()` holds: for entities whose data only arrives after setup."""
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and ready():
+            added = True
+            async_add_entities(make())
+
+    return _add
+
+
+async def ensure_selection_allowed(coord: MieleLanCoordinator) -> None:
+    """Raise unless a programme or option can be chosen now.
+
+    The last known /State can lag behind the appliance (a dryer switched
+    on or put into Mobile Start a moment ago), so a refusal is checked
+    once more against a fresh read before it is raised.
+    """
+    reason = check_selection_precondition(coord.data.state, coord.device_type)
+    if not reason:
+        return
+    try:
+        state = await coord.async_fresh_state()
+    except Exception:  # noqa: BLE001 — keep the reason from the known state
+        raise HomeAssistantError(reason) from None
+    reason = check_selection_precondition(state, coord.device_type)
+    if reason:
+        raise HomeAssistantError(reason)

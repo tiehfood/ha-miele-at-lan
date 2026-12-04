@@ -59,6 +59,7 @@ from .const import (
     DOP1_SWITCHLIGHT_LICHTQUELLE_MAIN,
     DOP1_SWITCHLIGHT_OBJECT_ID,
     DOP1_SWITCHLIGHT_STRUKTUR_VERSION,
+    DOP2_ERROR_MOBILE_START_INACTIVE,
     DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE,
     LAUNDRY_FAMILY,
     OPCODE_LIGHT_OFF,
@@ -72,6 +73,7 @@ from .const import (
     PROGRAM_PARAMETER_TARGET_TEMPERATURE,
     PROGRAM_SELECT_LEAF,
     PROGRAM_SELECT_UNIT,
+    PROGRAM_SELECTABLE_STATUSES,
     RUN_ON_TIME_MINUTES,
     SELECTION_TYPE_PARAMETER,
     STATUS_IN_USE,
@@ -184,6 +186,70 @@ def build_program_select_payload(current: bytes, program_id: int) -> bytes:
     return bytes(body)
 
 
+def _value_offset(body: bytes, path: tuple[int, ...], dtype: int) -> int:
+    """Offset of the value at `path` (attribute ids through nested MStructs)
+    in a DOP2 object, checking it has DataType `dtype`."""
+    off = 12
+    count = struct.unpack_from(">H", body, 10)[0]
+    for depth, wanted in enumerate(path):
+        for _ in range(count):
+            if off + 3 > len(body):
+                raise ValueError("DOP2 object ends before its last attribute")
+            attr, kind = struct.unpack_from(">HB", body, off)
+            if attr != wanted:
+                _, off = _walk_fields(body, off, 1)
+                continue
+            if depth == len(path) - 1:
+                if kind != dtype:
+                    raise ValueError(f"attribute {path} has DataType {kind:#x}")
+                return off + 3
+            if kind != 0x10:
+                raise ValueError(f"attribute {path[: depth + 1]} is not a struct")
+            count = struct.unpack_from(">H", body, off + 3)[0]
+            off += 5
+            break
+        else:
+            raise ValueError(f"attribute {path[: depth + 1]} not found")
+    raise ValueError(f"attribute {path} not found")
+
+
+# Where a dryer's GLOBAL_PS_Select keeps its options: attr 5 holds the
+# parameters, with sub-attr 3 the drying step (U16 bitmask) and sub-attr 6
+# one Bool per extra slot. See dop2.parse_dryer_options for the bits.
+_DRYING_STEP_PATH = (5, 3)
+_EXTRAS_PATH = (5, 6)
+
+
+def build_dryer_option_payload(
+    current: bytes, *, drying_step: int | None = None, extra: tuple[int, bool] | None = None
+) -> bytes:
+    """Build the DOP2 2/1577 write that sets a dryer's drying step or one extra.
+
+    Read-modify-write, as the app leaves 2/1577 after a change: attr 3
+    SelectionType 2 (parameter), and the drying step bit or the extra's
+    Bool changed in attr 5. Verified on a TWH780WP: hand iron to extra dry,
+    and DryCare 40 (slot 10) on and off, each answered 204 and taken over
+    by the dryer as the app does it.
+    """
+    if len(current) < 12:
+        raise ValueError("2/1577 read is shorter than a DOP2 header")
+    length, unit, leaf = struct.unpack_from(">HHH", current)
+    if (unit, leaf) != (PROGRAM_SELECT_UNIT, PROGRAM_SELECT_LEAF):
+        raise ValueError(f"not a 2/1577 read: {unit}/{leaf}")
+    if len(current) < length + 2:
+        raise ValueError("2/1577 read is shorter than its declared length")
+    body = bytearray(current[: length + 2])
+    body[_value_offset(body, (3,), 0x04)] = SELECTION_TYPE_PARAMETER
+    if drying_step is not None:
+        if not 0 < drying_step <= 0xFFFF or drying_step & (drying_step - 1):
+            raise ValueError(f"drying step must be one bit: {drying_step}")
+        struct.pack_into(">H", body, _value_offset(body, _DRYING_STEP_PATH, 0x05), drying_step)
+    if extra is not None:
+        slot, on = extra
+        body[_value_offset(body, (*_EXTRAS_PATH, slot), 0x01)] = int(on)
+    return bytes(body)
+
+
 _DOP2_U16 = 0x05
 _DOP2_U32 = 0x08
 _PARAMETER_FORMATS = {_DOP2_U16: ">H", _DOP2_U32: ">I"}
@@ -209,6 +275,44 @@ def build_program_parameter_payload(
     )
     header = struct.pack(">HHHHH", PROGRAM_SELECT_UNIT, PROGRAM_SELECT_LEAF, 0, 0, 4)
     return struct.pack(">H", len(header) + len(attributes)) + header + attributes
+
+
+MOBILE_START_INACTIVE_MESSAGE = (
+    "Mobile Start is not active. On the washing machine or dryer, choose "
+    "Mobile Start and press Start on the machine, then try again."
+)
+
+
+def mobile_start_known_off(state: dict[str, Any]) -> bool:
+    """Whether /State positively shows Mobile Start off (`RemoteEnable[2]`
+    bit 0 clear). Unknown or malformed values count as not known off."""
+    remote_enable = state.get("RemoteEnable")
+    remote2 = (
+        remote_enable[2]
+        if isinstance(remote_enable, list) and len(remote_enable) > 2
+        else None
+    )
+    return isinstance(remote2, int) and not remote2 & 1
+
+
+def check_selection_precondition(
+    state: dict[str, Any], device_type: MieleAppliance
+) -> str | None:
+    """Why a programme or option cannot be chosen now, or None.
+
+    A programme and its options can be chosen while the appliance is on or
+    programmed. A washer or dryer refuses the write with Error 28678 until
+    Mobile Start is active (seen on a TWH780WP).
+    """
+    status = state.get("Status")
+    if status not in PROGRAM_SELECTABLE_STATUSES:
+        return (
+            "A programme or option can only be chosen while the appliance is on "
+            f"and not running (Status={status})."
+        )
+    if device_type in LAUNDRY_FAMILY and mobile_start_known_off(state):
+        return MOBILE_START_INACTIVE_MESSAGE
+    return None
 
 
 def _check_dishwasher_precondition(state: dict[str, Any], action: int) -> str | None:
@@ -262,15 +366,9 @@ def _check_laundry_precondition(state: dict[str, Any], action: int) -> str | Non
     if status == STATUS_WAITING_TO_START:
         return None
     if status == STATUS_PROGRAMMED:
-        remote2 = (
-            remote_enable[2]
-            if isinstance(remote_enable, list) and len(remote_enable) > 2
-            else None
-        )
-        mobile_start_known_off = isinstance(remote2, int) and not remote2 & 1
         minutes = parse_minutes_field(state.get("StartTime"))
         start_time_known_positive = isinstance(minutes, int) and minutes > 0
-        if not mobile_start_known_off and not start_time_known_positive:
+        if not mobile_start_known_off(state) and not start_time_known_positive:
             return None
 
     return (
@@ -835,6 +933,8 @@ class MieleLanClient:
                     "'Mobile controllable' in the appliance's settings menu and try again."
                 ) from exc
             if status == 500:
+                if getattr(exc, "error_code", None) == DOP2_ERROR_MOBILE_START_INACTIVE:
+                    raise HomeAssistantError(MOBILE_START_INACTIVE_MESSAGE) from exc
                 if getattr(exc, "error_code", None) == DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE:
                     raise HomeAssistantError(
                         "The appliance rejected the temperature: it is outside "
@@ -855,13 +955,8 @@ class MieleLanClient:
         except NetworkConnectionError as exc:
             raise HomeAssistantError("Could not connect to the appliance.") from exc
 
-    async def select_program(self, program_id: int) -> None:
-        """Select a programme via DOP2 2/1577 without starting it.
-
-        Read-modify-write of GLOBAL_PS_Select (`build_program_select_payload`).
-        Verified on a G7655: Eco to Intensive, 204, read-back identical to
-        the write, panel showing Intensive programmed (#61).
-        """
+    async def _read_program_selection(self) -> tuple[str, bytes]:
+        """GET DOP2 2/1577 (GLOBAL_PS_Select): its resource and the read."""
         resource = (
             f"/Devices/{self._route}/DOP2/"
             f"{PROGRAM_SELECT_UNIT}/{PROGRAM_SELECT_LEAF}?idx1=0&idx2=0"
@@ -880,8 +975,37 @@ class MieleLanClient:
             ) from exc
         except NetworkConnectionError as exc:
             raise HomeAssistantError("Could not connect to the appliance.") from exc
+        return resource, current
+
+    async def select_program(self, program_id: int) -> None:
+        """Select a programme via DOP2 2/1577 without starting it.
+
+        Read-modify-write of GLOBAL_PS_Select (`build_program_select_payload`).
+        Verified on a G7655: Eco to Intensive, 204, read-back identical to
+        the write, panel showing Intensive programmed (#61).
+        """
+        resource, current = await self._read_program_selection()
         try:
             payload = build_program_select_payload(current, program_id)
+        except ValueError as exc:
+            raise HomeAssistantError(
+                f"Unexpected programme selection data from the appliance ({exc})."
+            ) from exc
+        await self._put_dop2(resource, payload)
+
+    async def set_dryer_option(
+        self, *, drying_step: int | None = None, extra: tuple[int, bool] | None = None
+    ) -> None:
+        """Set a dryer's drying step (one bit) or switch one extra slot.
+
+        Read-modify-write of GLOBAL_PS_Select (`build_dryer_option_payload`).
+        The programme stays selected and nothing starts.
+        """
+        resource, current = await self._read_program_selection()
+        try:
+            payload = build_dryer_option_payload(
+                current, drying_step=drying_step, extra=extra
+            )
         except ValueError as exc:
             raise HomeAssistantError(
                 f"Unexpected programme selection data from the appliance ({exc})."
