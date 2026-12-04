@@ -103,3 +103,42 @@ def test_other_refusals_do_not_ask_for_the_clock(monkeypatch) -> None:
     session = _Session(_date(-7200))
     assert _enroll(session).reason.startswith("signed verify failed")
     assert session.urls == []
+
+
+def _answering_client(calls):
+    class _Client:
+        @classmethod
+        def from_hex(cls, *_, **__):
+            return cls()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def get_devices(self):
+            calls.append("devices")
+            return {"000000000000": {}}
+
+        @property
+        def raw(self):
+            raise AssertionError("nothing may be registered with push off")
+
+    return _Client
+
+
+def test_push_off_only_verifies_the_key(monkeypatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(enrollment, "MieleLanClient", _answering_client(calls))
+    monkeypatch.setattr(
+        enrollment, "_signed_subscription_post",
+        lambda *_, **__: (_ for _ in ()).throw(AssertionError("no subscription")),
+    )
+    enrolled = asyncio.run(enrollment.enroll_device(
+        fab="000000000000", host_ip="192.0.2.10", group_id_hex="00" * 8,
+        group_key_hex="00" * 64, ha_fab="000999000000", ha_hostname="",
+        ha_port=18082, session=_Session(None), push=False,
+    ))
+    assert calls == ["devices"]
+    assert (enrolled.supervision_ok, enrolled.subscriptions_ok) == (False, [])

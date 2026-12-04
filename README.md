@@ -217,6 +217,7 @@ Most people never need this. Go to **Settings** > **Devices & services** > **Mie
 - **Static IP addresses.** Only needed if your network blocks appliance announcements. Give the appliance a fixed address in your router first, or it may change. Then enter that IPv4 address in the field labelled with the appliance's fab number (its serial number); the form lists each appliance's name next to its number. Leave a field empty to keep automatic discovery.
   If no appliances are listed yet, the form shows one text box instead. Enter one line per appliance as `fabnumber=IP address`. The fab number has 12 digits.
 - **Advertise address.** The IPv4 address appliances should use to reach Home Assistant. Only needed if Home Assistant runs behind a reverse proxy or in an isolated network. Leave it empty to detect it automatically. Never enter an appliance's address here.
+- **Push updates.** On by default: appliances send changes to Home Assistant the moment they happen. Switch it off only if an appliance becomes unstable with it, for example if it drops off the Wi-Fi a while after Home Assistant starts. Home Assistant then registers nothing on the appliances and asks each one for its state itself: once a minute, and every 10 seconds while a programme runs. The setting applies to all appliances.
 
 Saving reloads the integration.
 

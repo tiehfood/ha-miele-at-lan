@@ -43,6 +43,7 @@ from .options_validation import (
 from .push_listener import DEFAULT_DEVICE_TYPE, detect_lan_ip
 from .const import (
     CONF_ADVERTISE_ADDRESS,
+    CONF_PUSH_UPDATES,
     CONF_COUNTRY,
     CONF_DEVICES,
     CONF_GROUP_ID,
@@ -460,6 +461,9 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
     def _current_advertise_address(self) -> str:
         return self.config_entry.options.get(CONF_ADVERTISE_ADDRESS) or ""
 
+    def _current_push_updates(self) -> bool:
+        return self.config_entry.options.get(CONF_PUSH_UPDATES, True)
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -489,6 +493,7 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             raw_addr = user_input.pop(CONF_ADVERTISE_ADDRESS, "")
+            push_updates = user_input.pop(CONF_PUSH_UPDATES, True)
             addr, addr_valid = validate_advertise_address(raw_addr)
             submitted = {fab: user_input.get(fab, "") for fab in fabs}
             new_static, invalid = merge_known_device_fields(current, submitted)
@@ -498,6 +503,8 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "invalid_advertise_address"
             else:
                 data: dict[str, Any] = {CONF_STATIC_IPS: new_static}
+                if not push_updates:
+                    data[CONF_PUSH_UPDATES] = False
                 if addr:
                     data[CONF_ADVERTISE_ADDRESS] = addr
                 return self.async_create_entry(title="", data=data)
@@ -509,6 +516,9 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                         CONF_ADVERTISE_ADDRESS,
                         description={"suggested_value": current_addr},
                     ): str,
+                    vol.Optional(
+                        CONF_PUSH_UPDATES, default=self._current_push_updates()
+                    ): bool,
                     **{
                         vol.Optional(
                             fab, description={"suggested_value": current.get(fab, "")}
@@ -548,6 +558,8 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "invalid_advertise_address"
             else:
                 data: dict[str, Any] = {CONF_STATIC_IPS: mapping}
+                if not user_input.get(CONF_PUSH_UPDATES, True):
+                    data[CONF_PUSH_UPDATES] = False
                 if addr:
                     data[CONF_ADVERTISE_ADDRESS] = addr
                 return self.async_create_entry(title="", data=data)
@@ -564,6 +576,9 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                         CONF_ADVERTISE_ADDRESS,
                         description={"suggested_value": current_addr},
                     ): str,
+                    vol.Optional(
+                        CONF_PUSH_UPDATES, default=self._current_push_updates()
+                    ): bool,
                 }
             ),
             errors=errors,

@@ -28,6 +28,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import MieleLanClient
 from .const import (
     CONF_ADVERTISE_ADDRESS,
+    CONF_PUSH_UPDATES,
     CONF_DEVICES,
     CONF_GROUP_ID,
     CONF_GROUP_KEY,
@@ -290,37 +291,44 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         coord.apply_push(event)
 
-    listener = MielePushListener(
-        our_fab=ha_fab,
-        group_id=group_id,
-        group_key=group_key,
-        host_ip=ha_lan_ip,
-        port=ha_port,
-        on_push=_on_push,
-        zeroconf=shared_zc,
-    )
-    try:
-        await listener.start()
-    except OSError as err:
-        _LOGGER.error(
-            "could not bind push listener on port %d: %s "
-            "(reconfigure the entry with a different ha_port)",
-            ha_port, err,
+    # With push updates switched off in the options there is no listener and
+    # nothing is registered on the appliances: they are only polled (#104).
+    push_enabled = entry.options.get(CONF_PUSH_UPDATES, True)
+    listener: MielePushListener | None = None
+    if push_enabled:
+        listener = MielePushListener(
+            our_fab=ha_fab,
+            group_id=group_id,
+            group_key=group_key,
+            host_ip=ha_lan_ip,
+            port=ha_port,
+            on_push=_on_push,
+            zeroconf=shared_zc,
         )
-        return False
-    except Exception as err:
-        # NotRunningException from zeroconf, or any other startup fault —
-        # release whatever the listener already grabbed and ask HA to retry.
-        # Without this, the leaked mDNS registration / bound port poisons the
-        # next setup attempt (issue #2).
-        await _safe_stop_listener(listener)
-        from zeroconf import NotRunningException  # local import — optional dep
-        if isinstance(err, NotRunningException):
-            raise ConfigEntryNotReady(
-                "HA's shared zeroconf is not running yet — retrying setup"
-            ) from err
-        raise
-    bundle["listener"] = listener
+        try:
+            await listener.start()
+        except OSError as err:
+            _LOGGER.error(
+                "could not bind push listener on port %d: %s "
+                "(reconfigure the entry with a different ha_port)",
+                ha_port, err,
+            )
+            return False
+        except Exception as err:
+            # NotRunningException from zeroconf, or any other startup fault —
+            # release whatever the listener already grabbed and ask HA to retry.
+            # Without this, the leaked mDNS registration / bound port poisons the
+            # next setup attempt (issue #2).
+            await _safe_stop_listener(listener)
+            from zeroconf import NotRunningException  # local import — optional dep
+            if isinstance(err, NotRunningException):
+                raise ConfigEntryNotReady(
+                    "HA's shared zeroconf is not running yet — retrying setup"
+                ) from err
+            raise
+        bundle["listener"] = listener
+    else:
+        _LOGGER.info("push updates are switched off in the options: appliances are polled only")
 
     resolver = DeviceIpResolver(static=merged_static_ips)
     try:
@@ -329,10 +337,11 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             group_id_hex=group_id,
             group_key_hex=group_key,
             ha_fab=ha_fab,
-            ha_hostname=listener.hostname,
+            ha_hostname=listener.hostname if listener else "",
             ha_port=ha_port,
             resolver=resolver,
             session=async_get_clientsession(hass),
+            push=push_enabled,
         )
     except Exception:
         await _safe_stop_listener(listener)
@@ -358,6 +367,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 host_ip=ed.host_ip, fab=ed.fab,
                 group_id_hex=group_id, group_key_hex=group_key,
                 our_ha_fab=ha_fab,
+                remove_ours=not push_enabled,
             )
             if n:
                 _LOGGER.info("[%s] removed %d stale subscription slot(s) at setup", ed.fab, n)
@@ -615,13 +625,15 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def _safe_stop_listener(listener: MielePushListener) -> None:
+async def _safe_stop_listener(listener: MielePushListener | None) -> None:
     """Best-effort listener cleanup used by every failure path in _setup_cloud.
 
     A half-started listener still holds an mDNS registration + a bound port —
     if we leave it alive across a failed setup, HA's retry will collide with
     those and trip NotRunningException / OSError (issue #2).
     """
+    if listener is None:
+        return
     try:
         await listener.stop()
     except Exception as err:  # noqa: BLE001

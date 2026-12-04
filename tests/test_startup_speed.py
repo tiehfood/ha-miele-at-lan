@@ -108,6 +108,8 @@ class _FakeRaw:
             if self._listing is None:
                 raise RuntimeError("no listing on this firmware")
             return 200, self._listing
+        if "/SuperVision/" in resource:
+            return 200, b""
         n = int(resource.strip("/").split("/")[-1])
         if method == "GET":
             return (200, self._live[n].encode()) if n in self._live else (404, b"")
@@ -126,7 +128,7 @@ class _FakeClient:
         return None
 
 
-def _cleanup(monkeypatch, listing, live):
+def _cleanup(monkeypatch, listing, live, **kwargs):
     raw = _FakeRaw(listing, live)
     monkeypatch.setattr(
         enrollment_mod.MieleLanClient, "from_hex",
@@ -135,12 +137,24 @@ def _cleanup(monkeypatch, listing, live):
     deleted = asyncio.run(enrollment_mod.cleanup_stale_subscriptions(
         host_ip="203.0.113.1", fab="000000000001",
         group_id_hex="00" * 8, group_key_hex="00" * 64, our_ha_fab="000999000001",
+        **kwargs,
     ))
     return deleted, raw
 
 
 OURS = '{"Callback":"http://Miele-x.local.:18082/Devices/000999000001/SuperVision/1/State/"}'
 STALE = '{"Callback":"http://Miele-y.local.:18082/Devices/000999000002/SuperVision/1/State/"}'
+
+
+def test_cleanup_with_push_off_withdraws_everything_of_ours(monkeypatch) -> None:
+    listing = b'{\n\t"1":{"href":"1/"},\n\t"7":{"href":"7/"},\n\t"9":{"href":"9/"}\n}  '
+    cloud = '{"Callback":"Cloud"}'
+    live = {1: OURS, 7: STALE, 9: cloud}
+    deleted, raw = _cleanup(monkeypatch, listing, live, remove_ours=True)
+
+    assert deleted == 2
+    assert live == {9: cloud}
+    assert raw.requests[0] == ("PUT", "/Devices/000000000001/SuperVision/000999000001")
 
 
 def test_cleanup_reads_only_the_listed_slots(monkeypatch) -> None:

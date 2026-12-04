@@ -202,11 +202,13 @@ async def enroll_device(
     ha_hostname: str,
     ha_port: int,
     session: aiohttp.ClientSession,
+    push: bool = True,
 ) -> EnrolledDevice | FailedDevice:
     """Run the full enrollment dance against one appliance.
 
     Returns a FailedDevice on any failure; logs the reason at WARNING level.
-    Successful enrollment is logged at INFO.
+    Successful enrollment is logged at INFO. With `push` off only the key
+    is verified: nothing is registered on the appliance and it is polled.
     """
     sv_ok = False
     # 1. Verify the household key works with a signed read.
@@ -244,6 +246,20 @@ async def enroll_device(
                 return FailedDevice(
                     fab=fab,
                     reason="appliance answered but does not list this fab number",
+                )
+
+            if not push:
+                _LOGGER.info(
+                    "[%s @ %s] enrolled (polling only, push updates are switched off)",
+                    fab, host_ip,
+                )
+                return EnrolledDevice(
+                    fab=fab,
+                    host_ip=host_ip,
+                    route=fab,
+                    supervision_ok=False,
+                    subscriptions_ok=[],
+                    enrolled_at=time.time(),
                 )
 
             # 2. SuperVision peer entry — Show=true, Signal=true.
@@ -362,8 +378,13 @@ async def cleanup_stale_subscriptions(
     group_id_hex: str,
     group_key_hex: str,
     our_ha_fab: str,
+    remove_ours: bool = False,
 ) -> int:
     """Walk an appliance's `/Subscriptions/` and delete orphan HA-listener slots.
+
+    With `remove_ours` (push updates switched off) our own slots go too, and
+    our SuperVision entry is withdrawn first, so the appliance has nothing
+    left to send us.
 
     A slot is "stale" when:
       - Callback is an `http://Miele-…local.:18082/Devices/000999XXXXXX/…` URL, and
@@ -383,6 +404,12 @@ async def cleanup_stale_subscriptions(
         client = MieleLanClient.from_hex(host_ip, group_id_hex, group_key_hex, fab,
                                           timeout=6.0)
         async with client as c:
+            if remove_ours:
+                await c.raw._request_bytes(
+                    "PUT", f"/Devices/{fab}/SuperVision/{our_ha_fab}",
+                    body=json.dumps({"Show": False, "Signal": False}).encode(),
+                    allowed_status=(200, 201, 202, 204, 400, 404),
+                )
             listed = await _list_subscription_slots(c)
             # `GET /Subscriptions/` names every live slot in one request. Only
             # if an appliance does not answer it, fall back to probing slot
@@ -412,7 +439,7 @@ async def cleanup_stale_subscriptions(
                 # not Devices/{our_ha_fab}/
                 import re
                 ha_fabs = set(re.findall(r"Devices/(000999\d{6})/", txt))
-                stale = any(f != our_ha_fab for f in ha_fabs)
+                stale = bool(ha_fabs) if remove_ours else any(f != our_ha_fab for f in ha_fabs)
                 if not stale:
                     continue
                 try:
@@ -454,6 +481,7 @@ async def enroll_all(
     ha_port: int,
     resolver: "DeviceIpResolver",
     session: aiohttp.ClientSession,
+    push: bool = True,
 ) -> EnrollmentResult:
     """Enroll every cloud-listed device that we can reach on the LAN.
 
@@ -478,6 +506,7 @@ async def enroll_all(
             ha_hostname=ha_hostname,
             ha_port=ha_port,
             session=session,
+            push=push,
         )
 
     fabs: list[str] = []

@@ -75,6 +75,7 @@ CONF_HA_PORT = "ha_port"            # which unprivileged port our listener uses
 CONF_STATIC_IPS = "static_ips"      # optional dict fab→ip for users whose mDNS is flaky
 STATIC_IPS_TEXT_FIELD = "static_ips_text"  # options-flow free-form fab=ip textarea field
 CONF_ADVERTISE_ADDRESS = "advertise_address"  # optional override for the mDNS-advertised push-listener IP (issue #45)
+CONF_PUSH_UPDATES = "push_updates"  # False: appliances are only polled, nothing is registered on them (#104)
 
 CONF_FLOW_KIND = "flow_kind"        # "cloud" vs "manual" (single-device legacy path)
 DEFAULT_HA_PUSH_PORT = 18082
