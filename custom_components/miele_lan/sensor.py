@@ -212,6 +212,18 @@ def _gated_enum(key: str, labels: dict[int, str]) -> Callable[[dict[str, Any]], 
     return fn
 
 
+# On the newer protocol drying step 7 is Hygiene dry, in the app's table and
+# on a TWH780WP. Older dryers keep Smoothing until one says otherwise.
+_DRYING_STEPS_NEW_PROTOCOL = enums.StateDryingStep | {7: "hygiene_dry"}
+
+
+def _drying_steps(data: MieleLanData) -> dict[int, str]:
+    version = (data.ident or {}).get("protocol_version")
+    if str(version) in ("3", "4"):
+        return _DRYING_STEPS_NEW_PROTOCOL
+    return enums.StateDryingStep
+
+
 def _gated_enum_option(key: str, labels: dict[int, str]) -> Callable[[dict[str, Any]], Any]:
     def fn(state: dict[str, Any]) -> Any:
         if _is_idle(state):
@@ -670,6 +682,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             translation_key="drying_step",
             required_state_key="DryingStep",
             value_fn=_gated_enum("DryingStep", enums.StateDryingStep),
+            data_value_fn=lambda d: _gated_enum("DryingStep", _drying_steps(d))(d.state),
         ),
     ),
     # Spin speed — only appliances with a physical spin cycle. A pure tumble
@@ -785,6 +798,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             entity_registry_enabled_default=False,
             required_state_key="DryingStep",
             value_fn=lambda s: _enum(s, "DryingStep", enums.StateDryingStep),
+            data_value_fn=lambda d: _enum(d.state, "DryingStep", _drying_steps(d)),
         ),
     ),
     # Hob — per-zone power step (PlateStep[N]) plus per-zone Booster from
