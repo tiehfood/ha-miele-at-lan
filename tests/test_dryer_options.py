@@ -239,7 +239,8 @@ def _coord(options: bytes | None, state: dict[str, Any]):
         data=SimpleNamespace(
             dryer_options=parse_dryer_options(options) if options else None, state=state
         ),
-        async_request_refresh=AsyncMock(),
+        async_refresh_after_write=AsyncMock(),
+        async_fresh_state=AsyncMock(return_value=state),
     )
 
 
@@ -270,7 +271,7 @@ def test_drying_step_select_writes_the_bit() -> None:
     coord = _coord(OPTIONS_HAND_IRON, READY)
     asyncio.run(MieleLanDryingStepSelect(coord).async_select_option("extra_dry"))
     coord.client.set_dryer_option.assert_awaited_once_with(drying_step=64)
-    coord.async_request_refresh.assert_awaited_once()
+    coord.async_refresh_after_write.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -322,3 +323,17 @@ def test_every_drying_step_and_extra_is_translated() -> None:
         entity = json.loads(path.read_text())["entity"]
         assert set(DRYING_STEP_BITS.values()) <= set(entity["select"]["drying_step"]["state"])
         assert set(DRYER_EXTRA_SLOTS) <= set(entity["switch"])
+
+
+def test_refresh_after_write_waits_for_the_appliance(monkeypatch) -> None:
+    slept: list[float] = []
+
+    async def _sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(coordinator_mod.asyncio, "sleep", _sleep)
+    coord = coordinator_mod.MieleLanCoordinator.__new__(coordinator_mod.MieleLanCoordinator)
+    coord.async_request_refresh = AsyncMock()
+    asyncio.run(coord.async_refresh_after_write())
+    assert slept == [coordinator_mod.WRITE_SETTLE_SECONDS]
+    coord.async_request_refresh.assert_awaited_once()

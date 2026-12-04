@@ -17,10 +17,8 @@ from typing import Any, Callable
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import check_selection_precondition
 from .const import (
     DOMAIN,
     DRYER_OPTIONS_FAMILY,
@@ -29,7 +27,7 @@ from .const import (
     RUN_ON_TIME_MINUTES,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity, late_entity_adder
+from .entity import MieleLanEntity, ensure_selection_allowed, late_entity_adder
 from .sensor import program_name
 
 # "off" plus one option per nonzero run-on time, e.g. "5_min", "15_min".
@@ -146,13 +144,9 @@ class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
         return option if option in self._ids_by_option else None
 
     async def async_select_option(self, option: str) -> None:
-        reason = check_selection_precondition(
-            self.coordinator.data.state, self.coordinator.device_type
-        )
-        if reason:
-            raise HomeAssistantError(reason)
+        await ensure_selection_allowed(self.coordinator)
         await self.coordinator.client.select_program(self._ids_by_option[option])
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_write()
 
 
 def drying_step_option(bit: int) -> str:
@@ -198,11 +192,7 @@ class MieleLanDryingStepSelect(MieleLanEntity, SelectEntity):
         return drying_step_option(options.drying_step)
 
     async def async_select_option(self, option: str) -> None:
-        reason = check_selection_precondition(
-            self.coordinator.data.state, self.coordinator.device_type
-        )
-        if reason:
-            raise HomeAssistantError(reason)
+        await ensure_selection_allowed(self.coordinator)
         bit = next(b for b in self._bits() if drying_step_option(b) == option)
         await self.coordinator.client.set_dryer_option(drying_step=bit)
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_write()

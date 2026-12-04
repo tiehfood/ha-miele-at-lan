@@ -94,6 +94,9 @@ IDENT_SETUP_RETRY_ATTEMPTS = 3  # bounded retries given to /Ident before platfor
 IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
 PROGRAM_LIST_MAX_MISSES = 3  # 2/1584 reads without a list before giving up
+# After a programme or option write, a TWH780WP still served the old
+# ProgramID on an immediate /State read; two seconds later it had the new one.
+WRITE_SETTLE_SECONDS = 2
 NOTIFICATIONS_MAX_MISSES = 3  # 2/131 reads without an answer before giving up
 
 
@@ -905,6 +908,20 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         except Exception as err:
             _LOGGER.debug("[%s] /WLAN/ fetch failed: %s", self.fab, err)
         return {}
+
+    async def async_fresh_state(self) -> dict[str, Any]:
+        """Read /State now and share it, for a check right before a write
+        that the last known state would refuse."""
+        state = await self.client.get_state()
+        self._data.state = dict(state.raw_state)
+        self.async_update_listeners()
+        return self._data.state
+
+    async def async_refresh_after_write(self) -> None:
+        """Refresh once the appliance has taken a write over, so entities
+        do not show the old value until the next poll."""
+        await asyncio.sleep(WRITE_SETTLE_SECONDS)
+        await self.async_request_refresh()
 
     def apply_push(self, event: PushEvent) -> None:
         """Called by the push listener — merge a decoded push into our state."""

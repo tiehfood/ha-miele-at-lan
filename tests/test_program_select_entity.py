@@ -251,7 +251,8 @@ def _entity(
         device_type=device_type,
         protocol_version=4,
         data=SimpleNamespace(program_list=program_list, state=state, ident={}),
-        async_request_refresh=AsyncMock(),
+        async_refresh_after_write=AsyncMock(),
+        async_fresh_state=AsyncMock(return_value=state),
     )
     return MieleLanProgramSelect(coord), coord
 
@@ -276,7 +277,7 @@ def test_select_writes_while_on_or_programmed(status: int) -> None:
     entity, coord = _entity({"Status": status, "ProgramID": 200})
     asyncio.run(entity.async_select_option("intensive"))
     coord.client.select_program.assert_awaited_once_with(205)
-    coord.async_request_refresh.assert_awaited_once()
+    coord.async_refresh_after_write.assert_awaited_once()
 
 
 @pytest.mark.parametrize("status", [1, 4, 5, 6, 7, None])
@@ -349,3 +350,30 @@ def test_select_error_28678_names_mobile_start() -> None:
     client = _client([(200, SELECT_READ), err])
     with pytest.raises(HomeAssistantError, match="Mobile Start is not active"):
         asyncio.run(client.select_program(200))
+
+
+def test_a_stale_refusal_is_checked_against_a_fresh_state() -> None:
+    """HA still had Status 1 while the dryer was on with Mobile Start."""
+    entity, coord = _entity(
+        {"Status": 1, "RemoteEnable": [15, 0, 0]},
+        program_list=[2, 31],
+        device_type=MieleAppliance.TUMBLE_DRYER,
+    )
+    coord.async_fresh_state = AsyncMock(return_value={"Status": 2, "RemoteEnable": [15, 0, 1]})
+    asyncio.run(entity.async_select_option("bed_linen"))
+    coord.async_fresh_state.assert_awaited_once()
+    coord.client.select_program.assert_awaited_once_with(31)
+
+
+def test_a_failed_fresh_read_keeps_the_refusal() -> None:
+    entity, coord = _entity({"Status": 1})
+    coord.async_fresh_state = AsyncMock(side_effect=OSError("unreachable"))
+    with pytest.raises(HomeAssistantError, match="Status=1"):
+        asyncio.run(entity.async_select_option("intensive"))
+    coord.client.select_program.assert_not_awaited()
+
+
+def test_an_allowed_selection_needs_no_fresh_read() -> None:
+    entity, coord = _entity({"Status": 2})
+    asyncio.run(entity.async_select_option("intensive"))
+    coord.async_fresh_state.assert_not_awaited()

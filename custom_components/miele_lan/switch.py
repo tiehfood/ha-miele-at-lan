@@ -32,10 +32,9 @@ from homeassistant.components.switch import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import MieleLanClient, check_selection_precondition
+from .api import MieleLanClient
 from .const import (
     DOMAIN,
     DRYER_EXTRA_SLOTS,
@@ -45,7 +44,7 @@ from .const import (
     wants_power_switch,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity, late_entity_adder
+from .entity import MieleLanEntity, ensure_selection_allowed, late_entity_adder
 
 
 # Off as in the app's SwitchOnAction.IsApplianceOnObservable: Status 1 (off),
@@ -176,13 +175,9 @@ class MieleLanDryerExtraSwitch(MieleLanEntity, SwitchEntity):
         return self._extras().get(self._slot)
 
     async def _set(self, on: bool) -> None:
-        reason = check_selection_precondition(
-            self.coordinator.data.state, self.coordinator.device_type
-        )
-        if reason:
-            raise HomeAssistantError(reason)
+        await ensure_selection_allowed(self.coordinator)
         await self.coordinator.client.set_dryer_option(extra=(self._slot, on))
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_write()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
