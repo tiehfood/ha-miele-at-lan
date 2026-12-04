@@ -308,3 +308,44 @@ def test_dryer_select_writes_the_listed_id() -> None:
     assert entity.options == ["automatic_plus", "cottons", "minimum_iron"]
     asyncio.run(entity.async_select_option("cottons"))
     coord.client.select_program.assert_awaited_once_with(2)
+
+
+# --- Mobile Start on washers and dryers (TWH780WP) ----------------------------
+# The dryer answered 500 {"Error": 28678} to every 2/1577 selection while
+# RemoteEnable was [15, 0, 0], and accepted the same write once Mobile Start
+# was chosen and confirmed with Start at the machine ([15, 0, 1]).
+
+def test_dryer_select_is_refused_while_mobile_start_is_off() -> None:
+    entity, coord = _entity(
+        {"Status": 2, "RemoteEnable": [15, 0, 0]},
+        program_list=[2, 3],
+        device_type=MieleAppliance.TUMBLE_DRYER,
+    )
+    with pytest.raises(HomeAssistantError, match="Mobile Start is not active"):
+        asyncio.run(entity.async_select_option("cottons"))
+    coord.client.select_program.assert_not_awaited()
+
+
+@pytest.mark.parametrize("remote_enable", [[15, 0, 1], None, [15]])
+def test_dryer_select_writes_unless_mobile_start_is_known_off(remote_enable) -> None:
+    entity, coord = _entity(
+        {"Status": 3, "RemoteEnable": remote_enable},
+        program_list=[2, 3],
+        device_type=MieleAppliance.TUMBLE_DRYER,
+    )
+    asyncio.run(entity.async_select_option("minimum_iron"))
+    coord.client.select_program.assert_awaited_once_with(3)
+
+
+def test_dishwasher_select_ignores_mobile_start() -> None:
+    entity, coord = _entity({"Status": 2, "RemoteEnable": [15, 0, 0]})
+    asyncio.run(entity.async_select_option("intensive"))
+    coord.client.select_program.assert_awaited_once_with(205)
+
+
+def test_select_error_28678_names_mobile_start() -> None:
+    err = ResponseError(500, "refused")
+    err.error_code = 28678
+    client = _client([(200, SELECT_READ), err])
+    with pytest.raises(HomeAssistantError, match="Mobile Start is not active"):
+        asyncio.run(client.select_program(200))

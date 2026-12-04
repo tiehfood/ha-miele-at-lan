@@ -59,6 +59,7 @@ from .const import (
     DOP1_SWITCHLIGHT_LICHTQUELLE_MAIN,
     DOP1_SWITCHLIGHT_OBJECT_ID,
     DOP1_SWITCHLIGHT_STRUKTUR_VERSION,
+    DOP2_ERROR_MOBILE_START_INACTIVE,
     DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE,
     LAUNDRY_FAMILY,
     OPCODE_LIGHT_OFF,
@@ -211,6 +212,24 @@ def build_program_parameter_payload(
     return struct.pack(">H", len(header) + len(attributes)) + header + attributes
 
 
+MOBILE_START_INACTIVE_MESSAGE = (
+    "Mobile Start is not active. On the washing machine or dryer, choose "
+    "Mobile Start and press Start on the machine, then try again."
+)
+
+
+def mobile_start_known_off(state: dict[str, Any]) -> bool:
+    """Whether /State positively shows Mobile Start off (`RemoteEnable[2]`
+    bit 0 clear). Unknown or malformed values count as not known off."""
+    remote_enable = state.get("RemoteEnable")
+    remote2 = (
+        remote_enable[2]
+        if isinstance(remote_enable, list) and len(remote_enable) > 2
+        else None
+    )
+    return isinstance(remote2, int) and not remote2 & 1
+
+
 def _check_dishwasher_precondition(state: dict[str, Any], action: int) -> str | None:
     """Dishwasher's own `RemoteEnable`/`Status` gate is native-only code we
     can't decompile, so we only refuse Start/Pause/Resume when `RemoteEnable[0]`
@@ -262,15 +281,9 @@ def _check_laundry_precondition(state: dict[str, Any], action: int) -> str | Non
     if status == STATUS_WAITING_TO_START:
         return None
     if status == STATUS_PROGRAMMED:
-        remote2 = (
-            remote_enable[2]
-            if isinstance(remote_enable, list) and len(remote_enable) > 2
-            else None
-        )
-        mobile_start_known_off = isinstance(remote2, int) and not remote2 & 1
         minutes = parse_minutes_field(state.get("StartTime"))
         start_time_known_positive = isinstance(minutes, int) and minutes > 0
-        if not mobile_start_known_off and not start_time_known_positive:
+        if not mobile_start_known_off(state) and not start_time_known_positive:
             return None
 
     return (
@@ -835,6 +848,8 @@ class MieleLanClient:
                     "'Mobile controllable' in the appliance's settings menu and try again."
                 ) from exc
             if status == 500:
+                if getattr(exc, "error_code", None) == DOP2_ERROR_MOBILE_START_INACTIVE:
+                    raise HomeAssistantError(MOBILE_START_INACTIVE_MESSAGE) from exc
                 if getattr(exc, "error_code", None) == DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE:
                     raise HomeAssistantError(
                         "The appliance rejected the temperature: it is outside "

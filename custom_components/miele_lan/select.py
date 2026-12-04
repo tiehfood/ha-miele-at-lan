@@ -18,8 +18,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api import MOBILE_START_INACTIVE_MESSAGE, mobile_start_known_off
 from .const import (
     DOMAIN,
+    LAUNDRY_FAMILY,
     PROGRAM_SELECT_FAMILY,
     PROGRAM_SELECTABLE_STATUSES,
     RUN_ON_TIME_MINUTES,
@@ -111,8 +113,8 @@ class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
     awake, so only appliances on the newer protocol have this entity. The
     current option follows /State.ProgramID, matched by name, since /State
     and 2/1584 may number the same programme differently. Selecting never
-    starts the programme: on a washer or dryer, Start then needs Mobile
-    Start switched on at the machine.
+    starts the programme. A washer or dryer takes the selection only while
+    Mobile Start is active, chosen and confirmed with Start at the machine.
     """
 
     entity_description = SelectEntityDescription(
@@ -135,11 +137,16 @@ class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
         return option if option in self._ids_by_option else None
 
     async def async_select_option(self, option: str) -> None:
-        status = self.coordinator.data.state.get("Status")
+        state = self.coordinator.data.state
+        status = state.get("Status")
         if status not in PROGRAM_SELECTABLE_STATUSES:
             raise HomeAssistantError(
                 "A programme can only be selected while the appliance is on "
                 f"and not running (Status={status})."
             )
+        # A washer or dryer refuses the write with Error 28678 until Mobile
+        # Start is active (seen on a TWH780WP).
+        if self.coordinator.device_type in LAUNDRY_FAMILY and mobile_start_known_off(state):
+            raise HomeAssistantError(MOBILE_START_INACTIVE_MESSAGE)
         await self.coordinator.client.select_program(self._ids_by_option[option])
         await self.coordinator.async_request_refresh()

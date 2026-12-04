@@ -91,7 +91,7 @@ Check these points first. Most setup problems come from one of them.
   Appliances announce themselves on the local network (this is called mDNS or "multicast"). Home Assistant must be able to hear those announcements.
   Separate networks for smart devices (VLANs), some mesh Wi-Fi systems and Docker setups can block them. See [Appliance not found](#appliance-not-found-or-setup-fails) under Troubleshooting if this applies to you.
 - [ ] **Remote control is allowed on the appliance.**
-  Controls only work when the appliance allows them. On the appliance's own settings menu, switch on **Remote control** (also called **Mobile controllable**). To start washing machines and dryers from Home Assistant, also switch on **Mobile Start** on the appliance.
+  Controls only work when the appliance allows them. On the appliance's own settings menu, switch on **Remote control** (also called **Mobile controllable**). To start washing machines and dryers from Home Assistant, also activate **Mobile Start** at the machine: choose Mobile Start and press **Start** on the machine.
 - [ ] **You know how you will get your household key.**
   Every Miele household has a secret key. Home Assistant needs it to talk to your appliances. You have three options:
   - **Log in with your Miele account (recommended).** Home Assistant fetches the key from Miele for you. You need a desktop computer with Chrome, Edge or Firefox for one step.
@@ -242,7 +242,7 @@ Appliances without the **Programme** selector below take their programme from th
 
 Dishwashers, washing machines and dryers that share their programme list get a **Programme** selector.
 
-1. Switch the appliance on. On a washing machine or dryer, also switch on **Mobile Start** at the machine, so that **Start** works afterwards.
+1. Switch the appliance on. On a washing machine or dryer, load it, close the door, choose **Mobile Start** and press **Start** on the machine. Only then does the machine accept a programme from Home Assistant; the **Mobile start** sensor turns on.
 2. Pick a programme in the **Programme** selector.
 3. Press **Start** when you are ready. Choosing a programme never starts it.
 
@@ -345,7 +345,8 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 **Start, Stop (remote), Pause and Resume:**
 
 - **"Remote control is off on this appliance"**: switch on **Remote control** in the appliance's settings menu. The **Remote control** sensor shows the current setting.
-- **"Start is not available right now"** on a washing machine or dryer: Start works when the machine shows **Waiting to start**, or when a programme is set, **Mobile Start** is on and no delayed start is set. Switch on Mobile Start on the machine; the **Mobile start** sensor turns on when it is active. If no programme is chosen yet, choose one in the **Programme** selector or on the machine first.
+- **"Start is not available right now"** on a washing machine or dryer: Start works when the machine shows **Waiting to start**, or when a programme is set, **Mobile Start** is on and no delayed start is set. Choose Mobile Start on the machine and press Start there; the **Mobile start** sensor turns on when it is active. If no programme is chosen yet, choose one in the **Programme** selector or on the machine first.
+- **"Mobile Start is not active"** when choosing a programme on a washing machine or dryer: choose Mobile Start on the machine and press Start there, then choose the programme again.
 - **"Stop is not available right now"**: Stop only works while a programme is waiting to start or running.
 - **"The appliance refused this command (HTTP …)"**: the appliance did not accept the command in its current state. Check the points above.
 

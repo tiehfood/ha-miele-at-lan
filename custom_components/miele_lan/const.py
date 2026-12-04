@@ -168,6 +168,11 @@ PROGRAM_PARAMETER_TARGET_TEMPERATURE = 6  # U16, °C × 100
 # `{"Error": n}` in the HTTP 500 an H7264B answers to a temperature outside
 # the range of the selected programme; the old value stays.
 DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE = 29270
+# `{"Error": n}` in the HTTP 500 a TWH780WP dryer answers to a 2/1577
+# programme selection while Mobile Start is not active (RemoteEnable[2] 0).
+# Mobile Start is active only once it is chosen and Start is pressed at the
+# machine; the same write was accepted then.
+DOP2_ERROR_MOBILE_START_INACTIVE = 28678
 
 # Opcode → label.  Sourced from MieleDop2Structures.UserRequestOven (akappner/MieleRESTServer)
 # and confirmed working on the H7560BP oven via DOP2 writes (light, switch on/off). Not
