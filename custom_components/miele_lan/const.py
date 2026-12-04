@@ -379,6 +379,15 @@ START_STOP_PROCESS_FAMILY: tuple[MieleAppliance, ...] = (
     *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
 )
 
+# Devices whose programme list (DOP2 2/1584) is read and offered as a
+# Programme select, written through 2/1577. Laundry uses the same
+# read-modify-write of GLOBAL_PS_Select as the app's laundry
+# SelectProgramAction; on a dryer, a programme chosen in the app made the
+# /State Start go through, where Start alone was refused.
+PROGRAM_SELECT_FAMILY: tuple[MieleAppliance, ...] = (
+    *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
+)
+
 HOB_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.HOB_HIGHLIGHT,
     MieleAppliance.HOB_INDUCTION,

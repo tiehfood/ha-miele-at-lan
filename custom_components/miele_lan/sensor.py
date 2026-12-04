@@ -147,7 +147,7 @@ _MODEL_PROGRAM_ID: dict[str, dict[int, str]] = {
 }
 
 
-def _program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
+def program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
     """The name of /State.ProgramID: a model table first, then the table of
     the appliance's protocol generation, then the one of its type."""
     model = model_name(coordinator.data.ident)
@@ -1484,7 +1484,7 @@ class MieleLanProgramSensor(MieleLanEntity, SensorEntity):
         dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id":
-            return _program_name(self.coordinator, state)
+            return program_name(self.coordinator, state)
         if key == "program_phase":
             phase = state.get("ProgramPhase")
             if phase == 0:
@@ -1518,7 +1518,7 @@ class MieleLanProgramRawSensor(MieleLanEntity, SensorEntity):
         dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id_raw":
-            return _program_name(self.coordinator, state)
+            return program_name(self.coordinator, state)
         if key == "program_phase_raw":
             return _lookup_for_type(_PROGRAM_PHASE_BY_TYPE, state, "ProgramPhase", dt)
         return None

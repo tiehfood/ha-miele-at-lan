@@ -47,6 +47,7 @@ from .const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
     PF_DA_KOHLEFILTER_GRENZE_AKTUELL,
     PROGRAM_LIST_LEAF,
+    PROGRAM_SELECT_FAMILY,
     STATUS_OFF,
     MieleAppliance,
     is_idle_state,
@@ -687,16 +688,19 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._data.door_state = self._data.device_context.get("door_state")
 
     async def _maybe_fetch_program_list(self) -> None:
-        """Read the dishwasher's programme list (DOP2 2/1584) once per HA run.
+        """Read the programme list (DOP2 2/1584) of a dishwasher, washing
+        machine or dryer once per HA run.
 
         Only in a poll where 2/1585 just answered 200: the appliance is awake
-        and serves unit 2 leaves above 1000. EK037 firmware times out on
+        and serves unit 2 leaves above 1000. A sleeping washer or dryer is
+        never woken for 2/1585 (#65), so its list is read the first time it
+        is switched on while Home Assistant runs. EK037 firmware times out on
         those and a timeout stalls its whole HTTP server (#15), so a unit
         that never answered 2/1585 is never probed. Gives up after
         PROGRAM_LIST_MAX_MISSES reads without a usable list.
         """
         if (
-            self.device_type not in DISHWASHER_FAMILY
+            self.device_type not in PROGRAM_SELECT_FAMILY
             or not self._device_context_fresh
             or self._data.program_list is not None
             or self._program_list_misses >= PROGRAM_LIST_MAX_MISSES

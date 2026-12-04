@@ -1,4 +1,4 @@
-"""Dishwasher programme select: list from DOP2 2/1584, write through 2/1577 (#61).
+"""Programme select: list from DOP2 2/1584, write through 2/1577 (#61).
 
 Fixtures are a G7655's reads (XKM EK057S, FW 09.14). Selecting Intensive
 from Eco through 2/1577 was answered 204 there, the read-back matched the
@@ -58,8 +58,42 @@ def test_other_payloads_give_no_list(payload: bytes) -> None:
 
 
 def test_every_g7655_programme_has_a_name() -> None:
-    assert all(not program_option(i).isdigit() for i in G7655_IDS)
-    assert program_option(9999) == "9999"
+    coord = _named(MieleAppliance.DISHWASHER)
+    assert all(not program_option(coord, i).isdigit() for i in G7655_IDS)
+    assert program_option(coord, 9999) == "9999"
+
+
+def test_dryer_options_use_the_dryer_names() -> None:
+    coord = _named(MieleAppliance.TUMBLE_DRYER)
+    assert [program_option(coord, i) for i in (1, 2, 3)] == [
+        "automatic_plus", "cottons", "minimum_iron",
+    ]
+
+
+def test_every_select_name_is_translated() -> None:
+    """Every name an option can get, on every appliance with the select."""
+    import json
+
+    from custom_components.miele_lan import sensor
+    from custom_components.miele_lan.const import PROGRAM_SELECT_FAMILY
+    from custom_components.miele_lan.program_names import program_id_table
+
+    ids: set[int] = set()
+    for table in (*sensor._PROGRAM_ID_BY_TYPE.values(), *sensor._MODEL_PROGRAM_ID.values()):
+        ids |= set(table)
+    for device_type in PROGRAM_SELECT_FAMILY:
+        for protocol in (None, 3, 4):
+            ids |= set(program_id_table(device_type, protocol, "") or {})
+    names: set[str] = set()
+    for device_type in PROGRAM_SELECT_FAMILY:
+        for protocol in (None, 3, 4):
+            for model in ("", "TMR840WP"):
+                coord = _named(device_type, protocol, model)
+                names |= {program_option(coord, i) for i in ids} - {str(i) for i in ids}
+    root = Path(__file__).parents[1] / "custom_components/miele_lan"
+    for path in [root / "strings.json", *sorted((root / "translations").glob("*.json"))]:
+        states = json.loads(path.read_text())["entity"]["select"]["program"]["state"]
+        assert names <= set(states), (path.name, sorted(names - set(states)))
 
 
 # --- coordinator: read 2/1584 once, only right after 2/1585 answered ---------
@@ -75,6 +109,15 @@ class _Raw:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+
+def _named(device_type, protocol=4, model=""):
+    """Just enough of a coordinator for the programme names."""
+    return SimpleNamespace(
+        device_type=device_type,
+        protocol_version=protocol,
+        data=SimpleNamespace(ident={"tech_type": model}),
+    )
 
 
 def _coordinator(answers: list[Any], device_type=MieleAppliance.DISHWASHER, fresh=True):
@@ -109,8 +152,19 @@ def test_never_probes_without_a_fresh_2_1585_answer() -> None:
     assert coord.client.raw.resources == []
 
 
-@pytest.mark.parametrize("device_type", [MieleAppliance.WASHING_MACHINE, MieleAppliance.OVEN])
-def test_only_dishwashers_read_the_list(device_type) -> None:
+@pytest.mark.parametrize(
+    "device_type",
+    [MieleAppliance.WASHING_MACHINE, MieleAppliance.TUMBLE_DRYER, MieleAppliance.WASHER_DRYER],
+)
+def test_washers_and_dryers_read_the_list(device_type) -> None:
+    coord = _coordinator([(200, PROGRAM_LIST)], device_type=device_type)
+    asyncio.run(coord._maybe_fetch_program_list())
+    assert coord.client.raw.resources == [LIST_URL]
+    assert coord._data.program_list == G7655_IDS
+
+
+@pytest.mark.parametrize("device_type", [MieleAppliance.OVEN, MieleAppliance.HOOD])
+def test_other_appliances_do_not_read_the_list(device_type) -> None:
     coord = _coordinator([], device_type=device_type)
     asyncio.run(coord._maybe_fetch_program_list())
     assert coord.client.raw.resources == []
@@ -188,10 +242,14 @@ def test_select_refused_write_names_remote_control() -> None:
 
 # --- select entity -----------------------------------------------------------
 
-def _entity(state: dict[str, Any], program_list=G7655_IDS):
+def _entity(
+    state: dict[str, Any], program_list=G7655_IDS, device_type=MieleAppliance.DISHWASHER
+):
     client = SimpleNamespace(route=FAB, select_program=AsyncMock())
     coord = SimpleNamespace(
         client=client,
+        device_type=device_type,
+        protocol_version=4,
         data=SimpleNamespace(program_list=program_list, state=state, ident={}),
         async_request_refresh=AsyncMock(),
     )
@@ -199,8 +257,8 @@ def _entity(state: dict[str, Any], program_list=G7655_IDS):
 
 
 def test_options_follow_the_appliance_list() -> None:
-    entity, _ = _entity({})
-    assert entity.options == [program_option(i) for i in G7655_IDS]
+    entity, coord = _entity({})
+    assert entity.options == [program_option(coord, i) for i in G7655_IDS]
     assert entity.options[:2] == ["eco", "automatic"]
 
 
@@ -241,3 +299,12 @@ def test_select_is_added_once_when_the_list_arrives_after_setup() -> None:
     adder()
     adder()
     assert len(added) == 1 and isinstance(added[0][0], MieleLanProgramSelect)
+
+
+def test_dryer_select_writes_the_listed_id() -> None:
+    entity, coord = _entity(
+        {"Status": 2}, program_list=[1, 2, 3], device_type=MieleAppliance.TUMBLE_DRYER
+    )
+    assert entity.options == ["automatic_plus", "cottons", "minimum_iron"]
+    asyncio.run(entity.async_select_option("cottons"))
+    coord.client.select_program.assert_awaited_once_with(2)
