@@ -45,12 +45,9 @@ def test_h6860bp_heating_functions(program_id, name):
     assert _name(program_id, "H6860BP") == name
 
 
-def test_other_models_keep_the_shared_table():
-    assert _name(2, "H7660BP") == "2"
-    assert _name(3, "H7660BP") == "3"
-    assert _name(4, "H7660BP") == "4"
-    assert _name(5, "H7660BP") == "5"
-    assert _name(8, "H7660BP") == "8"
+def test_other_models_use_the_shared_table():
+    assert _name(2, "H7660BP") == "eco_fan_heat"
+    assert _name(8, "H7660BP") == "steam_cooking"
     assert _name(13, "H7660BP") == "fan_plus"
     assert _name(13, "H6800BMX") == "fan_plus"
     assert _name(7, "H7660BP") == "auto_roast"

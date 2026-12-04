@@ -25,7 +25,7 @@ from .const import (
 )
 from .coordinator import MieleLanCoordinator
 from .entity import MieleLanEntity
-from .enums import DishWasherProgramId
+from .program_names import DISHWASHER_NEW
 
 # "off" plus one option per nonzero run-on time, e.g. "5_min", "15_min".
 RUN_ON_OPTIONS: dict[str, int] = {
@@ -73,7 +73,7 @@ def _program_select_adder(
 
 def program_option(program_id: int) -> str:
     """The option for a programme id: its name, or the bare id when unnamed."""
-    return DishWasherProgramId.get(program_id, str(program_id))
+    return DISHWASHER_NEW.get(program_id, str(program_id))
 
 
 class MieleLanFanRunOnSelect(MieleLanEntity, SelectEntity):
@@ -105,7 +105,7 @@ class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
     """Dishwasher programme, from the appliance's own programme list.
 
     Options are the ids in DOP2 2/1584, read once while the appliance is
-    awake. The current option follows /State.ProgramID, matched by name,
+    awake, so only dishwashers on the newer protocol have this entity. The current option follows /State.ProgramID, matched by name,
     since /State and 2/1584 may number the same programme differently.
     Selecting never starts the programme.
     """

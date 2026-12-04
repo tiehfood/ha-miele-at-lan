@@ -70,6 +70,7 @@ from .const import (
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, model_name
 from .entity import MieleLanEntity
+from .program_names import program_id_table
 
 
 # Per-device-type ProgramID and ProgramPhase tables.  Keyed by MieleAppliance.
@@ -144,6 +145,18 @@ _MODEL_PROGRAM_ID: dict[str, dict[int, str]] = {
     "H6860BP": enums.H6860BPProgramId,
     "TMR840WP": enums.TMR840WPProgramId,
 }
+
+
+def _program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
+    """The name of /State.ProgramID: a model table first, then the table of
+    the appliance's protocol generation, then the one of its type."""
+    model = model_name(coordinator.data.ident)
+    device_type = coordinator.device_type
+    table = program_id_table(device_type, coordinator.protocol_version, model)
+    return _lookup_for_type(
+        {device_type: table} if table else _PROGRAM_ID_BY_TYPE,
+        state, "ProgramID", device_type, _MODEL_PROGRAM_ID.get(model),
+    )
 
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(
@@ -1471,10 +1484,7 @@ class MieleLanProgramSensor(MieleLanEntity, SensorEntity):
         dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id":
-            return _lookup_for_type(
-                _PROGRAM_ID_BY_TYPE, state, "ProgramID", dt,
-                _MODEL_PROGRAM_ID.get(model_name(self.coordinator.data.ident)),
-            )
+            return _program_name(self.coordinator, state)
         if key == "program_phase":
             phase = state.get("ProgramPhase")
             if phase == 0:
@@ -1508,10 +1518,7 @@ class MieleLanProgramRawSensor(MieleLanEntity, SensorEntity):
         dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id_raw":
-            return _lookup_for_type(
-                _PROGRAM_ID_BY_TYPE, state, "ProgramID", dt,
-                _MODEL_PROGRAM_ID.get(model_name(self.coordinator.data.ident)),
-            )
+            return _program_name(self.coordinator, state)
         if key == "program_phase_raw":
             return _lookup_for_type(_PROGRAM_PHASE_BY_TYPE, state, "ProgramPhase", dt)
         return None
