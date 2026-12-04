@@ -123,3 +123,13 @@ def test_residual_heat_matches_declared_sensor_states() -> None:
     )
     assert declared == {"none", "low", "medium", "high"}
     assert set(enums.RESIDUAL_HEAT_LEVELS.values()) <= declared
+
+
+def test_zone_timer_reads_hours_and_minutes() -> None:
+    blob = bytearray(56)
+    blob[7] = 4 << 1
+    blob[28:30] = bytes([30, 1])
+    blob[32:34] = bytes([0x40 | 5, 0])
+    zones = parse_hob_extended_state(bytes(blob).hex()).zones
+    assert zones[0].duration_minutes == 90
+    assert zones[1].duration_minutes == 5

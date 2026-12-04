@@ -110,6 +110,15 @@ class HobExtended:
         return self.timer_hours * 60 + self.timer_minutes
 
 
+def _zone_minutes(pair: bytes) -> int:
+    """A zone start or end time: minutes in the low six bits of the first
+    byte, hours in the second. The top two bits of the first byte are the
+    time type and not part of the value."""
+    if len(pair) < 2:
+        return 0
+    return pair[1] * 60 + (pair[0] & 0x3F)
+
+
 def parse_hob_extended_state(hex_str: str | None) -> HobExtended | None:
     """Decode the hex-encoded `/State.ExtendedState` blob into a `HobExtended`.
 
@@ -129,8 +138,8 @@ def parse_hob_extended_state(hex_str: str | None) -> HobExtended | None:
         power = b[8 + 3 * n]
         info = b[9 + 3 * n]
         err = b[10 + 3 * n]
-        start = int.from_bytes(b[26 + 4 * n:28 + 4 * n], "little") if 28 + 4 * n <= len(b) else 0
-        dur = int.from_bytes(b[28 + 4 * n:30 + 4 * n], "little") if 30 + 4 * n <= len(b) else 0
+        start = _zone_minutes(b[26 + 4 * n:28 + 4 * n])
+        dur = _zone_minutes(b[28 + 4 * n:30 + 4 * n])
         key = b[50 + n] if 50 + n < len(b) else 0
         zones.append(HobZone(
             power_level=power,
