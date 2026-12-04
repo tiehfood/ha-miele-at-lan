@@ -397,7 +397,8 @@ PROGRAM_SELECT_FAMILY: tuple[MieleAppliance, ...] = (
 )
 
 # Dryers whose drying step and extras are read from DOP2 2/1574 and written
-# through 2/1577 (decoded on a TWH780WP). Washers keep other options there.
+# through 2/1577 (decoded on a TWH780WP). Washers are left out: their
+# 2/1574 has not been decoded.
 DRYER_OPTIONS_FAMILY: tuple[MieleAppliance, ...] = (MieleAppliance.TUMBLE_DRYER,)
 
 # Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep
