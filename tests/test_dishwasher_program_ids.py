@@ -35,3 +35,23 @@ def test_every_listed_g7186_programme_is_named() -> None:
         "maintenance",
         "rinse_salt",
     ]
+
+
+def test_regional_and_older_programmes_are_named() -> None:
+    assert DishWasherProgramId[201] == "automatic"
+    assert DishWasherProgramId[211] == "tall_items"
+    assert DishWasherProgramId[218] == DishWasherProgramId[25] == DishWasherProgramId[50] == "filters"
+    assert DishWasherProgramId[224] == "rice_special"
+    assert DishWasherProgramId[24] == DishWasherProgramId[49] == "rinse_and_hold"
+    assert DishWasherProgramId[57] == "plastics"
+
+
+def test_every_programme_name_has_a_translation() -> None:
+    import json
+
+    strings = json.loads(
+        (Path(__file__).parents[1] / "custom_components/miele_lan/strings.json").read_text()
+    )
+    names = set(DishWasherProgramId.values())
+    assert names <= set(strings["entity"]["sensor"]["program_id"]["state"])
+    assert names <= set(strings["entity"]["select"]["program"]["state"])
