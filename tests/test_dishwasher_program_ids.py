@@ -19,3 +19,19 @@ def test_every_listed_g7655_programme_is_named() -> None:
 def test_hygiene_and_solar_save() -> None:
     assert DishWasherProgramId[206] == "hygiene"
     assert DishWasherProgramId[208] == "solar_save"
+
+
+def test_every_listed_g7186_programme_is_named() -> None:
+    """North American G7186, ids as listed in its 2/1584 (#61)."""
+    ids = [217, 205, 210, 216, 206, 219, 207, 214, 215]
+    assert [DishWasherProgramId[i] for i in ids] == [
+        "normal",
+        "intensive",
+        "gentle",
+        "quick_intense_wash",
+        "hygiene",
+        "rinse_and_hold",
+        "extra_quiet",
+        "maintenance",
+        "rinse_salt",
+    ]

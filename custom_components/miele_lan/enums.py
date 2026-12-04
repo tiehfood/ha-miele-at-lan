@@ -224,6 +224,9 @@ DishWasherProgramId: dict[int, str] = {
     210: 'gentle',
     214: 'maintenance',
     215: 'rinse_salt',
+    216: 'quick_intense_wash',
+    217: 'normal',
+    219: 'rinse_and_hold',
 }
 
 OvenProgramId: dict[int, str] = {
