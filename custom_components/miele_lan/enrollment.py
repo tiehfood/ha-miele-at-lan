@@ -21,6 +21,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import aiohttp
@@ -143,6 +144,54 @@ def is_transient_failure(err: BaseException) -> bool:
     return isinstance(status, int) and status >= 500
 
 
+# From this deviation on, a clock is named as the likely cause of a refused
+# signed request. An appliance that keeps time is within a few seconds.
+CLOCK_DEVIATION_SECONDS = 120
+
+
+async def appliance_clock_offset(
+    session: aiohttp.ClientSession, host_ip: str
+) -> float | None:
+    """Seconds the appliance's clock is ahead of Home Assistant's, from the
+    Date header it puts on any answer. None when that cannot be read."""
+    try:
+        async with session.get(
+            f"http://{host_ip}/", timeout=aiohttp.ClientTimeout(total=5)
+        ) as r:
+            date = r.headers.get("Date")
+    except (aiohttp.ClientError, TimeoutError):
+        return None
+    try:
+        theirs = parsedate_to_datetime(date)
+    except (TypeError, ValueError):
+        return None
+    if theirs.tzinfo is None:
+        theirs = theirs.replace(tzinfo=dt.UTC)
+    return (theirs - dt.datetime.now(dt.UTC)).total_seconds()
+
+
+def _span(seconds: float) -> str:
+    seconds = abs(seconds)
+    if seconds < 2 * 3600:
+        return f"{round(seconds / 60)} minutes"
+    if seconds < 2 * 86400:
+        return f"{round(seconds / 3600)} hours"
+    return f"{round(seconds / 86400)} days"
+
+
+def clock_deviation_reason(offset: float) -> str:
+    """The failure reason for a signed request refused with HTTP 403 while
+    the appliance's clock is off. The request carries the time it was
+    signed at, and three appliances refused it this way until a power
+    cycle had set their clock again (#105)."""
+    return (
+        f"its clock is {_span(offset)} {'ahead of' if offset > 0 else 'behind'} "
+        "Home Assistant's, which is the likely reason it refused the signed "
+        "request (HTTP 403). Switch the appliance off at the mains for a "
+        "minute and give it a few minutes to set its clock"
+    )
+
+
 async def enroll_device(
     *,
     fab: str,
@@ -168,6 +217,12 @@ async def enroll_device(
             try:
                 devices = await client.get_devices()
             except Exception as err:
+                if getattr(err, "status_code", None) == 403:
+                    offset = await appliance_clock_offset(session, host_ip)
+                    if offset is not None and abs(offset) >= CLOCK_DEVIATION_SECONDS:
+                        reason = clock_deviation_reason(offset)
+                        _LOGGER.warning("[%s @ %s] signed verify failed: %s", fab, host_ip, reason)
+                        return FailedDevice(fab=fab, reason=reason)
                 _LOGGER.warning(
                     "[%s @ %s] signed verify failed — key wrong, device offline, "
                     "or not cloud-paired: %s",

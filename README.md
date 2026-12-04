@@ -309,7 +309,8 @@ If you cannot fix the network, enter static IP addresses under [Configure](#opti
 1. Look under **Settings** > **System** > **Repairs** for "… could not be set up" or "Miele@LAN can't reach …". Each appliance gets its own entry, which names the appliance and gives the reason.
 2. **"no LAN IP found"**: Home Assistant cannot find the appliance on the network. See [Appliance not found](#appliance-not-found-or-setup-fails), or enter its IP address under [Configure](#optional-configure).
 3. **"signed verify failed"**: the appliance is offline, or it is in a different household.
-4. **The log says "this LAN has Miele appliance(s) in household …, which is not this entry's household …"**: an appliance on your network is in a different Miele household. If it is yours, see the next question. It can also be a neighbour's appliance.
+4. **"its clock is … ahead of (or behind) Home Assistant's"**: the appliance refuses requests because its internal clock is wrong, even when its display shows the right time. Switch the appliance off at the mains (fuse or plug) for a minute and give it a few minutes afterwards. It is then set up on its own. If every appliance reports this, check the clock of the Home Assistant machine.
+5. **The log says "this LAN has Miele appliance(s) in household …, which is not this entry's household …"**: an appliance on your network is in a different Miele household. If it is yours, see the next question. It can also be a neighbour's appliance.
 
 An appliance that is already set up gets no Repairs entry when Home Assistant cannot reach it. Its entities show as unavailable, and it comes back on its own once it answers.
 
