@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from custom_components.miele_lan import enums, oven_programs_dop1
+from custom_components.miele_lan import enums, laundry_programs, oven_programs_dop1
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.program_names import (
     DISHWASHER_NEW,
@@ -23,6 +23,15 @@ OLD_OVEN_TABLES = (
     oven_programs_dop1.STEAM_OVEN_COMBI,
     oven_programs_dop1.STEAM_OVEN_COMBI_CLASS_3_4,
     oven_programs_dop1.STEAM_OVEN_MICRO,
+)
+
+LAUNDRY_TABLES = (
+    laundry_programs.WASHER_OLD_PROTOCOL,
+    laundry_programs.WASHER_NEW_PROTOCOL,
+    laundry_programs.WASHER_SEMI_PROFESSIONAL,
+    laundry_programs.DRYER_NEW_PROTOCOL,
+    laundry_programs.DRYER_SEMI_PROFESSIONAL,
+    laundry_programs.DRYER_OLD_PROTOCOL_TENS,
 )
 
 
@@ -81,7 +90,46 @@ def test_dishwasher_ids_that_differ_by_generation() -> None:
 def test_no_generation_table_for_other_cases() -> None:
     assert program_id_table(MieleAppliance.OVEN, None, "H6660BP") is None
     assert program_id_table(MieleAppliance.DIALOG_OVEN, 2, "DO7860") is None
-    assert program_id_table(MieleAppliance.WASHING_MACHINE, 4, "WWE360") is None
+    assert program_id_table(MieleAppliance.WASHING_MACHINE, None, "WWE360") is None
+    assert program_id_table(MieleAppliance.DRYER_PROFESSIONAL, 4, "PDR908") is None
+    assert program_id_table(MieleAppliance.HOB_INDUCTION, 2, "KM7897") is None
+
+
+def test_washer_ids_that_differ_by_generation() -> None:
+    newer = program_id_table(MieleAppliance.WASHING_MACHINE, 4, "WWE360")
+    older = program_id_table(MieleAppliance.WASHER_DRYER, 2, "WTZH730")
+    assert (newer[1], older[1]) == ("cottons", "cottons")
+    assert (newer[2], older[2]) == ("normal", "cottons")
+    assert (newer[61], older[61]) == ("down_duvets", "bed_linen")
+    assert (newer[128], older[128]) == ("baby_towels", "bathrobes")
+    assert older[7] == "express_20" and 7 not in newer
+    semi = program_id_table(MieleAppliance.WASHING_MACHINE_SEMI_PROFESSIONAL, 4, "PWM507")
+    assert (semi[1], semi[153], semi[49]) == ("white_items", "pro_cotton", "express")
+
+
+def test_newer_dryers_report_the_programme_number() -> None:
+    table = program_id_table(MieleAppliance.TUMBLE_DRYER, 4, "TWR780WP")
+    assert table[2] == "cottons"
+    assert table[20] == "large_pillows"
+    assert table[25] == "extra_quiet"
+    assert table[60] == "dry_fresh"
+    assert 21 not in table and 90 not in table
+    semi = program_id_table(MieleAppliance.TUMBLE_DRYER_SEMI_PROFESSIONAL, 4, "PDR507")
+    assert (semi[26], semi[30], semi[2]) == ("pro_cotton", "synthetic_bedding", "cottons")
+
+
+# 25 and 26 were read from a TMV840WP (Cottons, and Cottons with Eco), 31 from
+# a TMR840WP (Minimum iron).
+def test_older_dryers_report_ten_times_the_programme_number() -> None:
+    table = program_id_table(MieleAppliance.TUMBLE_DRYER, 2, "TMR840WP")
+    assert (table[25], table[26], table[31]) == ("cottons", "cottons_eco", "minimum_iron")
+    assert (table[20], table[66], table[200], table[255]) == (
+        "cottons", "warm_air", "large_pillows", "extra_quiet",
+    )
+    assert table[24] == "cottons"
+    assert table[9] == "cottons_eco"
+    tmv = program_id_table(MieleAppliance.TUMBLE_DRYER, 2, "TMV840WP")
+    assert (tmv[24], tmv[25]) == ("cottons_hygiene", "cottons")
 
 
 def _coordinator(device_type, protocol, tech_type):
@@ -102,12 +150,14 @@ def test_sensor_prefers_model_then_generation_then_type() -> None:
     assert _program_name(unknown, {"ProgramID": 10}) == "full_grill"
     washer = _coordinator(MieleAppliance.WASHING_MACHINE, 4, "WWE360")
     assert _program_name(washer, {"ProgramID": 1}) == "cottons"
+    dryer = _coordinator(MieleAppliance.TUMBLE_DRYER, None, "")
+    assert _program_name(dryer, {"ProgramID": 31}) == "bed_linen"
 
 
 def test_every_name_is_translated() -> None:
     names = set(DISHWASHER_NEW.values()) | set(DISHWASHER_OLD.values())
     names |= set(enums.OvenProgramId.values())
-    for table in OLD_OVEN_TABLES:
+    for table in OLD_OVEN_TABLES + LAUNDRY_TABLES:
         names |= set(table.values())
     for file in ("strings.json", "translations/en.json", "translations/de.json"):
         sensors = json.loads((ROOT / file).read_text(encoding="utf-8"))["entity"]["sensor"]

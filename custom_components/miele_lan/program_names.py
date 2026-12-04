@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from . import enums, oven_programs_dop1
+from . import enums, laundry_programs, oven_programs_dop1
 from .const import DISHWASHER_FAMILY, MieleAppliance
 
 OLD_PROTOCOL = 2
@@ -54,6 +54,33 @@ _OVEN_NEW_TYPES = frozenset({
     MieleAppliance.MICROWAVE,
 })
 
+_WASHER_NEW: dict[int, str] = enums.WashingMachineProgramId | laundry_programs.WASHER_NEW_PROTOCOL
+_WASHER_OLD: dict[int, str] = enums.WashingMachineProgramId | laundry_programs.WASHER_OLD_PROTOCOL
+_WASHER_SEMI: dict[int, str] = _WASHER_NEW | laundry_programs.WASHER_SEMI_PROFESSIONAL
+_WASHER_TYPES = frozenset({MieleAppliance.WASHING_MACHINE, MieleAppliance.WASHER_DRYER})
+
+# The table per appliance type mixes both numberings for 1 to 259: keep only
+# what lies outside, then add the names of one generation.
+_DRYER_OTHER_IDS = {
+    i: name for i, name in enums.TumbleDryerProgramId.items() if not 1 <= i <= 259
+}
+_DRYER_NEW: dict[int, str] = _DRYER_OTHER_IDS | laundry_programs.DRYER_NEW_PROTOCOL
+_DRYER_SEMI: dict[int, str] = _DRYER_NEW | laundry_programs.DRYER_SEMI_PROFESSIONAL
+# An older dryer reports ten times the programme number plus a variant digit.
+# Ids below 10 and the two variants owners have reported keep their names.
+_DRYER_OLD: dict[int, str] = (
+    _DRYER_OTHER_IDS
+    | {i: name for i, name in enums.TumbleDryerProgramId.items() if 1 <= i <= 9}
+    | {
+        tens * 10 + variant: name
+        for tens, name in laundry_programs.DRYER_OLD_PROTOCOL_TENS.items()
+        for variant in range(10)
+    }
+    | {26: "cottons_eco", 131: "gentle_denim"}
+)
+# The TMV84x models report 24 for Cottons hygiene.
+_DRYER_OLD_TMV84: dict[int, str] = _DRYER_OLD | {24: "cottons_hygiene"}
+
 # "H6860BP" -> generation 6, class 8.
 _MODEL_CLASS = re.compile(r"^\D+\d(\d)\d\d")
 
@@ -86,13 +113,25 @@ def program_id_table(
 ) -> dict[int, str] | None:
     """The ProgramID names for this appliance, or None when the table per
     appliance type applies. `model` is the TechType without whitespace."""
+    if device_type is MieleAppliance.WASHING_MACHINE_SEMI_PROFESSIONAL:
+        return _WASHER_SEMI
+    if device_type is MieleAppliance.TUMBLE_DRYER_SEMI_PROFESSIONAL:
+        return _DRYER_SEMI
     if protocol_version == OLD_PROTOCOL:
         if device_type in DISHWASHER_FAMILY:
             return DISHWASHER_OLD
+        if device_type in _WASHER_TYPES:
+            return _WASHER_OLD
+        if device_type is MieleAppliance.TUMBLE_DRYER:
+            return _DRYER_OLD_TMV84 if "TMV84" in model else _DRYER_OLD
         return _old_oven_table(device_type, model)
     if protocol_version in NEW_PROTOCOLS:
         if device_type in DISHWASHER_FAMILY:
             return DISHWASHER_NEW
+        if device_type in _WASHER_TYPES:
+            return _WASHER_NEW
+        if device_type is MieleAppliance.TUMBLE_DRYER:
+            return _DRYER_NEW
         if device_type in _OVEN_NEW_TYPES:
             return _OVEN_NEW
         if device_type is MieleAppliance.STEAM_OVEN_MICRO:
