@@ -15,7 +15,7 @@
   "requirements": [
     "asyncmiele==0.2.6"
   ],
-  "version": "1.39.4",
+  "version": "1.39.5",
   "zeroconf": [
     {
       "type": "_mieleathome._tcp.local."
