@@ -282,7 +282,7 @@ def test_select_writes_while_on_or_programmed(status: int) -> None:
 @pytest.mark.parametrize("status", [1, 4, 5, 6, 7, None])
 def test_select_is_refused_in_other_states(status) -> None:
     entity, coord = _entity({"Status": status})
-    with pytest.raises(HomeAssistantError, match="only be selected"):
+    with pytest.raises(HomeAssistantError, match="only be chosen"):
         asyncio.run(entity.async_select_option("intensive"))
     coord.client.select_program.assert_not_awaited()
 

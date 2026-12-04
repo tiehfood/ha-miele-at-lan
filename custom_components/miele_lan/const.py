@@ -113,6 +113,9 @@ PROGRAM_SELECT_UNIT = 2
 PROGRAM_SELECT_LEAF = 1577
 # DOP2 GLOBAL_ProgramList leaf — the programmes the appliance offers.
 PROGRAM_LIST_LEAF = 1584
+# DOP2 leaf with what a dryer's selected programme allows and uses: its
+# drying steps and extras (see dop2.parse_dryer_options).
+PROGRAM_OPTIONS_LEAF = 1574
 
 # DOP2 GLOBAL_NTFCTN_Show leaf — what the appliance is telling the user (#15).
 NOTIFICATIONS_LEAF = 131
@@ -392,6 +395,22 @@ START_STOP_PROCESS_FAMILY: tuple[MieleAppliance, ...] = (
 PROGRAM_SELECT_FAMILY: tuple[MieleAppliance, ...] = (
     *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
 )
+
+# Dryers whose drying step and extras are read from DOP2 2/1574 and written
+# through 2/1577 (decoded on a TWH780WP). Washers keep other options there.
+DRYER_OPTIONS_FAMILY: tuple[MieleAppliance, ...] = (MieleAppliance.TUMBLE_DRYER,)
+
+# Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep
+# the TWH780WP reported for each (64 -> 0, 16 -> 2, 4 -> 4). 512 is the
+# app's HygieneDry, which /State reports as 7.
+DRYING_STEP_BITS: dict[int, str] = {
+    4: "hand_iron_1",
+    16: "normal",
+    64: "extra_dry",
+    512: "hygiene_dry",
+}
+# Extra slots of 2/1577 and 2/1574 on a dryer, by the key of their switch.
+DRYER_EXTRA_SLOTS: dict[str, int] = {"drycare_40": 10}
 
 HOB_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.HOB_HIGHLIGHT,

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any, Callable
+
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEFAULT_NAME, DOMAIN, MieleAppliance
@@ -101,3 +105,23 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
             sw_version=ident.get("xkm_release_version") or None,
             configuration_url=configuration_url,
         )
+
+
+def late_entity_adder(
+    coord: MieleLanCoordinator,
+    async_add_entities: AddEntitiesCallback,
+    ready: Callable[[], bool],
+    make: Callable[[], list[Any]],
+) -> Callable[[], None]:
+    """A coordinator listener that adds `make()` once, the first time
+    `ready()` holds: for entities whose data only arrives after setup."""
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and ready():
+            added = True
+            async_add_entities(make())
+
+    return _add

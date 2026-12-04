@@ -38,7 +38,7 @@ the RootNode encoding in akappner/dop2rs:
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -297,6 +297,61 @@ def parse_program_list(payload: bytes) -> list[int]:
     if not isinstance(valid, int) or not isinstance(ids, list):
         return []
     return [i for i in ids[:valid] if isinstance(i, int) and i > 0]
+
+
+@dataclass(frozen=True)
+class DryerOptions:
+    """What a dryer's selected programme allows and uses (DOP2 2/1574).
+
+    `drying_steps` is a bitmask of the drying steps the programme allows,
+    `drying_step` the one bit the dryer actually uses, which can differ
+    from the one chosen (an extra such as DryCare 40 narrows the steps).
+    `extras` maps the slot of each extra the programme offers to whether
+    it is on. Slots and bits as 2/1577 writes them.
+    """
+
+    drying_steps: int = 0
+    drying_step: int | None = None
+    extras: dict[int, bool] = field(default_factory=dict)
+
+
+def parse_dryer_options(payload: bytes) -> DryerOptions | None:
+    """DOP2 2/1574 of a dryer: the drying steps and extras of its programme.
+
+    Field 2 holds the options: sub-field 7 the drying step (1 a flag that
+    is nonzero when offered, 2 the allowed steps, 4 the step in use, all
+    bitmasks) and sub-field 6 one struct per extra slot (1 the same flag,
+    2 on/off). Decoded on a TWH780WP (EK057S, FW 09.14) against the app:
+    Cottons offered 4 hand iron, 16 normal, 64 extra dry and 512 HygieneDry
+    (596), and DryCare 40 in slot 10, which narrowed the steps to 20 and
+    turned a chosen extra dry into normal. None for anything else.
+    """
+    if len(payload) < 12:
+        return None
+    unit, leaf = struct.unpack_from(">HH", payload, 2)
+    if (unit, leaf) != (2, 1574):
+        return None
+    root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
+    options = root.get(2, (None, None))[1]
+    if not isinstance(options, dict):
+        return None
+    drying_steps = 0
+    drying_step: int | None = None
+    step = options.get(7, (None, None))[1]
+    if isinstance(step, dict) and step.get(1, (None, 0))[1]:
+        allowed = step.get(2, (None, 0))[1]
+        current = step.get(4, (None, None))[1]
+        if isinstance(allowed, int):
+            drying_steps = allowed
+        if isinstance(current, int) and current & drying_steps:
+            drying_step = current
+    extras: dict[int, bool] = {}
+    slots = options.get(6, (None, None))[1]
+    if isinstance(slots, dict):
+        for slot, (_, entry) in slots.items():
+            if isinstance(entry, dict) and entry.get(1, (None, 0))[1]:
+                extras[slot] = bool(entry.get(2, (None, False))[1])
+    return DryerOptions(drying_steps, drying_step, extras)
 
 
 @dataclass(frozen=True)
