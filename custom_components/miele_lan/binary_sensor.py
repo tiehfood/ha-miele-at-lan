@@ -174,7 +174,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
         description=MieleLanBinarySensorDescription(
             key="super_cool",
             translation_key="super_cool",
-            is_on_fn=lambda s: s.get("Status") == 14,
+            is_on_fn=lambda s: s.get("Status") in (14, 146),
         ),
     ),
     # SuperFreeze — freezer / fridge-freezer / wine_cabinet_freezer. Same
@@ -188,7 +188,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
         description=MieleLanBinarySensorDescription(
             key="super_freeze",
             translation_key="super_freeze",
-            is_on_fn=lambda s: s.get("Status") == 13,
+            is_on_fn=lambda s: s.get("Status") in (13, 146),
         ),
     ),
     # Hob — per-zone "pot detected" decoded from ExtendedState (bit 3 of

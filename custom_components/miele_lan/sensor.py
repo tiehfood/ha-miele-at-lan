@@ -269,11 +269,12 @@ def _hob_remaining_minutes(state: dict[str, Any], zone: int) -> int | None:
 
 def _temp_or_none(temps: Any, idx: int, *, divisor: int = 100) -> int | float | None:
     """Read the i-th element of /State.Temperature (or .TargetTemperature).
-    Returns None for the `-32768` sentinel (unsupported)."""
+    Returns None for the sentinels `-32768` (unsupported) and `-32767`
+    (cooling zone switched off)."""
     if not isinstance(temps, list) or idx >= len(temps):
         return None
     v = temps[idx]
-    if not isinstance(v, int) or v == -32768:
+    if not isinstance(v, int) or v in (-32768, -32767):
         return None
     return v / divisor if divisor > 1 else v
 
