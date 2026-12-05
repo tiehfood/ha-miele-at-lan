@@ -225,6 +225,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._push_count = 0
         self._consecutive_poll_failures = 0
         self._poll_ever_succeeded = False
+        # /State pushes merged while the poll's GET is in flight; the poll
+        # answer may predate them, so they are laid over it. None outside it.
+        self._pushed_during_poll: dict[str, Any] | None = None
 
     # ------------------------------------------------------------- identity
     @property
@@ -461,10 +464,16 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     async def _async_update_data(self) -> MieleLanData:
         """Polled fallback: refresh /State and (once) /Ident; WLAN on slow cadence."""
         try:
-            self._data.state = await self.client.get_state()
+            self._pushed_during_poll = {}
+            try:
+                polled = await self.client.get_state()
+                pushed = self._pushed_during_poll
+            finally:
+                self._pushed_during_poll = None
+            self._data.state = {**polled, **pushed}
             _LOGGER.debug(
                 "[%s] polled /State: %s",
-                self.fab, render_state_for_log(self._data.state),
+                self.fab, render_state_for_log(polled),
             )
             if not self._ident_loaded:
                 ident = await self._fetch_full_ident()
@@ -1042,6 +1051,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if isinstance(event.content, dict) and event.content:
                 before = dict(self._data.state)
                 self._data.state = {**before, **event.content}
+                if self._pushed_during_poll is not None:
+                    self._pushed_during_poll.update(event.content)
                 changed = {
                     k: (before.get(k), v)
                     for k, v in event.content.items()
