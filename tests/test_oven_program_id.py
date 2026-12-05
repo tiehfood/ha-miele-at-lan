@@ -1,10 +1,12 @@
-"""H6800BMX reports its own ProgramID numbers for the manual functions.
+"""ProgramID names of ovens whose owners read them from the panel.
 
 Values 2, 3, 4, 5, 8 and 15 were read from a H6800BMX while the matching
-function was selected on the oven panel. They are not in the shared oven
-table and 8 clashes with steam cooking on steam ovens, so they apply to this
-model only.
+function was selected on the oven panel. This model is an OVEN_MICROWAVE on
+protocol 2, so the sensor names it from its model table first and then from
+the app's type-13 table.
 """
+from types import SimpleNamespace
+
 import pytest
 
 from custom_components.miele_lan import enums
@@ -14,6 +16,7 @@ from custom_components.miele_lan.sensor import (
     _MODEL_PROGRAM_ID,
     _PROGRAM_ID_BY_TYPE,
     _lookup_for_type,
+    _program_name,
 )
 
 
@@ -24,13 +27,28 @@ def _name(program_id, model):
     )
 
 
+def _h6800bmx(program_id):
+    coordinator = SimpleNamespace(
+        device_type=MieleAppliance.OVEN_MICROWAVE,
+        protocol_version=2,
+        data=SimpleNamespace(ident={"tech_type": "H6800BMX"}),
+    )
+    return _program_name(coordinator, {"ProgramID": program_id})
+
+
 @pytest.mark.parametrize(
     ("program_id", "name"),
     [(2, "auto_roast"), (3, "grill"), (4, "fan_plus"),
      (5, "intensive_bake"), (8, "fan_grill"), (15, "browning")],
 )
 def test_h6800bmx_manual_functions(program_id, name):
-    assert _name(program_id, "H6800BMX") == name
+    assert _h6800bmx(program_id) == name
+
+
+def test_h6800bmx_ids_the_owner_did_not_report():
+    # From the app's type-13 table; the owner never reported these two.
+    assert _h6800bmx(7) == "bottom_heat"
+    assert _h6800bmx(13) == "mw_plus_fan_grill"
 
 
 # Read from a H6860BP while the matching function was selected on the panel.
@@ -49,9 +67,7 @@ def test_other_models_use_the_shared_table():
     assert _name(2, "H7660BP") == "eco_fan_heat"
     assert _name(8, "H7660BP") == "steam_cooking"
     assert _name(13, "H7660BP") == "fan_plus"
-    assert _name(13, "H6800BMX") == "fan_plus"
     assert _name(7, "H7660BP") == "auto_roast"
-    assert _name(7, "H6800BMX") == "auto_roast"
     assert _name(9, "H7660BP") == "grill"
     assert _name(10, "H7660BP") == "full_grill"
     assert _name(12, "H7660BP") == "12"
