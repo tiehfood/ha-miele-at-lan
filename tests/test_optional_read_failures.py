@@ -24,9 +24,10 @@ Nothing is pushed, so a running programme is polled every 10 s; the first
 refresh runs at t=0 and skips the DOP2 and filter reads.
 
 The snapshot pins today's behaviour as it is, including rules that look odd:
-the hood POSTs its grease read again on every poll after a 404, and /WLAN/ is
-read again on every poll while it fails. A later change to any of these rules
-has to show up as a deliberate diff of
+/WLAN/ is read again on every poll while it fails. A failed hood filter read
+waits the full hour, like a successful one, so a struggling module is not asked
+on every poll. A later change to any of these rules has to show up as a
+deliberate diff of
 tests/snapshots/optional_read_failures.json. Consecutive identical polls are
 folded into one row. Regenerate on purpose and review the diff:
 
@@ -226,7 +227,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         },
         "span": 1900,
     },
-    "hood_grease_404": {"appliance": "hood", "answers": {GREASE: NOT_FOUND}, "span": 100},
+    "hood_grease_404": {"appliance": "hood", "answers": {GREASE: NOT_FOUND}, "span": 3700},
     "hood_no_grades": {
         "appliance": "hood",
         "answers": {GREASE: NO_VALUE, CHARCOAL: NO_VALUE},
@@ -410,3 +411,46 @@ async def test_failure_paths_match_snapshot(new_coordinator, monkeypatch) -> Non
             f"{name}: differs from tests/snapshots/optional_read_failures.json; "
             "if intended, regenerate with MIELE_UPDATE_SNAPSHOTS=1"
         )
+
+
+def _sent_at(rows: list[dict[str, Any]], label: str) -> list[int]:
+    """The poll times at which `label` went out, unfolded from the rows."""
+    return [
+        row["first_at"] + k * row["next_poll_in"]
+        for row in rows
+        for k in range(row["polls"])
+        for request in row["requests"]
+        if request == label
+    ]
+
+
+async def _run_idle(new_coordinator, monkeypatch, answers: dict[str, Script], appliance: str):
+    made = []
+
+    def factory(*args: Any, **kwargs: Any):
+        made.append(new_coordinator(*args, **kwargs))
+        return made[-1]
+
+    scenario = {
+        "appliance": appliance,
+        "answers": answers,
+        "state": lambda poll: SWITCHED_OFF,
+        "span": 3700,
+    }
+    rows = await _run(factory, monkeypatch, scenario)
+    return rows, made[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure", [NOT_FOUND, (403, b""), EMPTY_500, TIMEOUT], ids=["404", "403", "500", "timeout"]
+)
+async def test_failed_hood_filter_read_waits_the_full_hour(
+    new_coordinator, monkeypatch, failure: Answer
+) -> None:
+    rows, coord = await _run_idle(new_coordinator, monkeypatch, {GREASE: failure}, "hood")
+
+    dop1 = [at for label in (GREASE, CHARCOAL) for at in _sent_at(rows, label)]
+    assert sorted(dop1) == [60, 3660]
+    assert not coord._hood_filters_unsupported
+

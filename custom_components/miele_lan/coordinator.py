@@ -800,15 +800,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if self._hood_filters_unsupported or not self.hood_dop1_supported:
             return
         now = time.monotonic()
-        # Throttle once we hold *either* grade — a hood with no charcoal
-        # filter fitted only ever reports the grease one, and keying the
-        # throttle on grease alone would re-read every poll on a hood that
-        # happens to report only charcoal.
-        have_grade = any(
-            self._data.dop2.get(k) is not None
-            for k in ("grease_filter_grade", "charcoal_filter_grade")
-        )
-        if have_grade and now - self._hood_filters_last_fetch < HOOD_FILTER_REFRESH_INTERVAL:
+        if now - self._hood_filters_last_fetch < HOOD_FILTER_REFRESH_INTERVAL:
             return
         self._hood_filters_last_fetch = now
         try:
