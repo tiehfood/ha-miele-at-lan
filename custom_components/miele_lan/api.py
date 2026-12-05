@@ -716,6 +716,30 @@ class MieleLanClient:
 
     # --- writes --------------------------------------------------------------
 
+    async def _send(
+        self,
+        method: str,
+        resource: str,
+        *,
+        body: bytes | dict[str, Any] | None = None,
+        allowed_status: tuple[int, ...],
+    ) -> tuple[int, bytes]:
+        """One request of a command, with network failures as readable errors.
+
+        A ResponseError passes through: what a status means differs per
+        command, so each caller maps its own.
+        """
+        try:
+            return await self._client._request_bytes(
+                method, resource, body=body, allowed_status=allowed_status
+            )
+        except NetworkTimeoutError as exc:
+            raise HomeAssistantError(
+                "The appliance did not respond to the command (timeout)."
+            ) from exc
+        except NetworkConnectionError as exc:
+            raise HomeAssistantError("Could not connect to the appliance.") from exc
+
     async def _put_state(self, body: dict[str, Any]) -> dict[str, Any]:
         """PUT /State and parse the (list-wrapped) response.
 
@@ -723,7 +747,7 @@ class MieleLanClient:
         We treat that as success — the caller's intent is satisfied.
         """
         try:
-            status, raw = await self._client._request_bytes(
+            status, raw = await self._send(
                 "PUT",
                 f"/Devices/{self._route}/State",
                 body=body,
@@ -736,12 +760,6 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"The appliance refused this command (HTTP {exc.status_code})."
             ) from exc
-        except NetworkTimeoutError as exc:
-            raise HomeAssistantError(
-                "The appliance did not respond to the command (timeout)."
-            ) from exc
-        except NetworkConnectionError as exc:
-            raise HomeAssistantError("Could not connect to the appliance.") from exc
         if status == 204 or not raw:
             return {}
         _raise_on_failure(raw)
@@ -797,7 +815,7 @@ class MieleLanClient:
             if reason:
                 raise HomeAssistantError(reason)
         try:
-            _, raw = await self._client._request_bytes(
+            _, raw = await self._send(
                 "PUT",
                 f"/Devices/{self._route}/State",
                 body={"ProcessAction": action},
@@ -807,12 +825,6 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"The appliance refused this command (HTTP {exc.status_code})."
             ) from exc
-        except NetworkTimeoutError as exc:
-            raise HomeAssistantError(
-                "The appliance did not respond to the command (timeout)."
-            ) from exc
-        except NetworkConnectionError as exc:
-            raise HomeAssistantError("Could not connect to the appliance.") from exc
         _raise_on_failure(raw)
 
     async def start_process(
@@ -887,9 +899,7 @@ class MieleLanClient:
         command out in its current state.
         """
         try:
-            await self._client._request_bytes(
-                "PUT", resource, body=payload, allowed_status=(200, 204)
-            )
+            await self._send("PUT", resource, body=payload, allowed_status=(200, 204))
         except ResponseError as exc:
             status = exc.status_code
             if status == 404:
@@ -916,12 +926,6 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"Remote command failed (HTTP {status})."
             ) from exc
-        except NetworkTimeoutError as exc:
-            raise HomeAssistantError(
-                "The appliance did not respond to the command (timeout)."
-            ) from exc
-        except NetworkConnectionError as exc:
-            raise HomeAssistantError("Could not connect to the appliance.") from exc
 
     async def select_program(self, program_id: int) -> None:
         """Select a programme via DOP2 2/1577 without starting it.
@@ -935,19 +939,11 @@ class MieleLanClient:
             f"{PROGRAM_SELECT_UNIT}/{PROGRAM_SELECT_LEAF}?idx1=0&idx2=0"
         )
         try:
-            _, current = await self._client._request_bytes(
-                "GET", resource, allowed_status=(200,)
-            )
+            _, current = await self._send("GET", resource, allowed_status=(200,))
         except ResponseError as exc:
             raise HomeAssistantError(
                 f"Reading the current programme selection failed (HTTP {exc.status_code})."
             ) from exc
-        except NetworkTimeoutError as exc:
-            raise HomeAssistantError(
-                "The appliance did not respond to the command (timeout)."
-            ) from exc
-        except NetworkConnectionError as exc:
-            raise HomeAssistantError("Could not connect to the appliance.") from exc
         try:
             payload = build_program_select_payload(current, program_id)
         except ValueError as exc:
@@ -1131,7 +1127,7 @@ class MieleLanClient:
         success with an empty body.
         """
         try:
-            _, raw = await self._client._request_bytes(
+            _, raw = await self._send(
                 "POST",
                 f"/Devices/{self._route}/DOP/",
                 body={"Request": request},
@@ -1149,12 +1145,6 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"{what} failed (HTTP {exc.status_code})."
             ) from exc
-        except NetworkTimeoutError as exc:
-            raise HomeAssistantError(
-                "The appliance did not respond to the command (timeout)."
-            ) from exc
-        except NetworkConnectionError as exc:
-            raise HomeAssistantError("Could not connect to the appliance.") from exc
 
     async def set_fan_level(self, level: int) -> None:
         """Set the hood's ventilation level (0 = off, 1-3, 4 = boost, 5 = boost 2).
