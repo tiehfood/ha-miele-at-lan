@@ -38,5 +38,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install -q homeassistant asyncmiele==0.2.6 pytest pytest-asyncio pyyaml
+      - run: pip install -q homeassistant pytest pytest-asyncio pyyaml
       - run: pytest tests/ -q

@@ -413,7 +413,6 @@ Or add this to `configuration.yaml` and restart:
 logger:
   logs:
     custom_components.miele_lan: debug
-    asyncmiele: debug
 ```
 
 With debug logging on, each appliance's state appears in the log as lines containing `polled /State:` or `push /State content:`. These lines help the most.
@@ -436,7 +435,7 @@ The integration lives in `custom_components/miele_lan/`. The tests are in `tests
 git clone https://github.com/tiehfood/ha-miele-at-lan
 cd ha-miele-at-lan
 python3 -m venv virtenv && . virtenv/bin/activate
-pip install homeassistant asyncmiele==0.2.6 pytest pytest-asyncio pyyaml
+pip install homeassistant pytest pytest-asyncio pyyaml
 python -m pytest tests/
 ```
 
