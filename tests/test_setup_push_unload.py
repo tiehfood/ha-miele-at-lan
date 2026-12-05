@@ -123,6 +123,8 @@ class _Harness:
         self.watchers: list = []
         self.refresh_gate: asyncio.Event | None = None
         self.refresh_started: asyncio.Event | None = None
+        self.enroll_error: BaseException | None = None
+        self.ident_error: BaseException | None = None
         harness = self
 
         async def _shared_zc(hass):
@@ -136,6 +138,8 @@ class _Harness:
             harness.events.append((
                 "enroll", len(harness.zc.live), await _accepts(harness.port), ha_hostname, push,
             ))
+            if harness.enroll_error is not None:
+                raise harness.enroll_error
             return EnrollmentResult(
                 enrolled=[
                     EnrolledDevice(
@@ -177,7 +181,8 @@ class _Harness:
                     await harness.refresh_gate.wait()
 
             async def async_ensure_ident_ready(self) -> None:
-                return None
+                if harness.ident_error is not None:
+                    raise harness.ident_error
 
             def apply_push(self, event: PushEvent) -> None:
                 self.pushes.append(event)
@@ -367,6 +372,9 @@ async def test_unload_takes_down_everything_setup_started(monkeypatch) -> None:
     assert [c.exited for c in h.clients] == [True]
     assert len(entry.unsubscribed) == 1
     assert [w.stopped for w in h.watchers] == [True]
+    assert entry.runtime_data.listener is None
+    assert entry.runtime_data.clients == []
+    assert entry.runtime_data.recovery is None
     assert h.hass.services.registered == set()
 
 
@@ -383,6 +391,22 @@ async def test_unload_with_push_switched_off(monkeypatch) -> None:
 
     assert h.zc.live == []
     assert [c.exited for c in h.clients] == [True]
+    assert entry.runtime_data.clients == []
+
+
+@pytest.mark.asyncio
+async def test_teardown_again_after_unload_releases_nothing_twice(monkeypatch) -> None:
+    h = _Harness(monkeypatch, enrolled=[FAB], failed=[MISSED])
+    entry = h.entry([FAB, MISSED])
+    assert await miele_lan.async_setup_entry(h.hass, entry) is True
+    await _settle(entry)
+    assert await miele_lan.async_unload_entry(h.hass, entry) is True
+
+    await miele_lan._async_teardown(entry.runtime_data)
+
+    assert entry.unsubscribed == [miele_lan._async_options_updated]
+    assert [c.exited for c in h.clients] == [True]
+    assert [w.stopped for w in h.watchers] == [True]
 
 
 @pytest.mark.asyncio
@@ -401,3 +425,40 @@ async def test_unload_stops_nothing_when_the_platforms_refuse(monkeypatch) -> No
         assert [c.exited for c in h.clients] == [False]
     finally:
         await entry.runtime_data.listener.stop()
+
+
+# --- failed setup ------------------------------------------------------------------
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "where,error",
+    [
+        ("enroll", RuntimeError("enrollment broke")),
+        ("enroll", asyncio.CancelledError()),
+        ("ident", RuntimeError("ident gate broke")),
+    ],
+    ids=["enroll-error", "enroll-cancelled", "ident-error"],
+)
+async def test_failed_setup_releases_what_it_started(monkeypatch, where, error) -> None:
+    h = _Harness(monkeypatch, enrolled=[FAB])
+    if where == "enroll":
+        h.enroll_error = error
+    else:
+        h.ident_error = error
+    entry = h.entry([FAB])
+
+    with pytest.raises(type(error)) as raised:
+        await miele_lan.async_setup_entry(h.hass, entry)
+
+    assert raised.value is error
+    # The listener was up and advertising when the failure hit.
+    assert h.events[1][1:3] == (len(MIELE_SERVICE_TYPES), True)
+    assert not await _accepts(h.port)
+    assert h.zc.live == []
+    assert all(c.exited for c in h.clients)
+    assert len(h.clients) == (1 if where == "ident" else 0)
+    assert entry.unsubscribed == (
+        [miele_lan._async_options_updated] if where == "ident" else []
+    )
+    assert entry.runtime_data.listener is None
+    assert entry.runtime_data.clients == []

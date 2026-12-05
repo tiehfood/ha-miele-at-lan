@@ -305,44 +305,42 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
     # nothing is registered on the appliances: they are only polled (#104).
     push_enabled = entry.options.get(CONF_PUSH_UPDATES, True)
     listener: MielePushListener | None = None
-    if push_enabled:
-        listener = MielePushListener(
-            our_fab=ha_fab,
-            group_id=group_id,
-            group_key=group_key,
-            host_ip=ha_lan_ip,
-            port=ha_port,
-            on_push=_on_push,
-            zeroconf=shared_zc,
-        )
-        try:
-            await listener.start()
-        except OSError as err:
-            await _safe_stop_listener(listener)
-            _LOGGER.error(
-                "could not bind push listener on port %d: %s "
-                "(reconfigure the entry with a different ha_port)",
-                ha_port, err,
-            )
-            return False
-        except Exception as err:
-            # NotRunningException from zeroconf, or any other startup fault —
-            # release whatever the listener already grabbed and ask HA to retry.
-            # Without this, the leaked mDNS registration / bound port poisons the
-            # next setup attempt (issue #2).
-            await _safe_stop_listener(listener)
-            from zeroconf import NotRunningException  # local import — optional dep
-            if isinstance(err, NotRunningException):
-                raise ConfigEntryNotReady(
-                    "HA's shared zeroconf is not running yet — retrying setup"
-                ) from err
-            raise
-        runtime.listener = listener
-    else:
-        _LOGGER.info("push updates are switched off in the options: appliances are polled only")
-
-    resolver = DeviceIpResolver(static=merged_static_ips)
     try:
+        if push_enabled:
+            listener = MielePushListener(
+                our_fab=ha_fab,
+                group_id=group_id,
+                group_key=group_key,
+                host_ip=ha_lan_ip,
+                port=ha_port,
+                on_push=_on_push,
+                zeroconf=shared_zc,
+            )
+            runtime.listener = listener
+            try:
+                await listener.start()
+            except OSError as err:
+                await _async_teardown(runtime)
+                _LOGGER.error(
+                    "could not bind push listener on port %d: %s "
+                    "(reconfigure the entry with a different ha_port)",
+                    ha_port, err,
+                )
+                return False
+            except Exception as err:
+                # NotRunningException from zeroconf: ask HA to retry.
+                from zeroconf import NotRunningException  # local import — optional dep
+                if isinstance(err, NotRunningException):
+                    raise ConfigEntryNotReady(
+                        "HA's shared zeroconf is not running yet — retrying setup"
+                    ) from err
+                raise
+        else:
+            _LOGGER.info(
+                "push updates are switched off in the options: appliances are polled only"
+            )
+
+        resolver = DeviceIpResolver(static=merged_static_ips)
         enrollment_result = await enroll_all(
             devices,
             group_id_hex=group_id,
@@ -354,39 +352,37 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             session=async_get_clientsession(hass),
             push=push_enabled,
         )
-    except Exception:
-        await _safe_stop_listener(listener)
-        raise
-    enrolled = enrollment_result.enrolled
+        enrolled = enrollment_result.enrolled
 
-    # Kept outside the entry's runtime data on purpose: removing the entry unloads
-    # it first, and async_remove_entry still needs to know where the
-    # appliances are. mDNS households have no stored address otherwise.
-    # Merged, not replaced: an appliance that is asleep during a reload still
-    # holds the registration from the setup before.
-    hass.data.setdefault(DATA_ENROLLED_HOSTS, {}).setdefault(entry.entry_id, {}).update(
-        {ed.fab: ed.host_ip for ed in enrolled}
-    )
+        # Kept outside the entry's runtime data on purpose: removing the entry
+        # unloads it first, and async_remove_entry still needs to know where the
+        # appliances are. mDNS households have no stored address otherwise.
+        # Merged, not replaced: an appliance that is asleep during a reload still
+        # holds the registration from the setup before.
+        hass.data.setdefault(DATA_ENROLLED_HOSTS, {}).setdefault(entry.entry_id, {}).update(
+            {ed.fab: ed.host_ip for ed in enrolled}
+        )
 
-    # Tidy up stale subscriptions from prior HA installs / fabs. The Miele
-    # firmware never re-uses slot numbers, so leftover subs from an old
-    # ha_fab keep accumulating until something deletes them. We sweep them
-    # on every entry setup so reload-recovery is automatic.
-    async def _cleanup(ed: EnrolledDevice) -> None:
-        try:
-            n = await cleanup_stale_subscriptions(
-                host_ip=ed.host_ip, fab=ed.fab,
-                group_id_hex=group_id, group_key_hex=group_key,
-                our_ha_fab=ha_fab,
-                remove_ours=not push_enabled,
-            )
-            if n:
-                _LOGGER.info("[%s] removed %d stale subscription slot(s) at setup", ed.fab, n)
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[%s] stale-sub cleanup at setup failed: %s", ed.fab, err)
+        # Tidy up stale subscriptions from prior HA installs / fabs. The Miele
+        # firmware never re-uses slot numbers, so leftover subs from an old
+        # ha_fab keep accumulating until something deletes them. We sweep them
+        # on every entry setup so reload-recovery is automatic.
+        async def _cleanup(ed: EnrolledDevice) -> None:
+            try:
+                n = await cleanup_stale_subscriptions(
+                    host_ip=ed.host_ip, fab=ed.fab,
+                    group_id_hex=group_id, group_key_hex=group_key,
+                    our_ha_fab=ha_fab,
+                    remove_ours=not push_enabled,
+                )
+                if n:
+                    _LOGGER.info(
+                        "[%s] removed %d stale subscription slot(s) at setup", ed.fab, n
+                    )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("[%s] stale-sub cleanup at setup failed: %s", ed.fab, err)
 
-    refresh_failed: list[FailedDevice] = []
-    try:
+        refresh_failed: list[FailedDevice] = []
         coords: dict[str, tuple[MieleLanCoordinator, MieleLanClient]] = {}
         for ed in enrolled:
             client = MieleLanClient.from_hex(
@@ -438,72 +434,67 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
         runtime.coordinators = {
             fab: runtime.coordinators[fab] for fab in coords if fab in runtime.coordinators
         }
-    except Exception:
-        # Any failure here would otherwise leak the listener and all
-        # already-opened clients — see issue #2's NotRunningException loop.
-        await _safe_stop_listener(listener)
-        for client in runtime.clients:
-            try: await client.__aexit__(None, None, None)
-            except Exception: pass
+
+        runtime.setup_complete = True
+
+        if not runtime.coordinators:
+            # No device reachable on the LAN yet. This is recoverable: an
+            # appliance might be powered off, mDNS might be slow to populate,
+            # multicast might be temporarily broken. ConfigEntryNotReady makes HA
+            # retry on its standard backoff schedule, after the handler below
+            # has released the listener and the clients. Users with permanently
+            # broken multicast can configure static IPs via the options flow.
+            raise ConfigEntryNotReady(
+                "no Miele devices reachable on the LAN yet — will retry. "
+                "Configure static IPs in the integration's options if your "
+                "network blocks mDNS/multicast."
+            )
+
+        failed = enrollment_result.failed + refresh_failed
+        line = summary_line(len(runtime.coordinators), failed)
+        _LOGGER.log(logging.WARNING if failed else logging.INFO, line)
+        # Earlier versions listed every appliance in one issue, which was deleted
+        # and created again whenever that list changed.
+        ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
+        device_types = {d.get("fabNr") or d.get("fab"): d.get("deviceType") for d in devices}
+        for f in failed:
+            name = registered_appliance_name(hass, entry.entry_id, f.fab)
+            if f.transient and name is not None:
+                # Set up before: its device stays, with its entities unavailable
+                # until it answers, which is how Home Assistant shows a device it
+                # cannot reach. There is nothing for the user to fix, so no issue;
+                # one raised earlier is left as it is. The watcher brings it back.
+                continue
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id(entry.entry_id, f.fab),
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=(
+                    "appliance_unreachable" if f.transient else "appliance_not_set_up"
+                ),
+                translation_placeholders=issue_translation_placeholders(
+                    f, name or model_label(device_types.get(f.fab)),
+                ),
+            )
+        # Only an appliance that set up is known to be fine again.
+        for fab in runtime.coordinators:
+            ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
+
+        runtime.options_unsub = entry.add_update_listener(_async_options_updated)
+        # Entities gated on ident fields (hood fan, hood filters, extractor speed)
+        # are created once below and won't reappear until a reload — give a
+        # transient first-refresh /Ident failure a bounded chance to heal first.
+        await asyncio.gather(
+            *(coord.async_ensure_ident_ready() for coord in runtime.coordinators.values())
+        )
+    except BaseException:
+        # A failure or cancellation up to here would leak what setup started:
+        # a half-started listener keeps its mDNS registration and bound port,
+        # and HA's retry then trips over them (issue #2).
+        await _async_teardown(runtime)
         raise
-
-    runtime.setup_complete = True
-
-    if not runtime.coordinators:
-        # No device reachable on the LAN yet. This is recoverable: an
-        # appliance might be powered off, mDNS might be slow to populate,
-        # multicast might be temporarily broken. Tear down what we started
-        # so we don't leak the listener's mDNS registration + bound port,
-        # then raise ConfigEntryNotReady so HA retries on its standard
-        # backoff schedule. Users with permanently broken multicast can
-        # configure static IPs via the options flow.
-        await _safe_stop_listener(listener)
-        for client in runtime.clients:
-            try: await client.__aexit__(None, None, None)
-            except Exception: pass
-        raise ConfigEntryNotReady(
-            "no Miele devices reachable on the LAN yet — will retry. "
-            "Configure static IPs in the integration's options if your "
-            "network blocks mDNS/multicast."
-        )
-
-    failed = enrollment_result.failed + refresh_failed
-    line = summary_line(len(runtime.coordinators), failed)
-    _LOGGER.log(logging.WARNING if failed else logging.INFO, line)
-    # Earlier versions listed every appliance in one issue, which was deleted
-    # and created again whenever that list changed.
-    ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
-    device_types = {d.get("fabNr") or d.get("fab"): d.get("deviceType") for d in devices}
-    for f in failed:
-        name = registered_appliance_name(hass, entry.entry_id, f.fab)
-        if f.transient and name is not None:
-            # Set up before: its device stays, with its entities unavailable
-            # until it answers, which is how Home Assistant shows a device it
-            # cannot reach. There is nothing for the user to fix, so no issue;
-            # one raised earlier is left as it is. The watcher brings it back.
-            continue
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            issue_id(entry.entry_id, f.fab),
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="appliance_unreachable" if f.transient else "appliance_not_set_up",
-            translation_placeholders=issue_translation_placeholders(
-                f, name or model_label(device_types.get(f.fab)),
-            ),
-        )
-    # Only an appliance that set up is known to be fine again.
-    for fab in runtime.coordinators:
-        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
-
-    runtime.options_unsub = entry.add_update_listener(_async_options_updated)
-    # Entities gated on ident fields (hood fan, hood filters, extractor speed)
-    # are created once below and won't reappear until a reload — give a
-    # transient first-refresh /Ident failure a bounded chance to heal first.
-    await asyncio.gather(
-        *(coord.async_ensure_ident_ready() for coord in runtime.coordinators.values())
-    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # The stale-subscription sweep only tidies up after other installs, and
@@ -635,19 +626,37 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def _safe_stop_listener(listener: MielePushListener | None) -> None:
-    """Best-effort listener cleanup used by every failure path in _setup_cloud.
+async def _async_teardown(runtime: MieleLanRuntimeData) -> None:
+    """Release what setup started, for unload and for a setup that fails
+    before the platforms are forwarded.
 
-    A half-started listener still holds an mDNS registration + a bound port —
-    if we leave it alive across a failed setup, HA's retry will collide with
-    those and trip NotRunningException / OSError (issue #2).
+    Each field is cleared before it is released, so a second call does
+    nothing, and a failing step is logged without stopping the ones after it.
     """
-    if listener is None:
-        return
-    try:
-        await listener.stop()
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("listener stop on abort failed (ignored): %s", err)
+    if runtime.options_unsub is not None:
+        options_unsub, runtime.options_unsub = runtime.options_unsub, None
+        try:
+            options_unsub()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("options listener removal raised (ignored): %s", err)
+    if runtime.recovery is not None:
+        watcher, runtime.recovery = runtime.recovery, None
+        try:
+            await watcher.async_stop()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("recovery watcher stop raised (ignored): %s", err)
+    if runtime.listener is not None:
+        listener, runtime.listener = runtime.listener, None
+        try:
+            await listener.stop()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("listener stop raised (ignored): %s", err)
+    while runtime.clients:
+        client = runtime.clients.pop(0)
+        try:
+            await client.__aexit__(None, None, None)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("client close raised (ignored): %s", err)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
@@ -656,18 +665,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) ->
     if not unload_ok:
         return False
     async_remove_services(hass)
-    runtime = entry.runtime_data
-    if runtime.options_unsub is not None:
-        runtime.options_unsub()
-    if runtime.recovery is not None:
-        await runtime.recovery.async_stop()
-    if runtime.listener is not None:
-        await runtime.listener.stop()
-    for client in runtime.clients:
-        try:
-            await client.__aexit__(None, None, None)
-        except Exception:
-            _LOGGER.debug("client close raised — ignoring during unload")
+    await _async_teardown(entry.runtime_data)
     return True
 
 
