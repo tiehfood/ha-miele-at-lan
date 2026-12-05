@@ -1,6 +1,5 @@
 """One transient poll failure must not flap every entity to unavailable."""
 import logging
-from types import SimpleNamespace
 
 import pytest
 from asyncmiele.exceptions.network import NetworkConnectionError, NetworkTimeoutError
@@ -22,7 +21,7 @@ class _ScriptedClient:
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
-        return SimpleNamespace(raw_state=outcome)
+        return outcome
 
 
 @pytest.fixture

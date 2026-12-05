@@ -102,7 +102,7 @@ async def test_poll_budget_survives_a_never_populated_setup_burst(make_coordinat
     # poll-time budget was untouched by the setup burst, so this is only the
     # second poll-time attempt, nowhere near IDENT_MAX_ATTEMPTS.
     populated = {"device_type": MieleAppliance.HOOD, "protocol_version": 2}
-    coord.client.get_state = AsyncMock(return_value=SimpleNamespace(raw_state={}))
+    coord.client.get_state = AsyncMock(return_value={})
     coord._fetch_wlan = AsyncMock(return_value={})
     coord.client.read_setting_pf = AsyncMock(return_value=None)
     coord._fetch_full_ident = AsyncMock(return_value=populated)

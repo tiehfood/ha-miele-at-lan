@@ -1,8 +1,10 @@
 """Tests for _minutes(), which converts /State.RemainingTime, .ElapsedTime
 and .StartTime into total minutes.
 
-Different appliances send this field in different shapes: some as
-[hours, minutes], others as a plain int of minutes. custom_components
+Appliances send these fields as [hours, minutes]. The plain-int-minutes
+branch is kept for safety and stays pinned here, although no appliance is
+known to send that shape: the ints earlier reports showed were asyncmiele's
+own conversion on the poll path. custom_components
 depends on homeassistant being importable in this venv, so the module is
 imported directly rather than loaded off disk.
 """

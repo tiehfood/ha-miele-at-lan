@@ -377,8 +377,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     async def _async_update_data(self) -> MieleLanData:
         """Polled fallback: refresh /State and (once) /Ident; WLAN on slow cadence."""
         try:
-            state = await self.client.get_state()
-            self._data.state = dict(state.raw_state)
+            self._data.state = await self.client.get_state()
             _LOGGER.debug(
                 "[%s] polled /State: %s",
                 self.fab, render_state_for_log(self._data.state),

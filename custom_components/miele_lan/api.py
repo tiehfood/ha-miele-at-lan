@@ -31,6 +31,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from asyncmiele import MieleClient
 from asyncmiele.api import client as _client_mod
+from asyncmiele.exceptions.api import ParseError
 from asyncmiele.exceptions.network import (
     NetworkConnectionError,
     NetworkTimeoutError,
@@ -703,8 +704,21 @@ class MieleLanClient:
     async def get_ident(self) -> Any:
         return await self._client.get_device_ident(self._route)
 
-    async def get_state(self) -> Any:
-        return await self._client.get_device_state(self._route)
+    async def get_state(self) -> dict[str, Any]:
+        """/State as the appliance sent it, the same shape a push carries.
+
+        Not asyncmiele's get_device_state: its model turns the [h, m] time
+        fields into minutes and fails the whole read on a list of another
+        length.
+        """
+        _, raw = await self.request("GET", f"/Devices/{self._route}/State")
+        text = raw.decode("utf-8").strip()
+        if not text:
+            return {}
+        state = json.loads(text)
+        if not isinstance(state, dict):
+            raise ParseError(f"/State is not a JSON object: {type(state).__name__}")
+        return state
 
     async def read_dop2(self, unit: int, attr: int, idx1: int = 0, idx2: int = 0) -> bytes:
         """Raw DOP2 leaf read. Returns the decrypted body verbatim."""
