@@ -17,7 +17,7 @@ ANY_HTTP_STATUS: tuple[int, ...] = tuple(range(100, 600))
 def build_dop2_resource(
     fab: str, unit: int, attribute: int, idx1: int = 0, idx2: int = 0
 ) -> str:
-    """Build the DOP2 leaf resource path, matching every other call site."""
+    """Build the DOP2 leaf resource path."""
     return f"/Devices/{fab}/DOP2/{unit}/{attribute}?idx1={idx1}&idx2={idx2}"
 
 

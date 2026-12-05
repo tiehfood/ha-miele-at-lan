@@ -41,8 +41,8 @@ the official app reads from it (`GetExistingCooktops()` in the same DLL) is:
     bits 1-4  Anzahl_der_Kochstellen  — number of installed cooking zones
 
 The app gates `Cooktop1..6` purely on this count, no model lookup. We mirror
-that — see `_station_count` — but it is unverified against a live hob, so a
-decoded 0 or >6 falls back to the historical assumption of 6 zones.
+that — see `_station_count`. A KM8684 capture confirms it (byte 7 = 0x0B,
+five zones); a decoded 0 or >6 still falls back to 6 zones as a guard.
 
 The trailing 6 bytes (offsets 56–61) hold reserved / vendor-specific data
 not covered by the public APK struct; we ignore them.
@@ -64,8 +64,9 @@ def _bit(byte: int, n: int) -> bool:
 def _station_count(kochfeldinformationen: int) -> int:
     """Number of cooking zones from Anzahl_der_Kochstellen (bits 1-4).
 
-    Falls back to 6 for 0 or >6 — unverified against a live hob, so firmware
-    that reports something we can't trust must keep behaving as it always has.
+    Confirmed on a KM8684 capture: byte 7 = 0x0B gives five zones. Falls
+    back to 6 for 0 or >6, so firmware that reports a count we can't trust
+    keeps behaving as it always has.
     """
     count = (kochfeldinformationen >> 1) & 0x0F
     return count if 1 <= count <= 6 else 6
@@ -171,8 +172,9 @@ def parse_hob_extended_state(hex_str: str | None) -> HobExtended | None:
 def hob_zone_count(state: dict) -> int:
     """Number of cooking zones for gating per-zone entities, from `/State`.
 
-    6 when `ExtendedState` is missing or unparseable — the same default
-    `_station_count` falls back to for an unverified/zeroed byte.
+    5 on the KM8684 capture (byte 7 = 0x0B). 6 when `ExtendedState` is
+    missing or unparseable — the same default `_station_count` falls back
+    to for a count of 0 or >6.
     """
     ext = parse_hob_extended_state(state.get("ExtendedState"))
     return len(ext.zones) if ext else 6
