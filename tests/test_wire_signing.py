@@ -19,7 +19,7 @@ from asyncmiele.utils import crypto
 
 from custom_components.miele_lan import enrollment, push_listener
 from custom_components.miele_lan.api import MieleLanClient, _pad_request_body
-from tests.support import FakeSession, decrypt_request
+from tests.support import FakeSession, attach_wire, decrypt_request
 
 GROUP_ID = "00" * 8
 GROUP_KEY = "11" * 64
@@ -56,9 +56,7 @@ def frozen_date(monkeypatch):
 
 
 def _client(session: FakeSession) -> MieleLanClient:
-    client = MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB)
-    client.raw._session = session
-    return client
+    return attach_wire(MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB), session)
 
 
 def _one_request(session: FakeSession):
@@ -240,6 +238,44 @@ async def test_subscription_post(frozen_date) -> None:
         b'{\n\t"Resource": "/Devices/000000000001/State/",\n'
         b'\t"Callback":"http://203.0.113.20:8080/Devices/000999000001'
         b'/SuperVision/000000000001/State/"\n}    '
+    )
+
+
+# --- enrollment /SuperVision -------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_supervision_put_during_enrollment(frozen_date, monkeypatch) -> None:
+    wire = FakeSession(
+        lambda request: (200, b'{"000000000001": {}}') if request.method == "GET" else (204, b"")
+    )
+    from_hex = MieleLanClient.from_hex
+    monkeypatch.setattr(
+        enrollment.MieleLanClient, "from_hex",
+        lambda *args, **kwargs: attach_wire(from_hex(*args, **kwargs), wire),
+    )
+
+    enrolled = await enrollment.enroll_device(
+        fab=FAB, host_ip=HOST, group_id_hex=GROUP_ID, group_key_hex=GROUP_KEY,
+        ha_fab=HA_FAB, ha_hostname="203.0.113.20", ha_port=8080,
+        session=FakeSession(lambda request: (201, b"")),
+    )
+
+    assert enrolled.supervision_ok
+    assert [request.method for request in wire.requests] == ["GET", "PUT"]
+    request = wire.requests[1]
+    assert request.url == f"http://{HOST}/Devices/{FAB}/SuperVision/{HA_FAB}"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "896C14D4C0DC5FBF788DB2A5F7017C97055A095D4B347F414C5113027A7226FF",
+        "Content-Type": API_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "dfa389affd191ca808333f297391b9b8b133de978d81bbf13f409d5af472adb0"
+        "2dd6fa40413b9bd5d33bd64a2500a81614d94aadd23d44d12d6d7cbab731a28a"
+    )
+    assert decrypt_request(request, GROUP_KEY) == (
+        b'{"Show": true, "Signal": true' + b" " * 34 + b"}"
     )
 
 

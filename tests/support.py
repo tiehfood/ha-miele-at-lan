@@ -100,7 +100,7 @@ class _WireResponse:
 
 class FakeSession:
     """Stands in for the aiohttp session underneath asyncmiele's MieleClient
-    (set it as `client.raw._session`) or the one enrollment POSTs with.
+    (attach it with `attach_wire`) or the one enrollment POSTs with.
 
     Records every request as it would go on the wire. `respond(request)`
     answers it with `(status, body)` or `(status, body, headers)`; a body
@@ -124,6 +124,13 @@ class FakeSession:
 
     async def close(self) -> None:
         self.closed = True
+
+
+def attach_wire(client: Any, session: Any) -> Any:
+    """Make `session` the aiohttp session a MieleLanClient sends through, so
+    its requests are signed and encrypted for real but never leave the test."""
+    client._client._session = session
+    return client
 
 
 def decrypt_request(request: WireRequest, group_key_hex: str) -> bytes:
