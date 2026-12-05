@@ -307,6 +307,7 @@ def dop1_hood_has_booster_2(hex_str: str | None) -> bool:
 # zero when a new programme starts and keep the finished cycle's totals
 # until then. Keep the exact length restriction until other dishwashers have
 # been captured and verified.
+G6992_LAYOUT_MODELS = frozenset({"G6992"})
 G6992_EXTENDED_STATE_LENGTH = 24
 G6992_ENERGY_OFFSET = 16
 G6992_WATER_OFFSET = 17

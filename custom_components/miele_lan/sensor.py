@@ -35,6 +35,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import enums
 from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
+    G6992_LAYOUT_MODELS,
     hob_zone_count,
     parse_dop1_washer_energy_kwh,
     parse_dop1_washer_water_litres,
@@ -330,7 +331,7 @@ def _energy_consumption(data: MieleLanData) -> float | None:
     old protocol, see the two consumption gates on the coordinator.
     """
     extended = data.state.get("ExtendedState")
-    if model_name(data.ident) == "G6992":
+    if model_name(data.ident) in G6992_LAYOUT_MODELS:
         return parse_g6992_energy_kwh(extended)
     return parse_dop1_washer_energy_kwh(extended)
 
@@ -338,7 +339,7 @@ def _energy_consumption(data: MieleLanData) -> float | None:
 def _water_consumption(data: MieleLanData) -> float | None:
     """Cycle water in litres, picked like `_energy_consumption`."""
     extended = data.state.get("ExtendedState")
-    if model_name(data.ident) == "G6992":
+    if model_name(data.ident) in G6992_LAYOUT_MODELS:
         return parse_g6992_water_litres(extended)
     return parse_dop1_washer_water_litres(extended)
 

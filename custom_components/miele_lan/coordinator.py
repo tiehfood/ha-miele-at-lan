@@ -61,6 +61,7 @@ from .dop2 import (
     parse_program_list,
 )
 from .enrollment import EnrolledDevice
+from .extended_state import G6992_LAYOUT_MODELS
 from .polling import POLL_FALLBACK_INTERVAL, PUSH_STALE_AFTER, decide_poll_interval
 from .push_listener import PushEvent
 from .state_debug_log import render_state_for_log
@@ -259,11 +260,15 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     def dishwasher_consumption_supported(self) -> bool:
         """Whether this model has a verified energy/water ExtendedState layout.
 
-        Only G6992 has been captured. Other dishwashers can use a different
-        payload, so do not enable this for unverified models.
+        Only G6992 has been captured, see `G6992_LAYOUT_MODELS`. Other
+        dishwashers can use a different payload, so do not enable this for
+        unverified models.
         """
         model = model_name(self._data.ident)
-        return self.device_type is MieleAppliance.DISHWASHER and model == "G6992"
+        return (
+            self.device_type is MieleAppliance.DISHWASHER
+            and model in G6992_LAYOUT_MODELS
+        )
 
     @property
     def hood_dop1_supported(self) -> bool:
