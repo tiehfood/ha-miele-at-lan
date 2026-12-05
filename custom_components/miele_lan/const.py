@@ -443,6 +443,10 @@ WINE_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.WINE_CABINET_FREEZER,
 )
 
+# Always running, no programme to follow: Status 5 here is a permanent state,
+# so the fast mid-programme poll would apply forever whenever push is quiet.
+NO_PROGRAMME_FAMILY: tuple[MieleAppliance, ...] = (*COOLING_FAMILY, *WINE_FAMILY)
+
 # Devices that have a cavity / cabinet light controllable via /State.Light.
 LIGHTABLE_FAMILY: tuple[MieleAppliance, ...] = (
     *OVEN_FAMILY,

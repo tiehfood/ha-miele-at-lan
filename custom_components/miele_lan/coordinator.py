@@ -42,6 +42,7 @@ from .const import (
     DOP1_POWER_FAMILY,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
+    NO_PROGRAMME_FAMILY,
     NOTIFICATIONS_LEAF,
     OVEN_FAMILY,
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
@@ -472,8 +473,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         least one push, not merely that SuperVision/Subscriptions enrolled
         — that's the distinction that matters here, since some appliances
         enrol successfully but never deliver a real push (the reason this
-        adaptive cadence exists at all). Idle appliances have nothing to
-        catch either way, so they stay on the slow interval regardless.
+        adaptive cadence exists at all). Idle appliances, and fridges,
+        freezers and wine cabinets that never run a programme, have nothing
+        to catch either way, so they stay on the slow interval regardless.
         A channel that has gone quiet for PUSH_STALE_AFTER no longer counts.
         """
         is_push_active = (
@@ -481,7 +483,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             and self._last_push_at is not None
             and time.time() - self._last_push_at < PUSH_STALE_AFTER
         )
-        is_idle = is_idle_state(self._data.state)
+        is_idle = self.device_type in NO_PROGRAMME_FAMILY or is_idle_state(self._data.state)
         new_interval = decide_poll_interval(is_push_active=is_push_active, is_idle=is_idle)
         current_interval = self.update_interval.total_seconds()
         if new_interval == current_interval:
