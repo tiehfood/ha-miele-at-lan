@@ -198,22 +198,6 @@ def _walk_fields(buf: bytes, off: int, count: int) -> tuple[dict[int, tuple[int,
     return result, off
 
 
-def parse_struct(buf: bytes, off: int) -> dict[int, tuple[int, Any]]:
-    """Walk a DOP2 MStruct body starting at byte offset `off`.
-
-    Returns a dict mapping field_index → (type_tag, decoded_value).
-    Suitable for calling on the stripped body of any leaf whose root
-    type is MStruct (i.e. after stripping the 12-byte root header and
-    reading the u16 field count).
-    """
-    if off + 2 > len(buf):
-        return {}
-    count = struct.unpack_from(">H", buf, off)[0]
-    off += 2
-    result, _ = _walk_fields(buf, off, count)
-    return result
-
-
 # ---------------------------------------------------------------------------
 # Typed convenience helper for GLOBAL_DeviceContext (DOP2 2/1585)
 # ---------------------------------------------------------------------------

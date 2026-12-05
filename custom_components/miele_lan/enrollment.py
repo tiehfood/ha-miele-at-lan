@@ -571,10 +571,8 @@ def _decode_txt_group(info: Any) -> str:
 
 
 class DeviceIpResolver:
-    """Resolve a fab number to a LAN IP.
-
-    Tries (in order): explicit cache → static config map (which setup fills
-    from the mDNS discovery browse).
+    """Resolve a fab number to a LAN IP from the static config map, which
+    setup fills from the mDNS discovery browse. Each hit is cached.
 
     There is no per-fab mDNS lookup: a real appliance's hostname is derived
     from its Wi-Fi MAC (`Miele-<EUI-64>.local.`), which the fab number does
@@ -589,9 +587,6 @@ class DeviceIpResolver:
     ) -> None:
         self._static = static or {}
         self._cache: dict[str, str] = {}
-
-    def remember(self, fab: str, ip: str) -> None:
-        self._cache[fab] = ip
 
     async def resolve(self, fab: str) -> str | None:
         if fab in self._cache:
