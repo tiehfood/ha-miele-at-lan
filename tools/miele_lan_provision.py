@@ -510,7 +510,7 @@ async def _try_register_subscription(
             for method, path in [("POST", "/Subscriptions"), ("PUT", "/Subscriptions/2"),
                                   ("POST", "/Subscriptions/"), ("PUT", "/Subscriptions/3")]:
                 try:
-                    status, raw = await c.raw._request_bytes(
+                    status, raw = await c.request(
                         method, path, body=payload, allowed_status=(200, 201, 202, 204),
                     )
                     print(f"  ✓ {method} {path} → HTTP {status}")
@@ -518,7 +518,7 @@ async def _try_register_subscription(
                         try: print(f"    body: {raw.decode('utf-8', errors='replace')[:200]}")
                         except Exception: pass
                     # Then GET /Subscriptions to confirm it's registered.
-                    _, listing = await c.raw._request_bytes("GET", "/Subscriptions", allowed_status=(200,))
+                    _, listing = await c.request("GET", "/Subscriptions", allowed_status=(200,))
                     print(f"  /Subscriptions now: {listing.decode('utf-8', errors='replace')[:160]}")
                     return
                 except Exception as e:
@@ -569,7 +569,7 @@ async def _enable_group_mode(
         async with MieleLanClient.from_hex(
             device, group_id, group_key, route, timeout=8.0,
         ) as c:
-            status, raw = await c.raw._request_bytes(
+            status, raw = await c.request(
                 "PUT", "/Security/Commissioning/", body=payload,
                 allowed_status=(200, 201, 202, 204),
             )

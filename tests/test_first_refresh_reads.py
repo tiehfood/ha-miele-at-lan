@@ -17,7 +17,8 @@ from tests.support import ScriptedTransport
 
 class _Client:
     def __init__(self) -> None:
-        self.raw = ScriptedTransport((404, b""))
+        self.transport = ScriptedTransport((404, b""))
+        self.request = self.transport.request
 
     async def get_state(self):
         return SimpleNamespace(raw_state={"Status": 1})
@@ -43,7 +44,7 @@ def make_coordinator(new_coordinator, monkeypatch):
 
 
 def _dop2_reads(coord: MieleLanCoordinator) -> list[str]:
-    return [r.split("/DOP2/")[1].split("?")[0] for r in coord.client.raw.resources if "/DOP2/" in r]
+    return [r.split("/DOP2/")[1].split("?")[0] for r in coord.client.transport.resources if "/DOP2/" in r]
 
 
 @pytest.mark.asyncio

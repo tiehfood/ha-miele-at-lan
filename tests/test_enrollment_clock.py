@@ -121,8 +121,7 @@ def _answering_client(calls):
             calls.append("devices")
             return {"000000000000": {}}
 
-        @property
-        def raw(self):
+        async def request(self, *_, **__):
             raise AssertionError("nothing may be registered with push off")
 
     return _Client

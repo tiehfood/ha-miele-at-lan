@@ -34,7 +34,7 @@ class _StubRaw:
         self._statuses = list(statuses)
         self.calls = 0
 
-    async def _request_bytes(self, method: str, resource: str, **kwargs: Any):
+    async def request(self, method: str, resource: str, **kwargs: Any):
         self.calls += 1
         status = self._statuses.pop(0)
         if status == 200:
@@ -44,12 +44,15 @@ class _StubRaw:
 
 class _StubClient:
     def __init__(self, statuses: list[int]) -> None:
-        self.raw = _StubRaw(statuses)
+        self.transport = _StubRaw(statuses)
         self.wake = AsyncMock(return_value={})
 
+    async def request(self, method: str, resource: str, **kwargs: Any):
+        return await self.transport.request(method, resource, **kwargs)
+
     def set_statuses(self, statuses: list[int]) -> None:
-        self.raw._statuses = list(statuses)
-        self.raw.calls = 0
+        self.transport._statuses = list(statuses)
+        self.transport.calls = 0
 
 
 def _make_coordinator(statuses: list[int], device_type: MieleAppliance) -> Any:
@@ -100,7 +103,7 @@ def test_sleep_500_wakes_and_retries() -> None:
     coord = _make_coordinator([500], MieleAppliance.DISHWASHER)
     coord.client.set_statuses([500, 200])
     asyncio.run(_run(coord))
-    assert coord.client.raw.calls == 2
+    assert coord.client.transport.calls == 2
     # device context decoded from the retried read
     assert coord._data.device_context.get("salt_percent") == 77
 
@@ -118,7 +121,7 @@ def test_still_500_after_wake_stays_transient() -> None:
     asyncio.run(_run(coord))
     assert coord._device_context_unsupported is False
     assert coord._device_context_miss_cycles == 1
-    assert coord.client.raw.calls == 2
+    assert coord.client.transport.calls == 2
 
 
 def test_miss_cycles_latch_after_three_without_200() -> None:
@@ -216,12 +219,12 @@ def test_fetch_failure_counts_as_a_miss() -> None:
     """A timeout on the first read is a cycle that ended without a 200."""
 
     class _BoomRaw(_StubRaw):
-        async def _request_bytes(self, method: str, resource: str, **kwargs: Any):
+        async def request(self, method: str, resource: str, **kwargs: Any):
             raise TimeoutError()
 
     coord = _make_coordinator([500], MieleAppliance.DISHWASHER)
-    coord.client.raw = _BoomRaw([])  # type: ignore[assignment]
-    coord.client.raw.calls = 0
+    coord.client.transport = _BoomRaw([])  # type: ignore[assignment]
+    coord.client.transport.calls = 0
     asyncio.run(_run(coord))
     assert coord._device_context_miss_cycles == 1
     assert coord._device_context_unsupported is False
@@ -231,7 +234,7 @@ def test_non_dw_family_never_polls() -> None:
     coord = _make_coordinator([500], MieleAppliance.OVEN)
     coord.client.set_statuses([500, 200])
     asyncio.run(_run(coord))
-    assert coord.client.raw.calls == 0
+    assert coord.client.transport.calls == 0
 
 
 def test_laundry_family_still_polls() -> None:
@@ -239,7 +242,7 @@ def test_laundry_family_still_polls() -> None:
     coord = _make_coordinator([500], MieleAppliance.WASHING_MACHINE)
     coord.client.set_statuses([200])
     asyncio.run(_run(coord))
-    assert coord.client.raw.calls == 1
+    assert coord.client.transport.calls == 1
     assert coord._data.device_context.get("dos_containers") is not None
 
 @pytest.mark.parametrize(
@@ -252,7 +255,7 @@ def test_sleeping_laundry_appliance_is_not_woken(device_type: MieleAppliance) ->
     coord.client.set_statuses([500])
     asyncio.run(_run(coord))
     coord.client.wake.assert_not_awaited()
-    assert coord.client.raw.calls == 1
+    assert coord.client.transport.calls == 1
     assert coord._device_context_miss_cycles == 0
     assert coord._device_context_unsupported is False
 
@@ -261,17 +264,17 @@ def test_laundry_sleep_ends_a_streak_of_fetch_failures() -> None:
     """Isolated timeouts weeks apart must not add up to a latch (#70)."""
 
     class _BoomRaw(_StubRaw):
-        async def _request_bytes(self, method: str, resource: str, **kwargs: Any):
+        async def request(self, method: str, resource: str, **kwargs: Any):
             raise TimeoutError()
 
     coord = _make_coordinator([], MieleAppliance.TUMBLE_DRYER)
-    sleeping = coord.client.raw
+    sleeping = coord.client.transport
     for _ in range(DEVICE_CONTEXT_MAX_MISS_CYCLES):
-        coord.client.raw = _BoomRaw([])  # type: ignore[assignment]
+        coord.client.transport = _BoomRaw([])  # type: ignore[assignment]
         _reset_throttle(coord)
         asyncio.run(_run(coord))
         assert coord._device_context_miss_cycles == 1
-        coord.client.raw = sleeping
+        coord.client.transport = sleeping
         coord.client.set_statuses([500])
         _reset_throttle(coord)
         asyncio.run(_run(coord))
@@ -285,7 +288,7 @@ def test_wake_answered_with_failure_still_retries() -> None:
     coord.client.set_statuses([500, 200])
     coord.client.wake = AsyncMock(side_effect=ActionRejectedError("DeviceAction was rejected"))
     asyncio.run(_run(coord))
-    assert coord.client.raw.calls == 2
+    assert coord.client.transport.calls == 2
     assert coord._data.device_context.get("salt_percent") == 77
     assert coord._device_context_miss_cycles == 0
 
@@ -295,5 +298,5 @@ def test_wake_connection_error_counts_a_miss() -> None:
     coord.client.set_statuses([500])
     coord.client.wake = AsyncMock(side_effect=HomeAssistantError("Could not connect to the appliance."))
     asyncio.run(_run(coord))
-    assert coord.client.raw.calls == 1
+    assert coord.client.transport.calls == 1
     assert coord._device_context_miss_cycles == 1

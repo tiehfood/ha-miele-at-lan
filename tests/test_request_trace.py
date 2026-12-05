@@ -41,7 +41,7 @@ from custom_components.miele_lan.const import (
 )
 from custom_components.miele_lan.enrollment import PUSH_RESOURCES, EnrolledDevice
 from custom_components.miele_lan.push_listener import PushEvent
-from tests.support import FakeSession, WireRequest, decrypt_request, fixture_bytes
+from tests.support import FakeSession, WireRequest, attach_wire, decrypt_request, fixture_bytes
 from tests.test_dishwasher_notifications import G7655_EMPTY
 from tests.test_hours_of_operation_laundry import WCR890_BEFORE
 
@@ -180,8 +180,7 @@ async def _trace(new_coordinator, monkeypatch, name: str, push: bool) -> list[di
     monkeypatch.setattr(coordinator_mod, "time", clock)
     monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
     session = FakeSession(_responder(scenario))
-    client = MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB)
-    client.raw._session = session
+    client = attach_wire(MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB), session)
     coord = new_coordinator(client, FAB)
     coord.enrollment = EnrolledDevice(
         fab=FAB,

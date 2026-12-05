@@ -67,7 +67,8 @@ def test_every_g7655_programme_has_a_name() -> None:
 
 def _coordinator(answers: list[Any], device_type=MieleAppliance.DISHWASHER, fresh=True):
     coord = coordinator_mod.MieleLanCoordinator.__new__(coordinator_mod.MieleLanCoordinator)
-    coord.client = SimpleNamespace(raw=ScriptedTransport(answers))
+    transport = ScriptedTransport(answers)
+    coord.client = SimpleNamespace(request=transport.request, transport=transport)
     coord.fab = FAB
     coord._data = coordinator_mod.MieleLanData()
     coord._data.ident = {"device_type": int(device_type)}
@@ -79,7 +80,7 @@ def _coordinator(answers: list[Any], device_type=MieleAppliance.DISHWASHER, fres
 def test_reads_the_list_when_2_1585_just_answered() -> None:
     coord = _coordinator([(200, PROGRAM_LIST)])
     asyncio.run(coord._maybe_fetch_program_list())
-    assert coord.client.raw.resources == [LIST_URL]
+    assert coord.client.transport.resources == [LIST_URL]
     assert coord._data.program_list == G7655_IDS
 
 
@@ -87,21 +88,21 @@ def test_reads_the_list_only_once() -> None:
     coord = _coordinator([(200, PROGRAM_LIST)])
     asyncio.run(coord._maybe_fetch_program_list())
     asyncio.run(coord._maybe_fetch_program_list())
-    assert coord.client.raw.resources == [LIST_URL]
+    assert coord.client.transport.resources == [LIST_URL]
 
 
 def test_never_probes_without_a_fresh_2_1585_answer() -> None:
     """EK037 units time out on leaves above 1000 and stall; they never answer 2/1585."""
     coord = _coordinator([], fresh=False)
     asyncio.run(coord._maybe_fetch_program_list())
-    assert coord.client.raw.resources == []
+    assert coord.client.transport.resources == []
 
 
 @pytest.mark.parametrize("device_type", [MieleAppliance.WASHING_MACHINE, MieleAppliance.OVEN])
 def test_only_dishwashers_read_the_list(device_type) -> None:
     coord = _coordinator([], device_type=device_type)
     asyncio.run(coord._maybe_fetch_program_list())
-    assert coord.client.raw.resources == []
+    assert coord.client.transport.resources == []
 
 
 @pytest.mark.parametrize("status", [403, 404])
@@ -109,7 +110,7 @@ def test_unsupported_leaf_stops_further_reads(status: int) -> None:
     coord = _coordinator([(status, b"")])
     asyncio.run(coord._maybe_fetch_program_list())
     asyncio.run(coord._maybe_fetch_program_list())
-    assert coord.client.raw.resources == [LIST_URL]
+    assert coord.client.transport.resources == [LIST_URL]
     assert coord._data.program_list is None
 
 
@@ -119,7 +120,7 @@ def test_gives_up_after_repeated_misses() -> None:
     coord = _coordinator(answers + [(200, PROGRAM_LIST)])
     for _ in range(PROGRAM_LIST_MAX_MISSES + 1):
         asyncio.run(coord._maybe_fetch_program_list())
-    assert len(coord.client.raw.resources) == PROGRAM_LIST_MAX_MISSES
+    assert len(coord.client.transport.resources) == PROGRAM_LIST_MAX_MISSES
     assert coord._data.program_list is None
 
 

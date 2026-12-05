@@ -85,7 +85,7 @@ class _Raw:
         self.body = body
         self.resources: list[str] = []
 
-    async def _request_bytes(self, method: str, resource: str, allowed_status=(200,), **kwargs):
+    async def request(self, method: str, resource: str, allowed_status=(200,), **kwargs):
         self.resources.append(resource)
         if self.status not in allowed_status:
             raise ResponseError(self.status, f"API error for {resource}")
@@ -96,7 +96,7 @@ class _Raw:
 def make_coordinator(new_coordinator):
     def make(device_type: MieleAppliance, raw: _Raw) -> MieleLanCoordinator:
         return new_coordinator(
-            SimpleNamespace(raw=raw, wake=AsyncMock(return_value={})),
+            SimpleNamespace(request=raw.request, transport=raw, wake=AsyncMock(return_value={})),
             ident={"device_type": int(device_type)},
         )
 
@@ -114,7 +114,7 @@ def make_coordinator(new_coordinator):
 async def test_laundry_reads_hours_of_operation(make_coordinator, device_type, payload, total):
     coord = make_coordinator(device_type, _Raw(200, payload))
     await coord._maybe_refresh_hours_of_operation()
-    assert coord.client.raw.resources == ["/Devices/000000000001/DOP2/2/119"]
+    assert coord.client.transport.resources == ["/Devices/000000000001/DOP2/2/119"]
     assert coord._data.dop2["hours_of_operation"]["total"] == total
     assert coord.hours_of_operation_supported
 
@@ -125,7 +125,7 @@ async def test_sleeping_washer_500_is_transient_and_not_woken(make_coordinator):
     nor send anything else (waking switches a washer on, #65)."""
     coord = make_coordinator(MieleAppliance.WASHING_MACHINE, _Raw(500))
     await coord._maybe_refresh_hours_of_operation()
-    assert coord.client.raw.resources == ["/Devices/000000000001/DOP2/2/119"]
+    assert coord.client.transport.resources == ["/Devices/000000000001/DOP2/2/119"]
     coord.client.wake.assert_not_awaited()
     assert coord.hours_of_operation_supported
     assert "hours_of_operation" not in coord._data.dop2

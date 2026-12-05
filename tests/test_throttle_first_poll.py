@@ -22,8 +22,9 @@ def make_coordinator(new_coordinator, monkeypatch):
     monkeypatch.setattr(coordinator_mod.time, "monotonic", lambda: SHORT_UPTIME)
 
     def make(device_type: MieleAppliance) -> MieleLanCoordinator:
+        transport = ScriptedTransport((404, b""))
         return new_coordinator(
-            SimpleNamespace(raw=ScriptedTransport((404, b""))),
+            SimpleNamespace(request=transport.request, transport=transport),
             ident={"device_type": int(device_type)},
         )
 
@@ -34,11 +35,11 @@ def make_coordinator(new_coordinator, monkeypatch):
 async def test_device_context_read_on_first_poll_after_boot(make_coordinator):
     coord = make_coordinator(MieleAppliance.WASHING_MACHINE)
     await coord._maybe_refresh_device_context()
-    assert any("/DOP2/2/1585" in r for r in coord.client.raw.resources)
+    assert any("/DOP2/2/1585" in r for r in coord.client.transport.resources)
 
 
 @pytest.mark.asyncio
 async def test_hours_of_operation_read_on_first_poll_after_boot(make_coordinator):
     coord = make_coordinator(MieleAppliance.OVEN)
     await coord._maybe_refresh_hours_of_operation()
-    assert any("/DOP2/2/119" in r for r in coord.client.raw.resources)
+    assert any("/DOP2/2/119" in r for r in coord.client.transport.resources)

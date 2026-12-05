@@ -33,8 +33,8 @@ class Call(NamedTuple):
 
 
 class ScriptedTransport:
-    """Stands in for asyncmiele's MieleClient underneath MieleLanClient or a
-    coordinator's `client.raw`.
+    """Stands in for asyncmiele's MieleClient underneath MieleLanClient, or for
+    a coordinator's client where only `request` is used.
 
     `script` decides each answer, an answer being a `(status, body)` tuple or
     an exception to raise:
@@ -53,7 +53,7 @@ class ScriptedTransport:
     def resources(self) -> list[str]:
         return [call.resource for call in self.calls]
 
-    async def _request_bytes(self, method: str, resource: str, *, body=None, **kwargs):
+    async def request(self, method: str, resource: str, *, body=None, **kwargs):
         self.calls.append(Call(method, resource, body))
         script = self.script
         if isinstance(script, dict):
@@ -69,6 +69,8 @@ class ScriptedTransport:
         if isinstance(answer, BaseException):
             raise answer
         return answer
+
+    _request_bytes = request
 
 
 class WireRequest(NamedTuple):

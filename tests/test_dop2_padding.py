@@ -13,6 +13,7 @@ import pytest
 
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.push_listener import _sign_and_encrypt
+from tests.support import attach_wire
 
 GROUP_ID = "0123456789ABCDEF"
 GROUP_KEY = "11" * 64
@@ -51,8 +52,8 @@ class _EncryptingSession:
 
 def _get(plain: bytes, resource: str) -> bytes:
     client = MieleLanClient.from_hex("127.0.0.1", GROUP_ID, GROUP_KEY, ROUTE)
-    client.raw._session = _EncryptingSession(plain)
-    return asyncio.run(client.raw._request_bytes("GET", resource))[1]
+    attach_wire(client, _EncryptingSession(plain))
+    return asyncio.run(client.request("GET", resource))[1]
 
 
 def _fixture(name: str) -> bytes:

@@ -22,7 +22,7 @@ WTW870 = fixture_bytes("wtw870_dop2_1585.hex")
 @pytest.fixture
 def setup(new_coordinator):
     async def run(device_context: dict | None = None):
-        client = SimpleNamespace(raw=None, wake=AsyncMock(return_value={}), route=FAB)
+        client = SimpleNamespace(wake=AsyncMock(return_value={}), route=FAB)
         coord = new_coordinator(
             client, FAB,
             entry=SimpleNamespace(entry_id="e"),

@@ -98,7 +98,7 @@ class _FakeRaw:
         self._live = live
         self.requests: list[tuple[str, str]] = []
 
-    async def _request_bytes(self, method, resource, allowed_status=(200,), body=None):
+    async def request(self, method, resource, allowed_status=(200,), body=None):
         self.requests.append((method, resource))
         if resource == "/Subscriptions/":
             if self._listing is None:
@@ -115,7 +115,10 @@ class _FakeRaw:
 
 class _FakeClient:
     def __init__(self, raw: _FakeRaw) -> None:
-        self.raw = raw
+        self.transport = raw
+
+    async def request(self, method, resource, **kwargs):
+        return await self.transport.request(method, resource, **kwargs)
 
     async def __aenter__(self):
         return self
@@ -189,7 +192,7 @@ def test_cleanup_does_not_scan_an_appliance_that_does_not_answer(monkeypatch) ->
     from asyncmiele.exceptions.network import NetworkTimeoutError
 
     class _SilentRaw(_FakeRaw):
-        async def _request_bytes(self, method, resource, allowed_status=(200,), body=None):
+        async def request(self, method, resource, allowed_status=(200,), body=None):
             self.requests.append((method, resource))
             raise NetworkTimeoutError("")
 

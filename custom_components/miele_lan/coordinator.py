@@ -511,7 +511,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._dop2_last_fetch = now
         try:
-            st, body = await self.client.raw._request_bytes(
+            st, body = await self.client.request(
                 "GET", f"/Devices/{self.fab}/DOP2/2/119",
                 allowed_status=(200, 403, 404),
             )
@@ -598,7 +598,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 )
 
         try:
-            st, body = await self.client.raw._request_bytes(
+            st, body = await self.client.request(
                 "GET",
                 f"/Devices/{self.fab}/DOP2/2/1585?idx1=0&idx2=0",
                 allowed_status=(200, 403, 404, 500),
@@ -637,7 +637,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                     _miss("500, wake failed")
                     return
                 await asyncio.sleep(3)
-                st, body = await self.client.raw._request_bytes(
+                st, body = await self.client.request(
                     "GET",
                     f"/Devices/{self.fab}/DOP2/2/1585?idx1=0&idx2=0",
                     allowed_status=(200, 403, 404, 500),
@@ -671,7 +671,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     async def _quick_refresh_device_context(self) -> None:
         """Plain 2/1585 read between full refreshes: no wake, no latch."""
         try:
-            st, body = await self.client.raw._request_bytes(
+            st, body = await self.client.request(
                 "GET",
                 f"/Devices/{self.fab}/DOP2/2/1585?idx1=0&idx2=0",
                 allowed_status=(200, 403, 404, 500),
@@ -711,7 +711,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         ):
             return
         try:
-            st, body = await self.client.raw._request_bytes(
+            st, body = await self.client.request(
                 "GET",
                 f"/Devices/{self.fab}/DOP2/2/{PROGRAM_LIST_LEAF}?idx1=0&idx2=0",
                 allowed_status=(200, 403, 404, 500),
@@ -760,7 +760,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 return
             self._notifications_last_try = now
         try:
-            st, body = await self.client.raw._request_bytes(
+            st, body = await self.client.request(
                 "GET",
                 f"/Devices/{self.fab}/DOP2/2/{NOTIFICATIONS_LEAF}?idx1=0&idx2=0",
                 allowed_status=(200, 403, 404, 500),
@@ -836,7 +836,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         import json as _json
         try:
-            _, raw = await self.client.raw._request_bytes(
+            _, raw = await self.client.request(
                 "GET", "/WLAN/", allowed_status=(200,),
             )
             data = _json.loads(raw.decode("utf-8", errors="replace"))
@@ -925,7 +925,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             "protocol_version": None,
         }
         try:
-            _, raw = await self.client.raw._request_bytes(
+            _, raw = await self.client.request(
                 "GET", f"/Devices/{self.fab}/Ident", allowed_status=(200,)
             )
             data = _json.loads(raw.decode("utf-8", errors="replace"))

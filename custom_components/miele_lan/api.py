@@ -682,10 +682,18 @@ class MieleLanClient:
     def host(self) -> str:
         return self._client.host
 
-    @property
-    def raw(self) -> MieleClient:
-        """Escape hatch to the underlying asyncmiele client for unwrapped calls."""
-        return self._client
+    async def request(
+        self,
+        method: str,
+        resource: str,
+        *,
+        body: bytes | str | dict[str, Any] | None = None,
+        allowed_status: tuple[int, ...] = (200,),
+    ) -> tuple[int, bytes]:
+        """One signed request; returns (status, decrypted body)."""
+        return await self._client._request_bytes(
+            method, resource, body=body, allowed_status=allowed_status
+        )
 
     # --- reads ---------------------------------------------------------------
 

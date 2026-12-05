@@ -84,7 +84,7 @@ def test_schema() -> None:
 def _coordinator(raw: ScriptedTransport, status: int | None = 2):
     return SimpleNamespace(
         fab="000000000001",
-        client=SimpleNamespace(raw=raw),
+        client=SimpleNamespace(request=raw.request),
         data=SimpleNamespace(state={"Status": status}),
     )
 

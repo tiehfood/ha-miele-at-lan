@@ -22,7 +22,7 @@ from custom_components.miele_lan.api import (
 )
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
 from custom_components.miele_lan.number import MieleLanTargetTemperatureNumber
-from tests.support import ScriptedTransport
+from tests.support import ScriptedTransport, attach_wire
 
 FAB = "000000000000"
 SELECT_URL = f"/Devices/{FAB}/DOP2/2/1577?idx1=0&idx2=0"
@@ -121,9 +121,9 @@ class _Session:
 
 def _refusal(body: bytes, headers: dict[str, str] | None = None) -> ResponseError:
     client = MieleLanClient.from_hex("127.0.0.1", "0123456789ABCDEF", GROUP_KEY, FAB)
-    client.raw._session = _Session(_Response(500, body, headers or {}))
+    attach_wire(client, _Session(_Response(500, body, headers or {})))
     with pytest.raises(ResponseError) as excinfo:
-        asyncio.run(client.raw._request_bytes("PUT", SELECT_URL, body=TEMPERATURE_WRITE))
+        asyncio.run(client.request("PUT", SELECT_URL, body=TEMPERATURE_WRITE))
     return excinfo.value
 
 

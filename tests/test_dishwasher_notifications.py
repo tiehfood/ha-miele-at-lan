@@ -148,8 +148,10 @@ def clock(monkeypatch):
 @pytest.fixture
 def make_coordinator(new_coordinator, clock):
     def make(answers: list, device_type: MieleAppliance = MieleAppliance.DISHWASHER, status=5):
+        transport = ScriptedTransport(answers)
         client = SimpleNamespace(
-            raw=ScriptedTransport(answers), wake=AsyncMock(return_value={}), route=FAB
+            request=transport.request, transport=transport,
+            wake=AsyncMock(return_value={}), route=FAB,
         )
         return new_coordinator(
             client, FAB,
@@ -171,7 +173,7 @@ async def test_reads_the_leaf_on_every_poll_once_it_answered(make_coordinator, c
     clock["t"] += 60
     await coord._maybe_refresh_notifications()
     assert coord._data.notifications.info_ids == (990,)
-    assert coord.client.raw.resources == [f"/Devices/{FAB}/DOP2/2/131?idx1=0&idx2=0"] * 2
+    assert coord.client.transport.resources == [f"/Devices/{FAB}/DOP2/2/131?idx1=0&idx2=0"] * 2
 
 
 @pytest.mark.parametrize("status", [1, 0, None])
@@ -179,7 +181,7 @@ async def test_reads_the_leaf_on_every_poll_once_it_answered(make_coordinator, c
 async def test_a_dishwasher_that_is_off_is_not_read(make_coordinator, status) -> None:
     coord = make_coordinator([], status=status)
     await coord._maybe_refresh_notifications()
-    assert coord.client.raw.resources == []
+    assert coord.client.transport.resources == []
     assert coord._data.notifications is None
 
 
@@ -192,7 +194,7 @@ async def test_switching_off_empties_the_list(make_coordinator, clock) -> None:
     coord._data.state = {"Status": 1}
     await coord._maybe_refresh_notifications()
     assert coord._data.notifications == Notifications()
-    assert len(coord.client.raw.resources) == 1
+    assert len(coord.client.transport.resources) == 1
 
 
 @pytest.mark.asyncio
@@ -212,12 +214,12 @@ async def test_a_leaf_that_never_answers_is_tried_slowly_and_given_up(make_coord
     await coord._maybe_refresh_notifications()
     clock["t"] += 60
     await coord._maybe_refresh_notifications()
-    assert len(coord.client.raw.resources) == 1
+    assert len(coord.client.transport.resources) == 1
 
     for _ in range(4):
         clock["t"] += 600
         await coord._maybe_refresh_notifications()
-    assert len(coord.client.raw.resources) == 3
+    assert len(coord.client.transport.resources) == 3
     assert coord._data.notifications is None
 
 
@@ -228,7 +230,7 @@ async def test_a_leaf_the_firmware_does_not_have_is_not_read_again(make_coordina
     await coord._maybe_refresh_notifications()
     clock["t"] += 600
     await coord._maybe_refresh_notifications()
-    assert len(coord.client.raw.resources) == 1
+    assert len(coord.client.transport.resources) == 1
 
 
 @pytest.mark.asyncio
@@ -244,7 +246,7 @@ async def test_a_sleeping_network_module_is_not_a_miss(make_coordinator, clock) 
 async def test_other_appliances_are_not_read(make_coordinator) -> None:
     coord = make_coordinator([], device_type=MieleAppliance.WASHING_MACHINE)
     await coord._maybe_refresh_notifications()
-    assert coord.client.raw.resources == []
+    assert coord.client.transport.resources == []
 
 
 @pytest.mark.asyncio
@@ -252,7 +254,7 @@ async def test_a_dishwasher_on_the_old_protocol_is_not_read(make_coordinator) ->
     coord = make_coordinator([])
     coord._data.ident["protocol_version"] = 2
     await coord._maybe_refresh_notifications()
-    assert coord.client.raw.resources == []
+    assert coord.client.transport.resources == []
 
 
 # --- sensor ------------------------------------------------------------------

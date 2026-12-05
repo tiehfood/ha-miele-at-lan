@@ -17,7 +17,7 @@ GET_STATE = ("GET", "/Devices/000000000001/State")
 
 
 def _send(transport: ScriptedTransport, method: str, resource: str, **kwargs):
-    return asyncio.run(transport._request_bytes(method, resource, **kwargs))
+    return asyncio.run(transport.request(method, resource, **kwargs))
 
 
 def test_constant_answer_and_call_log() -> None:

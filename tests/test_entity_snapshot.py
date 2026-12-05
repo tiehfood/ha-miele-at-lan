@@ -337,7 +337,7 @@ async def _entities(new_coordinator, spec: dict[str, Any]) -> list[dict[str, Any
     unloads: list = []
     entry = SimpleNamespace(entry_id="snapshot", async_on_unload=unloads.append)
     coord = new_coordinator(
-        SimpleNamespace(route=FAB, host="203.0.113.10", raw=None),
+        SimpleNamespace(route=FAB, host="203.0.113.10"),
         FAB,
         entry=entry,
         ident=spec["ident"],

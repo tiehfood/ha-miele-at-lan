@@ -115,7 +115,7 @@ async def _async_dump_dop2_leaf(call: ServiceCall) -> ServiceResponse:
 
     resource = build_dop2_resource(fab, unit, attribute, idx1, idx2)
     try:
-        status, body = await coordinator.client.raw._request_bytes(
+        status, body = await coordinator.client.request(
             "GET", resource, allowed_status=ANY_HTTP_STATUS,
         )
     except (NetworkConnectionError, NetworkTimeoutError) as err:
@@ -149,7 +149,7 @@ async def _async_dump_rest_resource(call: ServiceCall) -> ServiceResponse:
 
     resource = build_rest_resource(fab, resource_name)
     try:
-        status, body = await coordinator.client.raw._request_bytes(
+        status, body = await coordinator.client.request(
             "GET", resource, allowed_status=ANY_HTTP_STATUS,
         )
     except (NetworkConnectionError, NetworkTimeoutError) as err:
@@ -187,9 +187,9 @@ async def _select_program(coordinator: Any, program_id: int) -> dict[str, Any]:
     resource = build_dop2_resource(
         coordinator.fab, PROGRAM_SELECT_UNIT, PROGRAM_SELECT_LEAF, 0, 0
     )
-    raw = coordinator.client.raw
+    client = coordinator.client
     try:
-        status, before = await raw._request_bytes(
+        status, before = await client.request(
             "GET", resource, allowed_status=ANY_HTTP_STATUS,
         )
         if status != 200:
@@ -203,10 +203,10 @@ async def _select_program(coordinator: Any, program_id: int) -> dict[str, Any]:
                 f"Unexpected DOP2 2/1577 layout ({err}); nothing was written. "
                 f"Read: {bytes_to_hex(before)}"
             ) from err
-        status, response = await raw._request_bytes(
+        status, response = await client.request(
             "PUT", resource, body=payload, allowed_status=ANY_HTTP_STATUS,
         )
-        read_status, after = await raw._request_bytes(
+        read_status, after = await client.request(
             "GET", resource, allowed_status=ANY_HTTP_STATUS,
         )
     except (NetworkConnectionError, NetworkTimeoutError) as err:

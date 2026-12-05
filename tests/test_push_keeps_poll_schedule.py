@@ -20,7 +20,7 @@ FAB = "000000000001"
 @pytest.fixture
 def make_coordinator(new_coordinator):
     def make():
-        client = SimpleNamespace(raw=None, wake=AsyncMock(return_value={}))
+        client = SimpleNamespace(wake=AsyncMock(return_value={}))
         coord = new_coordinator(
             client, FAB,
             ident={"device_type": int(MieleAppliance.DISHWASHER)},

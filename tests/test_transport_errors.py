@@ -11,6 +11,7 @@ from asyncmiele.exceptions.network import NetworkConnectionError
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import MieleLanClient
+from tests.support import attach_wire
 
 ROUTE = "000000000000"
 
@@ -27,8 +28,7 @@ class _FailingSession:
 
 def _client(exc: Exception) -> MieleLanClient:
     client = MieleLanClient.from_hex("127.0.0.1", "0123456789ABCDEF", "11" * 64, ROUTE)
-    client.raw._session = _FailingSession(exc)
-    return client
+    return attach_wire(client, _FailingSession(exc))
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def _client(exc: Exception) -> MieleLanClient:
 def test_client_errors_become_connection_errors(exc: Exception) -> None:
     client = _client(exc)
     with pytest.raises(NetworkConnectionError):
-        asyncio.run(client.raw._request_bytes("GET", f"/Devices/{ROUTE}/State"))
+        asyncio.run(client.request("GET", f"/Devices/{ROUTE}/State"))
 
 
 def test_write_reports_a_readable_error_on_a_dropped_connection() -> None:

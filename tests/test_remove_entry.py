@@ -24,7 +24,7 @@ class _Raw:
         self.slots = slots
         self.calls: list[tuple[str, str]] = []
 
-    async def _request_bytes(self, method, resource, **kwargs):
+    async def request(self, method, resource, **kwargs):
         self.calls.append((method, resource))
         if method == "GET" and resource == "/Subscriptions/":
             listing = {str(n): {"href": f"{n}/"} for n in self.slots}
@@ -53,7 +53,10 @@ def clients(monkeypatch):
 
     class _Client:
         def __init__(self, raw: _Raw) -> None:
-            self.raw = raw
+            self.transport = raw
+
+        async def request(self, method, resource, **kwargs):
+            return await self.transport.request(method, resource, **kwargs)
 
         async def __aenter__(self):
             return self
@@ -165,7 +168,7 @@ def test_removal_leaves_other_installs_and_peers_alone(clients) -> None:
 
 
 def test_removal_deletes_our_slots_when_the_withdrawal_is_refused(clients, monkeypatch) -> None:
-    answer = _Raw._request_bytes
+    answer = _Raw.request
 
     async def _refusing(self, method, resource, **kwargs):
         if method == "PUT":
@@ -173,7 +176,7 @@ def test_removal_deletes_our_slots_when_the_withdrawal_is_refused(clients, monke
             raise RuntimeError("HTTP 500")
         return await answer(self, method, resource, **kwargs)
 
-    monkeypatch.setattr(_Raw, "_request_bytes", _refusing)
+    monkeypatch.setattr(_Raw, "request", _refusing)
     asyncio.run(miele_lan.async_remove_entry(_hass({FAB: "192.0.2.10"}), _entry()))
 
     deleted = [r for m, r in clients[0][2].calls if m == "DELETE"]
@@ -185,7 +188,7 @@ def test_removal_gives_up_on_an_appliance_that_times_out(clients, monkeypatch, c
         self.calls.append((method, resource))
         raise NetworkTimeoutError("")
 
-    monkeypatch.setattr(_Raw, "_request_bytes", _silent)
+    monkeypatch.setattr(_Raw, "request", _silent)
     caplog.set_level(logging.DEBUG)
     asyncio.run(miele_lan.async_remove_entry(_hass({FAB: "192.0.2.10"}), _entry()))
 
@@ -206,7 +209,7 @@ def test_removal_cleans_up_appliances_concurrently(clients, monkeypatch) -> None
         in_flight -= 1
         raise NetworkTimeoutError("")
 
-    monkeypatch.setattr(_Raw, "_request_bytes", _slow)
+    monkeypatch.setattr(_Raw, "request", _slow)
     hosts = {FAB: "192.0.2.10", "000000000002": "192.0.2.20"}
     asyncio.run(miele_lan.async_remove_entry(_hass(hosts), _entry()))
 

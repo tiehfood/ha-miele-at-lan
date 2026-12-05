@@ -93,7 +93,10 @@ def clock(monkeypatch):
 @pytest.fixture
 def make_coordinator(new_coordinator, clock):
     def make(device_type: MieleAppliance, answers: list[tuple[int, bytes]]):
-        client = SimpleNamespace(raw=ScriptedTransport(answers), wake=AsyncMock(return_value={}))
+        transport = ScriptedTransport(answers)
+        client = SimpleNamespace(
+            request=transport.request, transport=transport, wake=AsyncMock(return_value={})
+        )
         return new_coordinator(client, ident={"device_type": int(device_type)})
 
     return make
@@ -107,7 +110,7 @@ async def test_dishwasher_reads_door_on_every_poll_once_supported(make_coordinat
 
     clock["t"] += 60  # next poll, well inside the 10-minute cadence
     await coord._maybe_refresh_device_context()
-    assert len(coord.client.raw.calls) == 2
+    assert len(coord.client.transport.calls) == 2
     assert coord._data.door_state == 1
 
 
@@ -141,12 +144,12 @@ async def test_no_quick_read_before_the_leaf_ever_answered(make_coordinator, clo
     # A leaf that times out (EK037 FW 04.05) must not cost a stall every poll.
     coord = make_coordinator(MieleAppliance.DISHWASHER, [(500, b""), (500, b"")])
     await coord._maybe_refresh_device_context()
-    calls = len(coord.client.raw.calls)
+    calls = len(coord.client.transport.calls)
     assert calls == 2  # full read: 500, wake, 500
 
     clock["t"] += 60
     await coord._maybe_refresh_device_context()
-    assert len(coord.client.raw.calls) == calls
+    assert len(coord.client.transport.calls) == calls
 
 
 @pytest.mark.asyncio
@@ -156,7 +159,7 @@ async def test_laundry_keeps_the_slow_cadence(make_coordinator, clock):
 
     clock["t"] += 60
     await coord._maybe_refresh_device_context()
-    assert len(coord.client.raw.calls) == 1
+    assert len(coord.client.transport.calls) == 1
     assert coord._data.door_state is None
 
 
