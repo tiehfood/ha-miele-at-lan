@@ -146,6 +146,26 @@ def decrypt_request(request: WireRequest, group_key_hex: str) -> bytes:
     return decryptor.update(request.data) + decryptor.finalize()
 
 
+class _RecordingZeroconf:
+    """Stands in for Home Assistant's shared AsyncZeroconf: `live` holds the
+    registrations not yet withdrawn, `events` gets "advertise" per register.
+    `fail_on` makes the registration with that index raise."""
+
+    def __init__(self, events: list[str], fail_on: int | None = None) -> None:
+        self.events = events
+        self.fail_on = fail_on
+        self.live: list = []
+
+    async def async_register_service(self, info, allow_name_change=False):
+        if self.fail_on is not None and len(self.live) == self.fail_on:
+            raise RuntimeError("zeroconf refused the registration")
+        self.events.append("advertise")
+        self.live.append(info)
+
+    async def async_unregister_service(self, info):
+        self.live.remove(info)
+
+
 def make_coordinator(
     config_dir: Path,
     client: Any,

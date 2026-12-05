@@ -13,26 +13,11 @@ from aiohttp import web
 
 import custom_components.miele_lan as miele_lan
 from custom_components.miele_lan.push_listener import MielePushListener
+from tests.support import _RecordingZeroconf
 
 GROUP = "AA" * 8
 HA_FAB = "000999000001"
 FAB = "000000000001"
-
-
-class _RecordingZeroconf:
-    def __init__(self, events: list[str], fail_on: int | None = None) -> None:
-        self.events = events
-        self.fail_on = fail_on
-        self.live: list = []
-
-    async def async_register_service(self, info, allow_name_change=False):
-        if self.fail_on is not None and len(self.live) == self.fail_on:
-            raise RuntimeError("zeroconf refused the registration")
-        self.events.append("advertise")
-        self.live.append(info)
-
-    async def async_unregister_service(self, info):
-        self.live.remove(info)
 
 
 async def _noop(_event) -> None:
