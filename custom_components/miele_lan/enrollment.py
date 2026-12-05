@@ -417,6 +417,7 @@ async def cleanup_stale_subscriptions(
             # range (live observation: typical max ≤ 32) and stop after many
             # consecutive 404s to bound the scan.
             misses = 0
+            slots = ours = 0
             for n in listed if listed is not None else range(1, 64):
                 try:
                     st, body = await c.raw._request_bytes(
@@ -434,11 +435,13 @@ async def cleanup_stale_subscriptions(
                         break
                     continue
                 misses = 0
+                slots += 1
                 txt = body.decode("utf-8", errors="replace")
                 # HA-listener-fab regex: contains "Devices/000999XXXXXX/" but
                 # not Devices/{our_ha_fab}/
                 import re
                 ha_fabs = set(re.findall(r"Devices/(000999\d{6})/", txt))
+                ours += our_ha_fab in ha_fabs
                 stale = bool(ha_fabs) if remove_ours else any(f != our_ha_fab for f in ha_fabs)
                 if not stale:
                     continue
@@ -456,6 +459,11 @@ async def cleanup_stale_subscriptions(
                     _LOGGER.debug(
                         "[%s] couldn't delete stale slot %d: %s", fab, n, err,
                     )
+            _LOGGER.debug(
+                "[%s] subscription slots found after setup: %d, %d with our "
+                "callback, %d deleted",
+                fab, slots, ours, deleted,
+            )
     except (NetworkTimeoutError, NetworkConnectionError) as err:
         # The sweep runs in the background and is retried on the next setup;
         # an appliance that does not answer right now is not worth a warning.

@@ -6,6 +6,7 @@ as the sum of those waits; these tests pin the concurrent behaviour.
 """
 
 import asyncio
+import logging
 import sys
 import time
 from pathlib import Path
@@ -168,6 +169,17 @@ def test_cleanup_reads_only_the_listed_slots(monkeypatch) -> None:
         ("GET", "/Subscriptions/7/"),
         ("DELETE", "/Subscriptions/7/"),
     ]
+
+
+def test_cleanup_logs_the_slot_count(monkeypatch, caplog) -> None:
+    listing = b'{"1":{"href":"1/"},"2":{"href":"2/"},"7":{"href":"7/"}}'
+    caplog.set_level(logging.DEBUG, logger=enrollment_mod.__name__)
+    _cleanup(monkeypatch, listing, {1: OURS, 2: OURS, 7: STALE})
+
+    assert (
+        "[000000000001] subscription slots found after setup: 3, 2 with our "
+        "callback, 1 deleted"
+    ) in caplog.text
 
 
 def test_cleanup_scans_slot_numbers_when_the_listing_fails(monkeypatch) -> None:

@@ -843,6 +843,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if isinstance(data, dict):
                 # Don't keep the masked password
                 data.pop("Key", None)
+                _LOGGER.debug("[%s] /WLAN/ read, RSSI %s", self.fab, data.get("RSSI"))
                 return data
         except Exception as err:
             _LOGGER.debug("[%s] /WLAN/ fetch failed: %s", self.fab, err)
