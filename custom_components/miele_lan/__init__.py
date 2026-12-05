@@ -124,7 +124,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> 
 def _merge_mdns_adoptions(
     devices: list[dict[str, Any]], mdns_results: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Union mDNS-confirmed fabs into the cloud worklist.
+    """Union mDNS-confirmed fabs (or ones given a static IP) into the cloud
+    worklist.
 
     A fab already present under either the `fabNr` or `fab` key (the two
     shapes `enroll_all` accepts) is not duplicated. Returns the merged
@@ -241,9 +242,19 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             "(%s) — adopting for this setup run",
             len(adopted), ", ".join(d["fabNr"] for d in adopted),
         )
+    # An address entered for an appliance neither the cloud nor mDNS knows is
+    # the only way to reach it. After the mDNS adoptions, so a fab found both
+    # ways keeps the device type its announcement gave.
+    devices, pinned = _merge_mdns_adoptions(devices, [{"fabNr": fab} for fab in static_ips])
+    if pinned:
+        _LOGGER.info(
+            "%d appliance(s) with a static IP not in the entry's device list "
+            "(%s) — adding them for this setup run",
+            len(pinned), ", ".join(d["fabNr"] for d in pinned),
+        )
 
     if not devices:
-        # Only now is this fatal: neither source knows of an appliance. Bailing
+        # Only now is this fatal: no source knows of an appliance. Bailing
         # before the mDNS browse (as this used to) made the fallback above dead
         # code, since it is reachable only when the cloud list is empty.
         #

@@ -478,7 +478,8 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """One optional field per known appliance, keyed by its fab number,
-        plus the mDNS advertise-address override."""
+        `fabNr=IP` lines for appliances not listed, plus the mDNS
+        advertise-address override."""
         devices: list[dict[str, Any]] = list(
             self.config_entry.data.get(CONF_DEVICES) or []
         )
@@ -495,9 +496,16 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
             raw_addr = user_input.pop(CONF_ADVERTISE_ADDRESS, "")
             push_updates = user_input.pop(CONF_PUSH_UPDATES, True)
             addr, addr_valid = validate_advertise_address(raw_addr)
+            extras, bad_lines = parse_static_ip_lines(
+                user_input.pop(STATIC_IPS_TEXT_FIELD, "")
+            )
             submitted = {fab: user_input.get(fab, "") for fab in fabs}
             new_static, invalid = merge_known_device_fields(current, submitted)
-            if invalid:
+            new_static = {
+                **{fab: ip for fab, ip in new_static.items() if fab in names},
+                **extras,
+            }
+            if invalid or bad_lines or any(fab in names for fab in extras):
                 errors["base"] = "invalid_static_ip"
             elif not addr_valid:
                 errors["base"] = "invalid_advertise_address"
@@ -525,6 +533,16 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                         ): str
                         for fab in fabs
                     },
+                    vol.Optional(
+                        STATIC_IPS_TEXT_FIELD,
+                        description={
+                            "suggested_value": "\n".join(
+                                f"{fab}={ip}"
+                                for fab, ip in sorted(current.items())
+                                if fab not in names
+                            )
+                        },
+                    ): str,
                 }
             ),
             errors=errors,
