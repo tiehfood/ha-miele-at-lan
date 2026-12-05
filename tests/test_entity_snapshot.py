@@ -46,6 +46,7 @@ from custom_components.miele_lan.const import (
     HOB_FAMILY,
     LAUNDRY_FAMILY,
     OVEN_FAMILY,
+    WASHER_TYPES,
     WINE_FAMILY,
     MieleAppliance,
 )
@@ -219,7 +220,10 @@ def late_data(device_type: MieleAppliance, protocol_version: int) -> dict[str, A
         data["notifications"] = Notifications(info_ids=(170,))
     elif device_type in DRYER_TYPES:
         data["device_context"] = parse_global_device_context(fixture_bytes("tel785wp_dop2_1585.hex"))
-    elif device_type in LAUNDRY_FAMILY:
+    elif device_type in WASHER_TYPES:
+        data["device_context"] = parse_global_device_context(fixture_bytes("wej885_dop2_1585.hex"))
+    elif device_type is MieleAppliance.WASHER_DRYER:
+        # The WTW870 is a washer-dryer, so its capture only fits that type.
         data["device_context"] = parse_global_device_context(fixture_bytes("wtw870_dop2_1585.hex"))
     if "device_context" in data:
         data["door_state"] = data["device_context"].get("door_state")
