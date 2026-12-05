@@ -27,7 +27,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
-from .const import LIGHTABLE_FAMILY, MieleAppliance
+from .const import LIGHTABLE_FAMILY
 from .coordinator import MieleLanCoordinator, model_name
 from .entity import MieleLanEntity, async_setup_appliance_entities
 from .extended_state import (

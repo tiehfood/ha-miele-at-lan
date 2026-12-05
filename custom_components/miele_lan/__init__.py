@@ -19,7 +19,7 @@ from typing import Any
 
 from homeassistant.components import zeroconf as ha_zeroconf
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, Platform
+from homeassistant.const import Platform
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
@@ -38,7 +38,6 @@ from .const import (
     CONF_HA_PORT,
     CONF_REFRESH_TOKEN,
     CONF_STATIC_IPS,
-    CONF_ROUTE,
     DATA_ENROLLED_HOSTS,
     DEFAULT_HA_PUSH_PORT,
     DOMAIN,
@@ -69,7 +68,6 @@ from .push_listener import (
     detect_lan_ip,
     detect_lan_ip_toward,
     resolve_advertise_ip,
-    synthetic_mac_hostname,
 )
 from .services import async_remove_services, async_setup_services
 
