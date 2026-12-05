@@ -53,3 +53,8 @@ def test_invalid_shapes_return_none(field) -> None:
 @pytest.mark.parametrize("value", [-1, -32768])
 def test_negative_minutes_return_none(value: int) -> None:
     assert _minutes(value) is None
+
+
+@pytest.mark.parametrize("field", [[-1, -1], [0, -5], [-2, 30], [True, 5]])
+def test_negative_or_bool_parts_are_unsupported(field) -> None:
+    assert _minutes(field) is None

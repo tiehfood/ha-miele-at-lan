@@ -65,7 +65,11 @@ def parse_minutes_field(field: Any) -> int | None:
     Shared by sensor.py (RemainingTime/ElapsedTime/StartTime sensors) and
     api.py (the laundry Start precondition's "no delayed start" check).
     """
-    if isinstance(field, list) and len(field) == 2 and all(isinstance(x, int) for x in field):
+    if (
+        isinstance(field, list)
+        and len(field) == 2
+        and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in field)
+    ):
         return field[0] * 60 + field[1]
     if isinstance(field, int) and not isinstance(field, bool) and field >= 0:
         return field
