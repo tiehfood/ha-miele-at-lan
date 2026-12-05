@@ -158,7 +158,7 @@ Most people choose Option A.
 
 #### Option A: Cloud pairing (recommended)
 
-This option uses your Miele account to fetch your household key. All control and updates then stay on your home network. Home Assistant only contacts Miele from time to time to keep the login fresh.
+This option uses your Miele account once, to fetch your household key. All control and updates then stay on your home network.
 Do this step on a **desktop computer with Chrome or Edge** (Firefox works too).
 
 1. Choose **Cloud pairing (recommended — uses your Miele account, doesn't break the Miele app)**.
@@ -183,14 +183,14 @@ Do this step on a **desktop computer with Chrome or Edge** (Firefox works too).
 
 **What happens next:** Home Assistant fetches your household key, finds your appliances on the network and adds them.
 After a short moment you see each appliance as a device under **Settings** > **Devices & services** > **Miele@LAN**.
-Home Assistant keeps your Miele login fresh in the background.
+Home Assistant does not keep your Miele login.
 
 #### Option B: Paste pre-obtained tokens
 
-For advanced users who already have a Miele **refresh token** and **access token** from an earlier Miele login (for example from another Home Assistant install).
+For advanced users who already have a Miele **access token** from an earlier Miele login (for example from another Home Assistant install).
 
 1. Choose **Cloud pairing — paste pre-obtained tokens**.
-2. Pick your **Country**, paste the **Refresh token** and the **Access token**, and select **Submit**.
+2. Pick your **Country**, paste the **Access token**, and select **Submit**.
 
 What happens next is the same as in Option A.
 

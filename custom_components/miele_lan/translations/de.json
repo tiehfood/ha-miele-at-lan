@@ -27,10 +27,9 @@
       },
       "cloud_tokens": {
         "title": "Miele@LAN — Tokens einfügen",
-        "description": "Diesen Weg nutzen, wenn `access_token` + `refresh_token` bereits aus einem Miele-OAuth-Flow gegen `prod.map.miele-iot.com` vorliegen (z. B. während des Cloud-Pair-Schritts in einer anderen HA-Instanz erfasst).\n\nBeide Tokens einfügen — HA nutzt den `access_token` einmalig zum Abruf des Household-`GroupKey` von `rest-eu.domestic.miele-iot.com/V2/GroupKeyId/` und speichert den `refresh_token` für spätere Erneuerungen.",
+        "description": "Diesen Weg nutzen, wenn ein `access_token` bereits aus einem Miele-OAuth-Flow gegen `prod.map.miele-iot.com` vorliegt (z. B. während des Cloud-Pair-Schritts in einer anderen HA-Instanz erfasst).\n\nToken einfügen — HA nutzt den `access_token` einmalig zum Abruf des Household-`GroupKey` von `rest-eu.domestic.miele-iot.com/V2/GroupKeyId/` und speichert ihn nicht.",
         "data": {
           "country": "Land",
-          "refresh_token": "Refresh-Token",
           "access_token": "Access-Token (einmalig genutzt zum Abruf des Household GroupKey)"
         }
       },

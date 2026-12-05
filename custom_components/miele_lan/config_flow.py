@@ -50,7 +50,6 @@ from .const import (
     CONF_GROUP_KEY,
     CONF_HA_FAB,
     CONF_HA_PORT,
-    CONF_REFRESH_TOKEN,
     CONF_REGION,
     CONF_ROUTE,
     CONF_STATIC_IPS,
@@ -89,6 +88,7 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """User-driven setup with two entry-paths."""
 
     VERSION = 2
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         # Manual / zeroconf path
@@ -182,8 +182,7 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.warning("token exchange failed: %s", err)
             return self.async_abort(reason="oauth_failed")
         access = tokens.get("access_token")
-        refresh = tokens.get("refresh_token")
-        if not access or not refresh:
+        if not access:
             return self.async_abort(reason="oauth_failed")
         try:
             # No region argument: let fetch_groupkey find the backend that
@@ -197,37 +196,56 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("GroupKey fetch failed: %s", err)
             return self.async_abort(reason="groupkey_failed")
-        # One config entry per household. unique_id = household group_id.
-        await self.async_set_unique_id(groupkey.group_id)
+        return await self._async_create_household_entry(
+            country=self._challenge.cc,
+            region=groupkey.region,
+            group_id=groupkey.group_id,
+            group_key=groupkey.group_key,
+            devices=groupkey.devices,
+        )
+
+    async def _async_create_household_entry(
+        self,
+        *,
+        country: str,
+        region: str,
+        group_id: str,
+        group_key: str,
+        devices: list[dict[str, Any]],
+        static_ips: dict[str, str] | None = None,
+    ) -> FlowResult:
+        """The household's config entry, the same for every setup path. One
+        entry per household: its group id, as given, is the unique id."""
+        await self.async_set_unique_id(group_id)
         self._abort_if_unique_id_configured()
+        data: dict[str, Any] = {
+            "flow_kind": "cloud",
+            CONF_COUNTRY: country,
+            CONF_REGION: region,
+            CONF_GROUP_ID: group_id,
+            CONF_GROUP_KEY: group_key,
+            CONF_DEVICES: devices,
+            CONF_HA_FAB: _new_ha_fab(),
+            CONF_HA_PORT: DEFAULT_HA_PUSH_PORT,
+        }
+        if static_ips is not None:
+            data[CONF_STATIC_IPS] = static_ips
         return self.async_create_entry(
-            title=f"{DEFAULT_NAME} (household {groupkey.group_id[:6]}…)",
-            data={
-                "flow_kind": "cloud",
-                CONF_COUNTRY: self._challenge.cc,
-                CONF_REGION: groupkey.region,
-                CONF_REFRESH_TOKEN: refresh,
-                CONF_GROUP_ID: groupkey.group_id,
-                CONF_GROUP_KEY: groupkey.group_key,
-                CONF_DEVICES: groupkey.devices,
-                CONF_HA_FAB: _new_ha_fab(),
-                CONF_HA_PORT: DEFAULT_HA_PUSH_PORT,
-            },
+            title=f"{DEFAULT_NAME} (household {group_id[:6]}…)", data=data,
         )
 
     # ============================================================== Cloud-tokens
     async def async_step_cloud_tokens(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Power-user path: paste access_token + refresh_token already obtained
-        from a Miele OAuth flow against `prod.map.miele-iot.com`. We skip code-exchange
+        """Power-user path: paste an access_token already obtained from a
+        Miele OAuth flow against `prod.map.miele-iot.com`. We skip code-exchange
         entirely and go straight to fetch_groupkey()."""
         errors: dict[str, str] = {}
         if user_input is not None:
             cc = user_input[CONF_COUNTRY]
             access = (user_input.get("access_token") or "").strip()
-            refresh = (user_input.get(CONF_REFRESH_TOKEN) or "").strip()
-            if not access or not refresh:
+            if not access:
                 errors["base"] = "invalid_token"
             else:
                 try:
@@ -238,21 +256,12 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("GroupKey fetch failed: %s", err)
                     return self.async_abort(reason="groupkey_failed")
-                await self.async_set_unique_id(groupkey.group_id)
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=f"{DEFAULT_NAME} (household {groupkey.group_id[:6]}…)",
-                    data={
-                        "flow_kind": "cloud",
-                        CONF_COUNTRY: cc,
-                        CONF_REGION: groupkey.region,
-                        CONF_REFRESH_TOKEN: refresh,
-                        CONF_GROUP_ID: groupkey.group_id,
-                        CONF_GROUP_KEY: groupkey.group_key,
-                        CONF_DEVICES: groupkey.devices,
-                        CONF_HA_FAB: _new_ha_fab(),
-                        CONF_HA_PORT: DEFAULT_HA_PUSH_PORT,
-                    },
+                return await self._async_create_household_entry(
+                    country=cc,
+                    region=groupkey.region,
+                    group_id=groupkey.group_id,
+                    group_key=groupkey.group_key,
+                    devices=groupkey.devices,
                 )
         return self.async_show_form(
             step_id="cloud_tokens",
@@ -261,7 +270,6 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_COUNTRY, default="de"): vol.In(
                         sorted(CONSUMER_CLIENT_IDS)
                     ),
-                    vol.Required(CONF_REFRESH_TOKEN): str,
                     vol.Required("access_token"): str,
                 }
             ),
@@ -297,35 +305,24 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not devices:
                     errors["base"] = "no_devices"
                 else:
-                    await self.async_set_unique_id(g_id.upper())
-                    self._abort_if_unique_id_configured()
-                    # Normalise to the same shape the cloud path uses.
-                    cloud_devices = [
-                        {
-                            "fabNr": d.get("fabNr") or "",
-                            "deviceType": d.get("deviceType", 0),
-                            "deviceName": d.get("deviceName") or "",
-                        }
-                        for d in devices
-                    ]
-                    static_ips = {
-                        d["fabNr"]: d["host"]
-                        for d in devices
-                        if d.get("fabNr") and d.get("host")
-                    }
-                    return self.async_create_entry(
-                        title=f"{DEFAULT_NAME} (household {g_id[:6].upper()}…)",
-                        data={
-                            "flow_kind": "cloud",   # runtime identical
-                            CONF_COUNTRY: "",       # no cloud auth
-                            CONF_REGION: "",
-                            CONF_REFRESH_TOKEN: "",
-                            CONF_GROUP_ID: g_id.upper(),
-                            CONF_GROUP_KEY: g_key.upper(),
-                            CONF_DEVICES: cloud_devices,
-                            CONF_HA_FAB: _new_ha_fab(),
-                            CONF_HA_PORT: DEFAULT_HA_PUSH_PORT,
-                            "static_ips": static_ips,
+                    return await self._async_create_household_entry(
+                        country="",
+                        region="",
+                        group_id=g_id.upper(),
+                        group_key=g_key.upper(),
+                        # Normalised to the shape the cloud path stores.
+                        devices=[
+                            {
+                                "fabNr": d.get("fabNr") or "",
+                                "deviceType": d.get("deviceType", 0),
+                                "deviceName": d.get("deviceName") or "",
+                            }
+                            for d in devices
+                        ],
+                        static_ips={
+                            d["fabNr"]: d["host"]
+                            for d in devices
+                            if d.get("fabNr") and d.get("host")
                         },
                     )
         return self.async_show_form(

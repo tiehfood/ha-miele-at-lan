@@ -36,6 +36,7 @@ from .const import (
     CONF_GROUP_KEY,
     CONF_HA_FAB,
     CONF_HA_PORT,
+    CONF_REFRESH_TOKEN,
     CONF_STATIC_IPS,
     CONF_ROUTE,
     DATA_ENROLLED_HOSTS,
@@ -119,6 +120,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> 
         )
         return False
     return await _setup_cloud(hass, entry)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """2.1 → 2.2: drop the Miele refresh token, which nothing ever used.
+    Version 1 entries are the legacy single-device schema and stay unloaded."""
+    if entry.version != 2:
+        return False
+    if entry.minor_version < 2:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={k: v for k, v in entry.data.items() if k != CONF_REFRESH_TOKEN},
+            minor_version=2,
+        )
+    return True
 
 
 def _merge_mdns_adoptions(

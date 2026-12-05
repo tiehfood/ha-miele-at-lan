@@ -179,7 +179,6 @@ async def test_cloud_login_creates_the_household_entry(monkeypatch) -> None:
         "flow_kind": "cloud",
         "country": "de",
         "region": "EU",
-        "refresh_token": "refresh-1",
         "group_id": GROUP_ID,
         "group_key": GROUP_KEY,
         "devices": CLOUD_DEVICES,
@@ -216,17 +215,51 @@ async def test_bad_redirect_shows_the_authorize_form_again(monkeypatch, redirect
 @pytest.mark.parametrize(
     "tokens",
     [
-        RuntimeError("token endpoint said 400"),
         {"access_token": "access-1"},
         {"access_token": "access-1", "refresh_token": ""},
+    ],
+    ids=["no-refresh-token", "empty-refresh-token"],
+)
+@pytest.mark.asyncio
+async def test_cloud_login_needs_only_the_access_token(monkeypatch, tokens) -> None:
+    """The refresh token was stored and never used; a token response without
+    one used to abort the login."""
+    cloud = _Cloud(monkeypatch)
+    cloud.tokens = tokens
+    flow = _flow()
+    await _authorize(flow)
+
+    result = await flow.async_step_cloud_authorize({"redirect_url": REDIRECT})
+
+    assert "refresh_token" not in _created(result)
+    assert cloud.fetched == [(SESSION, "access-1", "de", {LAN_GROUP})]
+
+
+@pytest.mark.parametrize(
+    "tokens",
+    [
+        RuntimeError("token endpoint said 400"),
         {"refresh_token": "refresh-1"},
     ],
-    ids=["exchange-raises", "no-refresh-token", "empty-refresh-token", "no-access-token"],
+    ids=["exchange-raises", "no-access-token"],
 )
 @pytest.mark.asyncio
 async def test_failed_code_exchange_aborts_oauth_failed(monkeypatch, tokens) -> None:
     cloud = _Cloud(monkeypatch)
     cloud.tokens = tokens
+    flow = _flow()
+    await _authorize(flow)
+
+    result = await flow.async_step_cloud_authorize({"redirect_url": REDIRECT})
+
+    assert (result["type"], result["reason"]) == ("abort", "oauth_failed")
+    assert cloud.fetched == []
+
+
+@pytest.mark.asyncio
+async def test_empty_access_token_aborts_oauth_failed(monkeypatch) -> None:
+    cloud = _Cloud(monkeypatch)
+    cloud.tokens = {"access_token": "", "refresh_token": "refresh-1"}
     flow = _flow()
     await _authorize(flow)
 
@@ -264,7 +297,7 @@ async def test_cloud_login_for_a_configured_household_aborts(monkeypatch) -> Non
 
 # --- pasted tokens ---------------------------------------------------------------
 
-TOKENS = {"country": "ch", "refresh_token": " refresh-1 ", "access_token": "\taccess-1\n"}
+TOKENS = {"country": "ch", "access_token": "\taccess-1\n"}
 
 
 @pytest.mark.asyncio
@@ -276,13 +309,21 @@ async def test_cloud_tokens_shows_its_form_first(monkeypatch) -> None:
     assert (result["type"], result["step_id"], result["errors"]) == ("form", "cloud_tokens", {})
 
 
+@pytest.mark.asyncio
+async def test_cloud_tokens_asks_only_for_country_and_access_token(monkeypatch) -> None:
+    _Cloud(monkeypatch)
+
+    result = await _flow().async_step_cloud_tokens()
+
+    assert [str(key) for key in result["data_schema"].schema] == ["country", "access_token"]
+
+
 @pytest.mark.parametrize(
     "tokens",
     [
         {**TOKENS, "access_token": ""},
-        {**TOKENS, "refresh_token": "   "},
     ],
-    ids=["empty-access", "blank-refresh"],
+    ids=["empty-access"],
 )
 @pytest.mark.asyncio
 async def test_cloud_tokens_with_an_empty_token_shows_invalid_token(monkeypatch, tokens) -> None:
@@ -291,6 +332,16 @@ async def test_cloud_tokens_with_an_empty_token_shows_invalid_token(monkeypatch,
     result = await _flow().async_step_cloud_tokens(tokens)
 
     assert (result["type"], result["step_id"]) == ("form", "cloud_tokens")
+    assert result["errors"] == {"base": "invalid_token"}
+    assert cloud.fetched == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_tokens_with_a_blank_access_token_shows_invalid_token(monkeypatch) -> None:
+    cloud = _Cloud(monkeypatch)
+
+    result = await _flow().async_step_cloud_tokens({**TOKENS, "access_token": " \t\n"})
+
     assert result["errors"] == {"base": "invalid_token"}
     assert cloud.fetched == []
 
@@ -306,7 +357,6 @@ async def test_cloud_tokens_create_the_household_entry(monkeypatch) -> None:
         "flow_kind": "cloud",
         "country": "ch",
         "region": "EU",
-        "refresh_token": "refresh-1",
         "group_id": GROUP_ID,
         "group_key": GROUP_KEY,
         "devices": CLOUD_DEVICES,
@@ -393,7 +443,6 @@ async def test_direct_keys_create_the_household_entry_from_mdns(monkeypatch) -> 
         "flow_kind": "cloud",
         "country": "",
         "region": "",
-        "refresh_token": "",
         "group_id": "0A" * 8,
         "group_key": "AB" * 64,
         "devices": [
@@ -484,3 +533,35 @@ def test_validate_keys_today_accepts_and_keeps_whitespace_inside_the_hex() -> No
     spaced = "0000 0000 0000 0000"
 
     assert _validate_keys(spaced, GROUP_KEY) == (spaced, GROUP_KEY)
+
+
+# --- one entry builder -----------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_every_setup_path_builds_its_entry_with_the_one_helper(monkeypatch) -> None:
+    cloud = _Cloud(monkeypatch)
+    cloud.mdns = MDNS_DEVICES
+    built: list[str] = []
+    helper = MieleLanConfigFlow._async_create_household_entry
+
+    async def _spy(self, **kwargs):
+        built.append(self.flow_id)
+        return await helper(self, **kwargs)
+
+    monkeypatch.setattr(MieleLanConfigFlow, "_async_create_household_entry", _spy)
+
+    login = _flow()
+    login.flow_id = "login"
+    await _authorize(login)
+    pasted_tokens = _flow()
+    pasted_tokens.flow_id = "tokens"
+    pasted_keys = _flow()
+    pasted_keys.flow_id = "keys"
+    results = [
+        await login.async_step_cloud_authorize({"redirect_url": REDIRECT}),
+        await pasted_tokens.async_step_cloud_tokens(dict(TOKENS)),
+        await pasted_keys.async_step_direct_keys(dict(PASTED)),
+    ]
+
+    assert built == ["login", "tokens", "keys"]
+    assert all("refresh_token" not in _created(result) for result in results)
