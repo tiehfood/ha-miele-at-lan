@@ -3,8 +3,9 @@
 - Hood fan run-on time (Nachlaufzeit): how long the extraction fan keeps
   running after it's switched off. Written over Dop1 (see const.py); the
   appliance offers exactly the discrete values in `RUN_ON_TIME_MINUTES`.
-- Dishwasher programme: the programmes the appliance lists in DOP2 2/1584,
-  selected through 2/1577 without starting anything (#61).
+- Programme (dishwasher, washing machine, washer-dryer, tumble dryer): the
+  programmes the appliance lists in DOP2 2/1584, selected through 2/1577
+  without starting anything (#61).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 from typing import Callable
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -23,8 +24,14 @@ from .const import (
     RUN_ON_TIME_MINUTES,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity, async_setup_appliance_entities
+from .entity import (
+    MieleLanEntity,
+    async_setup_appliance_entities,
+    check_laundry_selection_status,
+    late_entity_adder,
+)
 from .program_names import DISHWASHER_NEW
+from .sensor import program_id_name
 
 # "off" plus one option per nonzero run-on time, e.g. "5_min", "15_min".
 RUN_ON_OPTIONS: dict[str, int] = {
@@ -41,7 +48,7 @@ async def async_setup_entry(
         entities: list[SelectEntity] = []
         if coord.hood_dop1_supported:
             entities.append(MieleLanFanRunOnSelect(coord))
-        if coord.device_type not in DISHWASHER_FAMILY:
+        if not coord.program_select_supported:
             return entities
         if coord.data.program_list:
             entities.append(MieleLanProgramSelect(coord))
@@ -58,20 +65,16 @@ def _program_select_adder(
     coord: MieleLanCoordinator, async_add_entities: AddEntitiesCallback
 ) -> Callable[[], None]:
     """Add the programme select once 2/1584 has been read after setup."""
-    added = False
-
-    @callback
-    def _add() -> None:
-        nonlocal added
-        if not added and coord.data.program_list:
-            added = True
-            async_add_entities([MieleLanProgramSelect(coord)])
-
-    return _add
+    return late_entity_adder(
+        async_add_entities,
+        lambda: bool(coord.data.program_list),
+        lambda: [MieleLanProgramSelect(coord)],
+    )
 
 
 def program_option(program_id: int) -> str:
-    """The option for a programme id: its name, or the bare id when unnamed."""
+    """The option for a dishwasher programme id: its name, or the bare id
+    when unnamed."""
     return DISHWASHER_NEW.get(program_id, str(program_id))
 
 
@@ -101,12 +104,15 @@ class MieleLanFanRunOnSelect(MieleLanEntity, SelectEntity):
 
 
 class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
-    """Dishwasher programme, from the appliance's own programme list.
+    """Programme of a dishwasher, washing machine or dryer, from the
+    appliance's own programme list.
 
     Options are the ids in DOP2 2/1584, read once while the appliance is
-    awake, so only dishwashers on the newer protocol have this entity. The current option follows /State.ProgramID, matched by name,
-    since /State and 2/1584 may number the same programme differently.
-    Selecting never starts the programme.
+    awake, so only appliances on the newer protocol have this entity. A
+    dishwasher names them from its newer-protocol table, a washer or dryer
+    as its Programme sensor does. The current option follows
+    /State.ProgramID, matched by name, since /State and 2/1584 may number
+    the same programme differently. Selecting never starts the programme.
     """
 
     entity_description = SelectEntityDescription(
@@ -116,19 +122,30 @@ class MieleLanProgramSelect(MieleLanEntity, SelectEntity):
 
     def __init__(self, coordinator: MieleLanCoordinator) -> None:
         super().__init__(coordinator, "program")
+        self._dishwasher = coordinator.device_type in DISHWASHER_FAMILY
         program_list = coordinator.data.program_list or []
-        self._ids_by_option = {program_option(i): i for i in program_list}
+        self._ids_by_option = {self._option(i): i for i in program_list}
         self._attr_options = list(self._ids_by_option)
+
+    def _option(self, program_id: int) -> str:
+        if self._dishwasher:
+            return program_option(program_id)
+        return program_id_name(self.coordinator, program_id) or str(program_id)
 
     @property
     def current_option(self) -> str | None:
         program_id = self.coordinator.data.state.get("ProgramID")
         if not isinstance(program_id, int) or isinstance(program_id, bool):
             return None
-        option = program_option(program_id)
+        option = self._option(program_id)
         return option if option in self._ids_by_option else None
 
     async def async_select_option(self, option: str) -> None:
+        if not self._dishwasher:
+            check_laundry_selection_status(self.coordinator)
+            await self.coordinator.client.select_program(self._ids_by_option[option])
+            await self.coordinator.async_refresh_after_laundry_write()
+            return
         status = self.coordinator.data.state.get("Status")
         if status not in PROGRAM_SELECTABLE_STATUSES:
             raise HomeAssistantError(

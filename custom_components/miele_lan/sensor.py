@@ -143,16 +143,22 @@ _MODEL_PROGRAM_ID: dict[str, dict[int, str]] = {
 }
 
 
-def _program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
-    """The name of /State.ProgramID: a model table first, then the table of
-    the appliance's protocol generation, then the one of its type."""
+def program_id_name(coordinator: MieleLanCoordinator, program_id: Any) -> str | None:
+    """The name of a ProgramID on this appliance: a model table first, then
+    the table of its protocol generation, then the one of its type. An
+    unnamed id comes back as the bare number."""
     model = model_name(coordinator.data.ident)
     device_type = coordinator.device_type
     table = program_id_table(device_type, coordinator.protocol_version, model)
     return _lookup_for_type(
         {device_type: table} if table else _PROGRAM_ID_BY_TYPE,
-        state, "ProgramID", device_type, _MODEL_PROGRAM_ID.get(model),
+        {"ProgramID": program_id}, "ProgramID", device_type, _MODEL_PROGRAM_ID.get(model),
     )
+
+
+def _program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
+    """The name of /State.ProgramID, see `program_id_name`."""
+    return program_id_name(coordinator, state.get("ProgramID"))
 
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(

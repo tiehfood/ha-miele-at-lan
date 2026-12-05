@@ -42,6 +42,7 @@ from .const import (
     DOP1_SWITCHLIGHT_LICHTQUELLE_MAIN,
     DOP1_SWITCHLIGHT_OBJECT_ID,
     DOP1_SWITCHLIGHT_STRUKTUR_VERSION,
+    DOP2_ERROR_MOBILE_START_INACTIVE,
     DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE,
     LAUNDRY_FAMILY,
     OPCODE_LIGHT_OFF,
@@ -750,6 +751,11 @@ class MieleLanClient:
                     "'Mobile controllable' in the appliance's settings menu and try again."
                 ) from exc
             if status == 500:
+                if getattr(exc, "error_code", None) == DOP2_ERROR_MOBILE_START_INACTIVE:
+                    raise HomeAssistantError(
+                        "Mobile Start is not active on the appliance. Choose Mobile Start "
+                        "and press Start on the machine, then try again."
+                    ) from exc
                 if getattr(exc, "error_code", None) == DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE:
                     raise HomeAssistantError(
                         "The appliance rejected the temperature: it is outside "
@@ -764,13 +770,8 @@ class MieleLanClient:
                 f"Remote command failed (HTTP {status})."
             ) from exc
 
-    async def select_program(self, program_id: int) -> None:
-        """Select a programme via DOP2 2/1577 without starting it.
-
-        Read-modify-write of GLOBAL_PS_Select (`build_program_select_payload`).
-        Verified on a G7655: Eco to Intensive, 204, read-back identical to
-        the write, panel showing Intensive programmed (#61).
-        """
+    async def _read_program_selection(self) -> tuple[str, bytes]:
+        """GET DOP2 2/1577 (GLOBAL_PS_Select): its resource and the read."""
         resource = (
             f"/Devices/{self._route}/DOP2/"
             f"{PROGRAM_SELECT_UNIT}/{PROGRAM_SELECT_LEAF}?idx1=0&idx2=0"
@@ -781,6 +782,16 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"Reading the current programme selection failed (HTTP {exc.status_code})."
             ) from exc
+        return resource, current
+
+    async def select_program(self, program_id: int) -> None:
+        """Select a programme via DOP2 2/1577 without starting it.
+
+        Read-modify-write of GLOBAL_PS_Select (`build_program_select_payload`).
+        Verified on a G7655: Eco to Intensive, 204, read-back identical to
+        the write, panel showing Intensive programmed (#61).
+        """
+        resource, current = await self._read_program_selection()
         try:
             payload = build_program_select_payload(current, program_id)
         except ValueError as exc:

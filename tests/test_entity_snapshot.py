@@ -2,8 +2,8 @@
 
 For each scenario a data-only coordinator is built and every platform in
 `PLATFORMS` runs its `async_setup_entry`. The data the coordinator reads on a
-slow cadence (DOP2 2/119, 2/1585, 2/1584, 2/131 and the Dop1 hood filter
-grades) arrives afterwards and the coordinator listeners fire, so entities
+slow cadence (DOP2 2/119, 2/1585, 2/1584, 2/131 and the Dop1 hood
+filter grades) arrives afterwards and the coordinator listeners fire, so entities
 added late are part of the snapshot too. Each entity is recorded with its
 platform, unique_id, translation_key, device_class, entity_category, whether
 it is enabled by default, whether it is available, when it was added and the
@@ -75,6 +75,11 @@ PROGRAMMED = (
     *OVEN_FAMILY, *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,
     MieleAppliance.COFFEE_SYSTEM, MieleAppliance.DISH_WARMER,
     MieleAppliance.ROBOT_VACUUM_CLEANER,
+)
+LAUNDRY_PROGRAM_SELECT = (
+    MieleAppliance.WASHING_MACHINE,
+    MieleAppliance.TUMBLE_DRYER,
+    MieleAppliance.WASHER_DRYER,
 )
 PROTOCOL_2_VARIANTS = (
     MieleAppliance.HOOD,
@@ -227,6 +232,10 @@ def late_data(device_type: MieleAppliance, protocol_version: int) -> dict[str, A
         data["device_context"] = parse_global_device_context(fixture_bytes("wtw870_dop2_1585.hex"))
     if "device_context" in data:
         data["door_state"] = data["device_context"].get("door_state")
+    # The module in ident() is an EK057, so a tumble dryer passes the
+    # coordinator's EK037 gate for the programme list.
+    if device_type in LAUNDRY_PROGRAM_SELECT:
+        data["program_list"] = parse_program_list(fixture_bytes("twh780wp_dop2_1584.hex"))
     return data
 
 

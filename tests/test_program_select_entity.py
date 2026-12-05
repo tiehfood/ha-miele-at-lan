@@ -98,8 +98,8 @@ def test_never_probes_without_a_fresh_2_1585_answer() -> None:
     assert coord.client.transport.resources == []
 
 
-@pytest.mark.parametrize("device_type", [MieleAppliance.WASHING_MACHINE, MieleAppliance.OVEN])
-def test_only_dishwashers_read_the_list(device_type) -> None:
+@pytest.mark.parametrize("device_type", [MieleAppliance.OVEN, MieleAppliance.HOOD])
+def test_other_appliances_do_not_read_the_list(device_type) -> None:
     coord = _coordinator([], device_type=device_type)
     asyncio.run(coord._maybe_fetch_program_list())
     assert coord.client.transport.resources == []
@@ -181,6 +181,7 @@ def _entity(state: dict[str, Any], program_list=G7655_IDS):
     client = SimpleNamespace(route=FAB, select_program=AsyncMock())
     coord = SimpleNamespace(
         client=client,
+        device_type=MieleAppliance.DISHWASHER,
         data=SimpleNamespace(program_list=program_list, state=state, ident={}),
         async_request_refresh=AsyncMock(),
     )

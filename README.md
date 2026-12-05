@@ -43,7 +43,7 @@ The Miele app keeps working alongside it.
 - **Fast updates.** Appliances send changes to Home Assistant the moment they happen. Where that is not possible, Home Assistant asks for updates on a timer.
 - **All appliances in one go.** One setup adds every appliance in your Miele household.
 - **Useful sensors.** Programme, phase, time remaining, finish time, progress, temperatures, doors, and more.
-- **Controls where the appliance allows them.** Start, stop, pause, power, light, hood fan and dishwasher programme choice.
+- **Controls where the appliance allows them.** Start, stop, pause, power, light, hood fan and programme choice for dishwashers, washing machines, washer-dryers and dryers.
 - **Energy and water data** on some dishwashers and washing machines, ready for the Energy dashboard.
 - **English and German** user interface.
 
@@ -57,7 +57,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 | **Oven** (including steam, combi and microwave ovens) | Status, programme, phase, time remaining, time elapsed, start time, progress, finish time, cavity and core temperature, target temperatures, door, notifications | Stop program, Target temperature, Power, Light, Wake |
 | **Hob** | Status, per cooking zone: power level, residual heat, timer, pot detected. Cooktop timer | — (view only) ¹ |
 | **Dishwasher** | Status, programme, phase, times, progress, finish time, door, notifications. On some models: AutoDos PowerDisk, salt and rinse aid levels, what a notification says, energy and water use ² | Start, Stop (remote), Pause, Resume, Power, Wake, Programme ³ |
-| **Washing machine, tumble dryer, washer-dryer** | Status, programme, phase, times, progress, finish time, door, notifications, target temperature, spin speed, drying step, Smart grid. On some models: TwinDos fill levels and dosage, energy and water use ² | Start, Stop (remote), Wake ⁴ |
+| **Washing machine, tumble dryer, washer-dryer** | Status, programme, phase, times, progress, finish time, door, notifications, target temperature, spin speed, drying step, Smart grid. On some models: TwinDos fill levels and dosage, energy and water use ² | Start, Stop (remote), Wake, Programme ³ ⁴ |
 | **Fridge, freezer, fridge-freezer** | Temperature and target temperature per zone, door per zone, SuperCool, SuperFreeze | — (view only) ⁵ |
 | **Wine cabinet** | Temperature and target temperature per zone, door per zone | — (view only) ⁵ |
 | **Hood** | Status, fan level, filter saturation (some models) | Ventilation fan, Fan run-on time and Light, **or** Power and Light ⁶ |
@@ -75,7 +75,7 @@ Some diagnostic sensors are turned off by default. To turn one on, open the devi
 
 1. The KMDA7876 hob with built-in extractor also shows **Extractor speed** (Off, 1–3, Boost). You cannot change the extractor from Home Assistant, nor from the Miele app.
 2. These values only exist where the appliance's firmware shares them. They show up on their own after setup, as soon as the appliance first answers, so they can take a while to appear. Lifetime energy and water totals have been seen on G7655, G7197 and G7650 dishwashers and on WEJ885 and WCI660 washing machines; a lifetime energy total on the TEL785WP tumble dryer. Per-programme energy and water use exist for older washing machines (checked on a WMV960) and the G6992 dishwasher.
-3. The **Programme** list appears only on dishwashers that share their programme list (for example a G7655). See [Choosing a dishwasher programme](#choosing-a-dishwasher-programme).
+3. The **Programme** list appears only on dishwashers, washing machines, washer-dryers and dryers that share their programme list (for example a G7655 dishwasher or a TWH780WP dryer). Tumble dryers with an EK037 network module do not get it. See [Choosing a programme](#choosing-a-programme).
 4. Washing machines and dryers have no Power switch.
 5. Miele does not allow changing settings on fridges, freezers and wine cabinets over the home network. You can watch them, but not change temperatures or switch SuperCool or SuperFreeze. Changes you make in the Miele app still show up in Home Assistant right away. Wine cabinets that report their interior light also get a **Light** entity. Whether switching it works has not been confirmed yet.
 6. Hoods come in two kinds, depending on the hood's protocol. One kind gets a **Ventilation** fan (off, Level 1–3, Boost, and Boost 2 on hoods with a second booster level), a **Fan run-on time** setting (Off, 5 or 15 minutes) and filter saturation sensors. Its **Light** can be dimmed if the hood reports a dimmable light. The other kind gets a **Power** switch and a read-only **Ventilation step** sensor. **Fan run-on time** shows the last value set from Home Assistant; the hood does not report it.
@@ -206,7 +206,7 @@ This option needs the appliance announcements (mDNS) to reach Home Assistant dur
 
 ### After setup
 
-- **Values and entities fill in over time.** Many sensors show "Unknown" until the appliance is switched on. Consumable levels, energy totals, the dishwasher programme list and the dishwasher's **Active notification** are added once the appliance first answers. See [A sensor stays "Unknown" or empty](#a-sensor-stays-unknown-or-empty) under Troubleshooting.
+- **Values and entities fill in over time.** Many sensors show "Unknown" until the appliance is switched on. Consumable levels, energy totals, the programme list and the dishwasher's **Active notification** are added once the appliance first answers. See [A sensor stays "Unknown" or empty](#a-sensor-stays-unknown-or-empty) under Troubleshooting.
 - **Added a new appliance to your household later?** Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Reload**. The new appliance is picked up.
 - **Something missing?** See [One appliance is missing](#one-appliance-is-missing-the-others-work) under Troubleshooting.
 
@@ -239,17 +239,17 @@ Use the buttons on the appliance's device page.
   Older dish warmers and coffee systems are switched the way the Miele app does it, without this wake-and-retry.
 - **Wake:** wakes the appliance from deep standby so it accepts commands. On washing machines and dryers this also switches the display on.
 
-You always choose the programme on the appliance itself, or in the Miele app. The only exception is the dishwasher programme list below.
+Appliances without the **Programme** selector below take their programme from the appliance itself or the Miele app.
 
-### Choosing a dishwasher programme
+### Choosing a programme
 
-Dishwashers that share their programme list get a **Programme** selector.
+Dishwashers, washing machines, washer-dryers and dryers that share their programme list get a **Programme** selector.
 
-1. Switch the dishwasher on.
+1. Switch the appliance on. On a washing machine or dryer, also choose **Mobile Start** and press **Start** on the machine first: a dryer refused the programme until Mobile Start was active.
 2. Pick a programme in the **Programme** selector.
 3. Press **Start** when you are ready. Choosing a programme never starts it.
 
-You can only choose a programme while the dishwasher is on and not running.
+You can only choose a programme while the appliance is on and not running. A washing machine or dryer is never woken to read its programme list, so the selector appears up to about 10 minutes after the machine is first switched on while Home Assistant runs. Tumble dryers with an EK037 network module, or one Home Assistant cannot identify, do not get the selector: reading the programme selection knocked one such dryer off the network. The device page shows the module under **Hardware**.
 
 ### Energy dashboard
 
@@ -358,6 +358,7 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 - **"Remote control was refused"**: switch on **Remote control** / **Mobile controllable** in the appliance's settings menu.
 - **"This appliance's firmware does not accept remote commands over the local API"**: some firmware blocks the Power switch and the programme choice over the home network. There is nothing to fix in Home Assistant. Start, Stop, Wake and Light can still work on these appliances.
 - **"The appliance rejected the temperature"**: the selected programme does not allow this temperature. Choose one inside the range the oven offers for that programme.
+- **"Mobile Start is not active on the appliance"** when choosing a programme on a washing machine or dryer: choose Mobile Start and press Start on the machine, then choose the programme again.
 - **"The appliance rejected the command (HTTP 500)"**: the appliance cannot carry out this command right now, or this model does not support it over the home network.
 
 ### The Power switch takes a few seconds

@@ -143,7 +143,7 @@
   "washer_dop2": {
     "push_active": [
       {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
-      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0"], "next_poll_in": 60},
       {"first_at": 70, "last_at": 250, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
       {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
       {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
@@ -155,7 +155,7 @@
     ],
     "polling_only": [
       {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
-      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0"], "next_poll_in": 10},
       {"first_at": 20, "last_at": 290, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
       {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
       {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},

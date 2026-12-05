@@ -8,13 +8,14 @@ from typing import Any, Callable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEFAULT_NAME, DOMAIN, MieleAppliance
+from .const import DEFAULT_NAME, DOMAIN, PROGRAM_SELECTABLE_STATUSES, MieleAppliance
 from .coordinator import MieleLanCoordinator
 from .state_debug_log import render_state_for_log
 
@@ -106,6 +107,36 @@ def async_setup_appliance_entities(
     entry.async_on_unload(
         async_dispatcher_connect(hass, appliance_added_signal(entry.entry_id), _appliance_added)
     )
+
+
+def late_entity_adder(
+    async_add_entities: AddEntitiesCallback,
+    ready: Callable[[], bool],
+    make: Callable[[], list[Entity]],
+) -> Callable[[], None]:
+    """A coordinator listener that adds `make()` once, the first time
+    `ready()` holds: for entities whose data arrives after setup."""
+    added = False
+
+    @callback
+    def _add() -> None:
+        nonlocal added
+        if not added and ready():
+            added = True
+            async_add_entities(make())
+
+    return _add
+
+
+def check_laundry_selection_status(coordinator: MieleLanCoordinator) -> None:
+    """Refuse a programme or option write unless the washer or dryer is on
+    and not running."""
+    status = coordinator.data.state.get("Status")
+    if status not in PROGRAM_SELECTABLE_STATUSES:
+        raise HomeAssistantError(
+            "A programme or option can only be chosen while the appliance is on "
+            f"and not running (Status={status})."
+        )
 
 
 class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
