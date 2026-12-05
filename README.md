@@ -330,7 +330,7 @@ Check the log (see [Getting help](#getting-help)).
 
 **"household … has no appliances — … no Miele appliance answered mDNS on this LAN at all"**: this is a network problem. See [Appliance not found](#appliance-not-found-or-setup-fails).
 
-**"could not bind push listener on port 18082"**: another program on the Home Assistant host already uses port 18082. Miele@LAN needs that port.
+**"could not bind push listener on port 18082"**: another program on the Home Assistant host already uses port 18082. Free the port, or switch off **Push updates** under [Configure](#optional-configure). Then reload Miele@LAN.
 
 ### My country is not in the list
 
