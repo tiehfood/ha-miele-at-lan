@@ -3,7 +3,8 @@ padding and the errors callers catch. No Home Assistant imports.
 
 The header constants, the exception classes, `sign_request`, `encrypt` and
 `decrypt_response` are adapted from asyncmiele 0.2.6
-(Copyright (c) 2023 AsyncMiele Contributors, MIT License).
+(Copyright (c) 2023 AsyncMiele Contributors, MIT License; full text in
+LICENSE.asyncmiele next to this file).
 """
 
 from __future__ import annotations
