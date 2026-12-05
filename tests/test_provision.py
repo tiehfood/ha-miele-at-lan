@@ -7,6 +7,7 @@ integration itself does not, so a checkout without them skips this module
 rather than failing collection.
 """
 
+import asyncio
 import re
 import sys
 from pathlib import Path
@@ -40,3 +41,67 @@ def test_redact_short() -> None:
 
 def test_redact_empty() -> None:
     assert prov.redact("") == ""
+
+
+GROUP_ID = "0123456789abcdef"
+GROUP_KEY = "0123456789abcdef" * 8
+
+
+@pytest.mark.parametrize(
+    ("group_id", "group_key"),
+    [(GROUP_ID, GROUP_KEY), (GROUP_ID.upper(), GROUP_KEY.upper())],
+)
+def test_supplied_keys_valid_accepts_hex(group_id: str, group_key: str) -> None:
+    assert prov.supplied_keys_valid(group_id, group_key)
+
+
+@pytest.mark.parametrize(
+    ("group_id", "group_key"),
+    [
+        (GROUP_ID, "O" + GROUP_KEY[1:]),
+        (GROUP_ID, GROUP_KEY[:-1] + "G"),
+        ("O123456789ABCDEF", GROUP_KEY),
+        (GROUP_ID[:-1], GROUP_KEY),
+        (GROUP_ID + "0", GROUP_KEY),
+        (GROUP_ID, GROUP_KEY[:-1]),
+        (GROUP_ID, GROUP_KEY + "0"),
+        (GROUP_ID, GROUP_KEY[:-1] + "\n"),
+    ],
+)
+def test_supplied_keys_valid_rejects(group_id: str, group_key: str) -> None:
+    assert not prov.supplied_keys_valid(group_id, group_key)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["commission", "--device", "192.0.2.1"],
+        ["commission", "--device", "192.0.2.1", "--enable-only"],
+        ["commission", "--device", "192.0.2.1", "--use-cloud-tan"],
+        ["pair", "--ssid", "test", "--psk", "test"],
+    ],
+)
+def test_invalid_supplied_key_stops_before_network(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str],
+) -> None:
+    # The tool catches Exception around these calls, so a raise alone could be
+    # swallowed into the expected return 1; the recorded calls are what count.
+    calls: list[str] = []
+
+    def _no_network(*_args, **_kwargs):
+        calls.append("session")
+        raise AssertionError("network session opened for invalid keys")
+
+    async def _no_tan(*_args, **_kwargs):
+        calls.append("tan")
+        raise AssertionError("cloud TAN fetched for invalid keys")
+
+    monkeypatch.setattr(prov.aiohttp, "ClientSession", _no_network)
+    monkeypatch.setattr(prov, "_fetch_cloud_tan", _no_tan)
+    args = prov.build_parser().parse_args(
+        [*argv, "--out", str(tmp_path / "keys.yaml"),
+         "--group-id", GROUP_ID, "--group-key", "O" + GROUP_KEY[1:]],
+    )
+    assert asyncio.run(args.func(args)) == 1
+    assert calls == []
+    assert not (tmp_path / "keys.yaml").exists()

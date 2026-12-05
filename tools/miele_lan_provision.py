@@ -39,6 +39,7 @@ import asyncio
 import base64
 import binascii
 import json
+import re
 import secrets
 import socket
 import ssl
@@ -75,6 +76,14 @@ def generate_keys() -> tuple[str, str]:
     group_id = secrets.token_hex(8).upper()      # 16 hex chars = 8 bytes
     group_key = secrets.token_hex(64).upper()    # 128 hex chars = 64 bytes
     return group_id, group_key
+
+
+def supplied_keys_valid(group_id: str, group_key: str) -> bool:
+    # The appliance does not check commissioning data and can lock itself to a malformed key.
+    return bool(
+        re.fullmatch(r"[0-9A-Fa-f]{16}", group_id)
+        and re.fullmatch(r"[0-9A-Fa-f]{128}", group_key)
+    )
 
 
 def redact(value: str) -> str:
@@ -232,10 +241,10 @@ async def cmd_commission(args: argparse.Namespace) -> int:
     Pre-req: appliance is on the home WiFi with a known IP (--device).
     """
     if args.group_id and args.group_key:
-        group_id, group_key = args.group_id.upper(), args.group_key.upper()
-        if len(group_id) != 16 or len(group_key) != 128:
-            print(f"✗ --group-id must be 16 hex chars and --group-key 128 hex chars")
+        if not supplied_keys_valid(args.group_id, args.group_key):
+            print("✗ --group-id must be 16 hex chars and --group-key 128 hex chars")
             return 1
+        group_id, group_key = args.group_id.upper(), args.group_key.upper()
         print(f"Using supplied keys (KEEP SECRET):")
     else:
         group_id, group_key = generate_keys()
@@ -367,10 +376,10 @@ async def cmd_pair(args: argparse.Namespace) -> int:
     --device (default 192.168.1.1).
     """
     if args.group_id and args.group_key:
-        group_id, group_key = args.group_id.upper(), args.group_key.upper()
-        if len(group_id) != 16 or len(group_key) != 128:
+        if not supplied_keys_valid(args.group_id, args.group_key):
             print("✗ --group-id must be 16 hex chars and --group-key 128 hex chars")
             return 1
+        group_id, group_key = args.group_id.upper(), args.group_key.upper()
         print("Using supplied keys (KEEP SECRET):")
     else:
         group_id, group_key = generate_keys()
