@@ -30,6 +30,7 @@ import re
 import socket
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
+from email.utils import format_datetime
 from typing import Any
 
 from aiohttp import web
@@ -335,7 +336,7 @@ class MielePushListener:
     # group_id/group_key without app-state plumbing.
 
     def _signed_response(self, body_text: str) -> web.Response:
-        date = dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        date = format_datetime(dt.datetime.now(dt.timezone.utc), usegmt=True)
         body, sig = _sign_and_encrypt(
             status=200,
             content_type=MIELE_CONTENT_TYPE,

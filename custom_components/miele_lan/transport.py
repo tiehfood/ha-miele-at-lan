@@ -15,6 +15,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+from email.utils import format_datetime
 from typing import Any
 
 import aiohttp
@@ -24,7 +25,6 @@ ACCEPT = "application/vnd.miele.v1+json"
 USER_AGENT = "Miele@mobile 2.3.3 iOS"
 # The spaces are part of what appliances have always been sent and signed with.
 CONTENT_TYPE = "application / vnd.miele.v1 + json; charset = utf - 8"
-DATE_FORMAT = "%a, %d %b %Y %H:%M:%S GMT"
 
 
 class MieleTransportError(Exception):
@@ -57,8 +57,12 @@ class ResponseError(MieleTransportError):
 
 
 def http_date() -> str:
-    """The current time as the Date header every signature covers."""
-    return dt.datetime.now(dt.UTC).strftime(DATE_FORMAT)
+    """The current time as the Date header every signature covers.
+
+    Not strftime: its weekday and month names follow the process locale,
+    which another integration may have changed.
+    """
+    return format_datetime(dt.datetime.now(dt.UTC), usegmt=True)
 
 
 def sign_request(

@@ -21,7 +21,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any
 
 import aiohttp
@@ -89,7 +89,7 @@ async def _signed_subscription_post(
         "}"
     ).encode("utf-8")
     padded = _miele_pad(body)
-    date = dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    date = format_datetime(dt.datetime.now(dt.timezone.utc), usegmt=True)
     auth, iv = sign_request(
         "POST",
         host_ip,

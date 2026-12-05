@@ -107,7 +107,29 @@ def test_http_date_format(monkeypatch) -> None:
 
     monkeypatch.setattr(transport, "dt", SimpleNamespace(datetime=_Frozen, UTC=dt.UTC))
     assert transport.http_date() == "Thu, 01 Jan 2026 12:00:00 GMT"
-    assert transport.DATE_FORMAT == "%a, %d %b %Y %H:%M:%S GMT"
+
+
+def test_http_date_ignores_the_process_locale() -> None:
+    import locale
+
+    previous = locale.setlocale(locale.LC_TIME)
+    for name in ("de_DE.UTF-8", "de_DE.utf8", "de_DE"):
+        try:
+            locale.setlocale(locale.LC_TIME, name)
+            break
+        except locale.Error:
+            continue
+    else:
+        pytest.skip("no German locale on this system")
+    try:
+        assert dt.datetime(2026, 3, 5).strftime("%a %b") != "Thu Mar"
+        date = transport.http_date()
+    finally:
+        locale.setlocale(locale.LC_TIME, previous)
+    weekday, rest = date.split(", ", 1)
+    assert weekday in {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+    assert rest.split()[1] in {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
+    assert date.endswith(" GMT")
 
 
 def test_response_error_text_and_attributes() -> None:
