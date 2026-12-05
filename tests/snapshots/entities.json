@@ -1264,6 +1264,22 @@
     {"added": "late", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wash2dry_state", "unique_id": "000000000001_wash2dry_state", "value": "active"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wifi_module", "unique_id": "000000000001_wifi_module", "value": "EK057"}
   ],
+  "unmapped_type_39.pv4": [
+    {"added": "setup", "available": true, "device_class": "problem", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "failure", "unique_id": "000000000001_failure", "value": false},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "dns_server", "unique_id": "000000000001_dns_server", "value": "203.0.113.1"},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "firmware_version", "unique_id": "000000000001_firmware_version", "value": "09.14"},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "gateway", "unique_id": "000000000001_gateway", "value": "203.0.113.1"},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "ip_address", "unique_id": "000000000001_ip_address", "value": "203.0.113.10"},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "material_number", "unique_id": "000000000001_material_number", "value": "11111111"},
+    {"added": "setup", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "push_mode", "unique_id": "000000000001_push_mode", "value": "polling"},
+    {"added": "setup", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "remote_control", "unique_id": "000000000001_remote_control", "value": "full"},
+    {"added": "setup", "available": true, "device_class": "signal_strength", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "rssi", "unique_id": "000000000001_rssi", "value": -61},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "signal_percentage", "unique_id": "000000000001_signal_percentage", "value": 78},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "ssid", "unique_id": "000000000001_ssid", "value": "example"},
+    {"added": "setup", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "standby_state", "unique_id": "000000000001_standby_state", "value": "network_idle"},
+    {"added": "setup", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": null, "platform": "sensor", "translation_key": "status", "unique_id": "000000000001_status", "value": "in_use"},
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wifi_module", "unique_id": "000000000001_wifi_module", "value": "EK057"}
+  ],
   "washer_dryer.pv4": [
     {"added": "setup", "available": true, "device_class": "door", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "door_open", "unique_id": "000000000001_door_open", "value": true},
     {"added": "setup", "available": true, "device_class": "problem", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "failure", "unique_id": "000000000001_failure", "value": false},
