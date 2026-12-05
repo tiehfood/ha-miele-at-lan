@@ -97,7 +97,9 @@ def make_coordinator(new_coordinator, clock):
         client = SimpleNamespace(
             request=transport.request, transport=transport, wake=AsyncMock(return_value={})
         )
-        return new_coordinator(client, ident={"device_type": int(device_type)})
+        coord = new_coordinator(client, ident={"device_type": int(device_type)})
+        coord._data.state = {"Status": 5}
+        return coord
 
     return make
 
@@ -165,12 +167,38 @@ async def test_laundry_keeps_the_slow_cadence(make_coordinator, clock):
 
 @pytest.mark.asyncio
 async def test_full_read_still_runs_on_the_slow_cadence(make_coordinator, clock):
-    coord = make_coordinator(
-        MieleAppliance.DISHWASHER, [(200, DOOR_CLOSED), (500, b""), (200, DOOR_OPEN)]
-    )
+    coord = make_coordinator(MieleAppliance.DISHWASHER, [(200, DOOR_CLOSED), (200, DOOR_OPEN)])
     await coord._maybe_refresh_device_context()
 
-    clock["t"] += DEVICE_CONTEXT_REFRESH_INTERVAL  # due: wake and retry path
+    clock["t"] += DEVICE_CONTEXT_REFRESH_INTERVAL
     await coord._maybe_refresh_device_context()
-    coord.client.wake.assert_awaited_once()
+    assert coord._device_context_last_fetch == clock["t"]
+    coord.client.wake.assert_not_awaited()
     assert coord._data.door_state == 1
+
+
+@pytest.mark.asyncio
+async def test_sleeping_dishwasher_is_not_woken_after_the_first_read(make_coordinator, clock):
+    coord = make_coordinator(MieleAppliance.DISHWASHER, [(200, DOOR_CLOSED), (500, b"")])
+    await coord._maybe_refresh_device_context()
+
+    clock["t"] += DEVICE_CONTEXT_REFRESH_INTERVAL
+    await coord._maybe_refresh_device_context()
+    coord.client.wake.assert_not_awaited()
+    coordinator_mod.asyncio.sleep.assert_not_awaited()
+    assert coord._device_context_miss_cycles == 0
+    assert coord._data.door_state is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [{"Status": 1}, {"Status": 0}, {}])
+async def test_door_state_is_cleared_while_the_dishwasher_is_off(make_coordinator, clock, state):
+    coord = make_coordinator(MieleAppliance.DISHWASHER, [(200, DOOR_OPEN)])
+    await coord._maybe_refresh_device_context()
+    assert coord._data.door_state == 1
+
+    coord._data.state = state
+    clock["t"] += 60
+    await coord._maybe_refresh_device_context()
+    assert len(coord.client.transport.calls) == 1
+    assert coord._data.door_state is None

@@ -111,6 +111,27 @@ def _per_poll(pick: Callable[[int], Answer]) -> Script:
     return lambda poll, nth: pick(poll)
 
 
+def _off_after_answer(off: dict[str, Any]) -> dict[str, Any]:
+    """Running until 2/1585 answered, then off (empty 500 on every DOP2 leaf)
+    from t=40 for over 21 minutes, then running again from t=1420."""
+    def is_on(poll: int) -> bool:
+        return poll <= 3 or poll >= 27
+
+    def leaf(ok: Answer) -> Script:
+        return _per_poll(lambda poll: ok if is_on(poll) else EMPTY_500)
+
+    return {
+        "appliance": "dishwasher",
+        "answers": {
+            CONTEXT: leaf(G7655_CONTEXT),
+            PROGRAMS: leaf(G7655_PROGRAMS),
+            NOTIFICATIONS: leaf((200, G7655_EMPTY)),
+        },
+        "state": lambda poll: RUNNING if is_on(poll) else off,
+        "span": 1450,
+    }
+
+
 def _grade(pf: int, grade: int) -> Answer:
     return 200, json.dumps(
         {"Response": f"1201010000{pf:04X}{grade:08X}{0:08X}{4:08X}"}
@@ -186,6 +207,14 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         },
         "span": 3700,
     },
+    "dishwasher_asleep_and_off_from_start": {
+        "appliance": "dishwasher",
+        "answers": {CONTEXT: EMPTY_500, PROGRAMS: EMPTY_500, NOTIFICATIONS: EMPTY_500},
+        "state": lambda poll: SWITCHED_OFF,
+        "span": 1300,
+    },
+    "dishwasher_off_after_context_answered": _off_after_answer(SWITCHED_OFF),
+    "dishwasher_no_status_after_context_answered": _off_after_answer({}),
     "dishwasher_program_list_404": {
         "appliance": "dishwasher",
         "answers": {**DISHWASHER_OK, PROGRAMS: NOT_FOUND},

@@ -278,7 +278,7 @@ Create automations as usual under **Settings** > **Automations & scenes**.
 
 - **How fast updates arrive.** Most appliances send changes to Home Assistant straight away. Appliances that cannot do that are checked every 10 seconds while a programme runs and every 60 seconds otherwise.
 - **Washing machines and dryers are never woken** by Home Assistant's background checks.
-  To read consumable levels, Home Assistant may wake a dishwasher's network module. If your dishwasher switches itself on, please [open an issue](https://github.com/tiehfood/ha-miele-at-lan/issues).
+  To read consumable levels, Home Assistant wakes a dishwasher's network module at most once after it starts or Miele@LAN is reloaded. If your dishwasher switches itself on, please [open an issue](https://github.com/tiehfood/ha-miele-at-lan/issues).
 - **One household per Home Assistant.** Miele@LAN supports one Miele household per Home Assistant install.
 - **One Home Assistant per household.** If two Home Assistant installs run Miele@LAN on the same appliances, each one removes the other's registration from the appliances when it starts. The other install then loses its instant updates and falls back to checking on a timer.
 - **No firmware updates.** Miele@LAN does not update the appliance's firmware.

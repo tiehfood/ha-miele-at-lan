@@ -185,6 +185,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_miss_cycles: int = 0
         self._device_context_answered = False
         self._device_context_fresh = False
+        self._device_context_tried = False
         self._program_list_misses = 0
         self._notifications_last_try: float = float("-inf")
         self._notifications_misses = 0
@@ -551,20 +552,34 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
           does not *mean* asleep: other EK037-class units (issue #16,
           FW 04.05) answer 500 {"Error": 20660} or 28701 on unrelated
           leaves while awake, every time — and time out on 2/1585.
-          So the 500-path is transient (one wake-and-retry round per
-          poll cycle) but *bounded*: if 3 consecutive poll cycles end
-          without a 200 (500 after wake, or a fetch failure/timeout),
-          the leaf is latched unsupported just like a 403/404. Any 200
-          resets the counter.
+        - Only the first full read after setup wakes a dishwasher that
+          answers 500, so its consumable levels appear after an HA start
+          without waking a sleeping machine every 10 minutes around the
+          clock. Every later empty 500 is a sleeping module and is skipped
+          like laundry's. Washers and dryers are never woken.
+        - Misses are bounded: if 3 consecutive cycles end without a 200
+          (a 500 after the wake, a 500 with a body, or a fetch
+          failure/timeout), the leaf is latched unsupported just like a
+          403/404. Any 200 or sleeping 500 resets the counter.
         - A latch (403/404, or 3 misses) also clears the cached
           device_context so device-context consumers see empty data
           (entities go `unknown`) instead of frozen stale levels.
+        - Once the leaf has answered, a dishwasher that /State shows off
+          (or without a usable Status) is not read at all. The skip does
+          not use up the 10-minute slot, so the first poll that sees it on
+          again does the full read.
         """
         self._data.door_state = None
         self._device_context_fresh = False
         if self._device_context_unsupported:
             return
         if self.device_type not in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY):
+            return
+        if (
+            self._device_context_answered
+            and self.device_type in DISHWASHER_FAMILY
+            and usable_status(self._data.state) in (None, STATUS_OFF)
+        ):
             return
         now = time.monotonic()
         if now - self._device_context_last_fetch < DEVICE_CONTEXT_REFRESH_INTERVAL:
@@ -576,6 +591,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 await self._quick_refresh_device_context()
             return
         self._device_context_last_fetch = now
+        first_read = not self._device_context_tried
+        self._device_context_tried = True
 
         def _miss(context: str) -> None:
             """Count a cycle that ended without a 200 and latch at the bound."""
@@ -603,20 +620,20 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 f"/Devices/{self.fab}/DOP2/2/1585?idx1=0&idx2=0",
                 allowed_status=(200, 403, 404, 500),
             )
-            if st == 500 and self.device_type in LAUNDRY_FAMILY:
+            if st == 500 and (
+                self.device_type in LAUNDRY_FAMILY or (not first_read and not body)
+            ):
                 # Waking a washer or dryer switches it on (door light and
-                # display, #65), so a background read must not do it. Skip
+                # display, #65), so a background read must not do it, and a
+                # dishwasher is woken only on the first read. Skip
                 # this cycle without counting a miss; the leaf is read on
                 # the next cycle the appliance is awake. The answer also ends
                 # a streak of timeouts, so isolated ones cannot add up to a
                 # latch across weeks of sleep.
                 self._device_context_miss_cycles = 0
-                _LOGGER.debug(
-                    "[%s] DOP2 2/1585 got 500 (asleep), not waking laundry appliance",
-                    self.fab,
-                )
+                _LOGGER.debug("[%s] DOP2 2/1585 got 500 (asleep), not waking", self.fab)
                 return
-            if st == 500:
+            if st == 500 and first_read:
                 # Sleeping XKM — wake it, give it the same ~3s the app
                 # allows, and retry once before the next poll cycle.
                 try:
@@ -656,14 +673,14 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             )
             return
         if st != 200:
-            # Still 500 after the wake-and-retry (or a 500 from a unit that
-            # answers 500 while awake). Transient but bounded: after
-            # DEVICE_CONTEXT_MAX_MISS_CYCLES consecutive misses the leaf is
-            # latched unsupported so we stop waking a machine that won't
-            # cooperate (review note on #16/G7310: FW 04.05 answers 500 on
-            # unrelated DOP2 reads every time while awake, and 2/1585 times
-            # out — this bound keeps that from blocking the connection).
-            _miss(f"HTTP {st} after wake")
+            # Still 500 after the wake-and-retry, or a 500 with a body from
+            # a unit that answers 500 while awake. Transient but bounded:
+            # after DEVICE_CONTEXT_MAX_MISS_CYCLES consecutive misses the
+            # leaf is latched unsupported (review note on #16/G7310: FW 04.05
+            # answers 500 on unrelated DOP2 reads every time while awake, and
+            # 2/1585 times out — this bound keeps that from blocking the
+            # connection).
+            _miss(f"HTTP {st} after wake" if first_read else f"HTTP {st}")
             return
         self._device_context_miss_cycles = 0
         self._store_device_context(body)
