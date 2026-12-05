@@ -70,25 +70,20 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
         device_type = coord.device_type
         model_label = _MODEL_LABELS.get(device_type)
 
-        # Combine the XKM WiFi-module hardware tech-type, the appliance's
-        # Material Number, and the LAN IP so all three show on the "Hardware"
-        # line in HA's device card. HA's DeviceInfo schema has no dedicated
-        # `ip_address` field — appending here is the standard workaround.
+        # DeviceInfo has no IP field, so the address goes on the "Hardware"
+        # line. Every setup builds the client for the address it found and
+        # re-adds the entities, which writes this into the device registry,
+        # so the card follows an address change after the reload that picks
+        # it up. No configuration_url: http://<ip>/ is the appliance's signed
+        # JSON API, not a page a browser can use.
         xkm_tech = ident.get("xkm_tech_type") or ""
         mat = ident.get("mat_number") or ""
-        host = getattr(coord.client, "host", None)
         parts: list[str] = []
         if xkm_tech:
             parts.append(xkm_tech)
         if mat:
             parts.append(f"(Mat. {mat})")
-        if host:
-            parts.append(f"@ {host}")
-        hw_version = " ".join(parts) or None
-
-        # Also expose as configuration_url so HA renders the "Visit device"
-        # link at the bottom of the device card.
-        configuration_url = f"http://{host}/" if host else None
+        parts.append(f"@ {coord.client.host}")
 
         return DeviceInfo(
             identifiers={(DOMAIN, coord.client.route)},
@@ -97,7 +92,6 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
             model_id=ident.get("tech_type") or None,
             name=ident.get("device_name") or model_label or DEFAULT_NAME,
             serial_number=ident.get("fab_number") or coord.client.route,
-            hw_version=hw_version,
+            hw_version=" ".join(parts),
             sw_version=ident.get("xkm_release_version") or None,
-            configuration_url=configuration_url,
         )

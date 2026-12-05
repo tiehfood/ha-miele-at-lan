@@ -679,6 +679,10 @@ class MieleLanClient:
         return self._route
 
     @property
+    def host(self) -> str:
+        return self._client.host
+
+    @property
     def raw(self) -> MieleClient:
         """Escape hatch to the underlying asyncmiele client for unwrapped calls."""
         return self._client
