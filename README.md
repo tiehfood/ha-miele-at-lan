@@ -217,7 +217,7 @@ Most people never need this. Go to **Settings** > **Devices & services** > **Mie
 - **Static IP addresses.** Only needed if your network blocks appliance announcements. Give the appliance a fixed address in your router first, or it may change. Then enter that IPv4 address in the field labelled with the appliance's fab number (its serial number); the form lists each appliance's name next to its number. Leave a field empty to keep automatic discovery.
   If no appliances are listed yet, the form shows one text box instead. Enter one line per appliance as `fabnumber=IP address`. The fab number has 12 digits.
 - **Advertise address.** The IPv4 address appliances should use to reach Home Assistant. Only needed if Home Assistant runs behind a reverse proxy or in an isolated network. Leave it empty to detect it automatically. Never enter an appliance's address here.
-- **Push updates.** On by default: appliances send changes to Home Assistant the moment they happen. Switch it off only if an appliance becomes unstable with it, for example if it drops off the Wi-Fi a while after Home Assistant starts. Home Assistant then registers nothing on the appliances and asks each one for its state itself: once a minute, and every 10 seconds while a programme runs. The setting applies to all appliances.
+- **Push updates.** On by default: appliances send changes to Home Assistant the moment they happen. Leave it on unless you are troubleshooting an appliance problem and want to rule push updates out. Home Assistant then registers nothing on the appliances and asks each one for its state itself: once a minute, and every 10 seconds while a programme runs. The setting applies to all appliances.
 
 Saving reloads the integration.
 
@@ -235,6 +235,7 @@ Use the buttons on the appliance's device page.
   It is available while the oven has a programme selected. Each programme has its own temperature range; the oven refuses a value outside it and keeps the old one.
 - **Power:** ovens, dishwashers, coffee systems, dish warmers and some hoods have a **Power** switch.
   If the appliance is in deep standby, Home Assistant wakes it and tries again. A switch can then take a few seconds.
+  Older dish warmers and coffee systems are switched the way the Miele app does it, without this wake-and-retry.
 - **Wake:** wakes the appliance from deep standby so it accepts commands. On washing machines and dryers this also switches the display on.
 
 You always choose the programme on the appliance itself, or in the Miele app. The only exception is the dishwasher programme list below.
