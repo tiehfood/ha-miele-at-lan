@@ -7,14 +7,9 @@ signed `GET /Devices`.
 
 import asyncio
 import itertools
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan import recovery as recovery_mod  # noqa: E402
-from custom_components.miele_lan.recovery import (  # noqa: E402
+from custom_components.miele_lan import recovery as recovery_mod
+from custom_components.miele_lan.recovery import (
     DATA_RECOVERY_RELOADS,
     MAX_RELOAD_GAP,
     MIN_RELOAD_GAP,

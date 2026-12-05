@@ -16,23 +16,19 @@ unit (e.g. 45 GLOBAL_VALINT_ECO_ENERGY_KWH) yields None, never a wrong
 number.
 """
 
-import sys
-from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.const import MieleAppliance  # noqa: E402
-from custom_components.miele_lan.dop2 import (  # noqa: E402
+from custom_components.miele_lan.const import MieleAppliance
+from custom_components.miele_lan.dop2 import (
     _lifetime_total,
     parse_global_device_context,
 )
-from custom_components.miele_lan.sensor import DEVICE_CONTEXT_SENSORS  # noqa: E402
+from custom_components.miele_lan.sensor import DEVICE_CONTEXT_SENSORS
+from tests.support import fixture_bytes
 
-F1 = Path(__file__).parent / "fixtures" / "g7655_dop2_1585.hex"
-F2 = Path(__file__).parent / "fixtures" / "g7655_dop2_1585_20261024.hex"
-G1 = Path(__file__).parent / "fixtures" / "g7197_dop2_1585_door_closed.hex"
+F1 = fixture_bytes("g7655_dop2_1585.hex")
+F2 = fixture_bytes("g7655_dop2_1585_20261024.hex")
+G1 = fixture_bytes("g7197_dop2_1585_door_closed.hex")
 
 
 def _ctx(data: bytes) -> dict[str, Any]:
@@ -40,31 +36,31 @@ def _ctx(data: bytes) -> dict[str, Any]:
 
 
 def test_oct3_fixture_decodes_lifetime_totals() -> None:
-    ctx = _ctx(bytes.fromhex(F1.read_text().replace("\n", "")))
+    ctx = _ctx(F1)
     # Cross-checked against the cloud usage page (~182.6 kWh / 2447 L).
     assert ctx["lifetime_energy_wh"] == 182600
     assert ctx["lifetime_water_l"] == 2447
 
 
 def test_oct24_fixture_decodes_lifetime_totals() -> None:
-    ctx = _ctx(bytes.fromhex(F2.read_text().replace("\n", "")))
+    ctx = _ctx(F2)
     assert ctx["lifetime_energy_wh"] == 197200
     assert ctx["lifetime_water_l"] == 2643
     # Totals only ever accumulate: the newer capture must be >= the older.
-    assert ctx["lifetime_energy_wh"] >= _ctx(bytes.fromhex(F1.read_text()))["lifetime_energy_wh"]
-    assert ctx["lifetime_water_l"] >= _ctx(bytes.fromhex(F1.read_text()))["lifetime_water_l"]
+    assert ctx["lifetime_energy_wh"] >= _ctx(F1)["lifetime_energy_wh"]
+    assert ctx["lifetime_water_l"] >= _ctx(F1)["lifetime_water_l"]
 
 
 def test_g7197_fixture_decodes_lifetime_totals() -> None:
     """Second model (issue #59, jkaberg's captures): same layout, IntType 121/44."""
-    ctx = _ctx(bytes.fromhex(G1.read_text().replace("\n", "")))
+    ctx = _ctx(G1)
     assert ctx["lifetime_energy_wh"] == 206600
     assert ctx["lifetime_water_l"] == 2789
 
 
 def test_lifetime_total_rejects_unexpected_inttype() -> None:
     """A model reporting kWh (IntType 45) must not be read as Wh or L."""
-    ctx = _ctx(bytes.fromhex(F1.read_text().replace("\n", "")))
+    ctx = _ctx(F1)
     da = dict(ctx["device_attributes_dwtdwm"])
     for attr, int_type in ((5, 121), (6, 44)):
         m = da[attr]
@@ -101,7 +97,7 @@ def test_lifetime_sensor_defs() -> None:
 def test_lifetime_value_fns() -> None:
     energy = _dw_sensor("lifetime_energy")
     water = _dw_sensor("lifetime_water")
-    ctx = _ctx(bytes.fromhex(F1.read_text().replace("\n", "")))
+    ctx = _ctx(F1)
     assert energy.value_fn(ctx) == 182600
     assert water.value_fn(ctx) == 2447
     # Empty context (leaf absent / latched off) → None, not an error.
@@ -121,26 +117,26 @@ def test_lifetime_value_fns() -> None:
 #
 # Dryer: attr 5 = 59868 with IntType 0 (untagged), which fits Wh (app: 51.4
 # kWh over 12 months); attr 6 is an untagged 0, a dryer has no water counter.
-W1 = Path(__file__).parent / "fixtures" / "wej885_dop2_1585.hex"
-D1 = Path(__file__).parent / "fixtures" / "tel785wp_dop2_1585.hex"
+W1 = fixture_bytes("wej885_dop2_1585.hex")
+D1 = fixture_bytes("tel785wp_dop2_1585.hex")
 # WCI660 washer (EK037, FW 04.05) from issue #67, about 2 minutes into a wash
 # and just after its end. Both totals are untagged (IntType 0). The run
 # settles the unit: the programme's own energy counter read 855 at the end
 # (a wash uses 0.855 kWh, not 855), and the lifetime total grew by exactly
 # that; water grew by 35 against the programme's 36 L.
-C1 = Path(__file__).parent / "fixtures" / "wci660_dop2_1585_running.hex"
-C2 = Path(__file__).parent / "fixtures" / "wci660_dop2_1585_program_ended.hex"
+C1 = fixture_bytes("wci660_dop2_1585_running.hex")
+C2 = fixture_bytes("wci660_dop2_1585_program_ended.hex")
 
 
 def test_wej885_washer_lifetime_totals() -> None:
-    ctx = _ctx(bytes.fromhex(W1.read_text().strip()))
+    ctx = _ctx(W1)
     assert ctx["lifetime_energy_wh"] == 114805
     assert ctx["lifetime_water_l"] == 9052
 
 
 def test_wci660_washer_untagged_totals() -> None:
-    running = _ctx(bytes.fromhex(C1.read_text().strip()))
-    ended = _ctx(bytes.fromhex(C2.read_text().strip()))
+    running = _ctx(C1)
+    ended = _ctx(C2)
     assert running["lifetime_energy_wh"] == 1904007
     assert running["lifetime_water_l"] == 93023
     assert ended["lifetime_energy_wh"] == 1904862
@@ -151,7 +147,7 @@ def test_wci660_washer_untagged_totals() -> None:
 
 
 def test_tel785wp_dryer_untagged_energy() -> None:
-    ctx = _ctx(bytes.fromhex(D1.read_text().strip()))
+    ctx = _ctx(D1)
     assert ctx["lifetime_energy_wh"] == 59868
     # An untagged 0 is a counter the appliance does not keep.
     assert ctx["lifetime_water_l"] is None

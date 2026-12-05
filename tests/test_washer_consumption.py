@@ -6,26 +6,20 @@ The two captures in fixtures/wmv960_washer.json come from a WMV960 WPS
 with the Miele app while it rose from 23 to 68 litres and energy went from
 1.4 to 1.5 kWh.
 """
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import sensor
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
 from custom_components.miele_lan.extended_state import (
     parse_dop1_washer_energy_kwh,
     parse_dop1_washer_water_litres,
 )
+from tests.support import fixture_json
 
-SAMPLES = json.loads(
-    (Path(__file__).parent / "fixtures/wmv960_washer.json").read_text()
-)
+SAMPLES = fixture_json("wmv960_washer.json")
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=lambda sample: sample["label"])
@@ -61,27 +55,21 @@ def test_sensor_descriptions_are_total_increasing_with_energy_and_water_classes(
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    # Production coordinator currently relies on HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator):
     def make(model="WMV960", device_type=MieleAppliance.WASHING_MACHINE, protocol_version=2):
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+        coord = new_coordinator(
             SimpleNamespace(route="test-washer", host="192.0.2.1"), "test-washer",
-        )
-        coord._data = MieleLanData(
+            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
             ident={
                 "tech_type": model,
                 "device_type": device_type,
                 "protocol_version": protocol_version,
             },
             state={"Status": 7, "ExtendedState": SAMPLES[1]["ExtendedState"]},
+            publish=True,
+            register="washer",
         )
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"test": {"coordinators": {"washer": coord}}}
-        return hass, coord
+        return coord.hass, coord
 
     return make
 

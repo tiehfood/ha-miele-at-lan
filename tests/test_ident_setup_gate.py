@@ -8,34 +8,25 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import fan
-from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
+from custom_components.miele_lan.const import MieleAppliance
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    # Production coordinator currently relies on HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
+def make_coordinator(new_coordinator, monkeypatch):
     # Patches never actually wait — this test suite must not take real seconds.
     monkeypatch.setattr("asyncio.sleep", AsyncMock())
 
     def make(ident: dict | None = None):
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass, SimpleNamespace(entry_id="test"),
+        coord = new_coordinator(
             SimpleNamespace(route="test-hood", host="192.0.2.1"), "test-hood",
-        )
-        coord._data = MieleLanData(
             ident=ident if ident is not None else {},
             state={"VentilationStep": 2},
+            publish=True,
+            register="hood",
         )
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"test": {"coordinators": {"hood": coord}}}
-        return hass, coord
+        return coord.hass, coord
 
     return make
 

@@ -1,13 +1,7 @@
 """Pure-Python tests for the GLOBAL_USER_REQ payload builder. No HA / network."""
 
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.api import build_user_request_payload  # noqa: E402
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.api import build_user_request_payload
+from custom_components.miele_lan.const import (
     OPCODE_LIGHT_OFF,
     OPCODE_LIGHT_ON,
     OPCODE_SWITCH_OFF,

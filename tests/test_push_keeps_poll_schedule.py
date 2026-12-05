@@ -10,32 +10,27 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan.const import MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator
 from custom_components.miele_lan.push_listener import PushEvent
 
 FAB = "000000000001"
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-    return lambda: _coordinator(tmp_path)
+def make_coordinator(new_coordinator):
+    def make():
+        client = SimpleNamespace(raw=None, wake=AsyncMock(return_value={}))
+        coord = new_coordinator(
+            client, FAB,
+            ident={"device_type": int(MieleAppliance.DISHWASHER)},
+            state={"Status": 5},
+            publish=True,
+        )
+        coord.update_interval = timedelta(seconds=60)
+        return coord
 
-
-def _coordinator(tmp_path) -> MieleLanCoordinator:
-    client = SimpleNamespace(raw=None, wake=AsyncMock(return_value={}))
-    coord = MieleLanCoordinator(
-        HomeAssistant(str(tmp_path)), SimpleNamespace(entry_id="test"), client, FAB
-    )
-    coord._data.ident = {"device_type": int(MieleAppliance.DISHWASHER)}
-    coord._data.state = {"Status": 5}
-    coord.data = coord._data
-    coord.update_interval = timedelta(seconds=60)
-    return coord
+    return make
 
 
 def _push(content: dict) -> PushEvent:

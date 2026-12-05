@@ -22,6 +22,7 @@ from custom_components.miele_lan.api import (
 )
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
 from custom_components.miele_lan.number import MieleLanTargetTemperatureNumber
+from tests.support import ScriptedTransport
 
 FAB = "000000000000"
 SELECT_URL = f"/Devices/{FAB}/DOP2/2/1577?idx1=0&idx2=0"
@@ -59,18 +60,6 @@ def test_temperature_is_a_u16_in_hundredths_of_a_degree() -> None:
 
 # --- client ------------------------------------------------------------------
 
-class _Raw:
-    def __init__(self, answer: Any) -> None:
-        self.answer = answer
-        self.calls: list[tuple] = []
-
-    async def _request_bytes(self, method: str, resource: str, **kwargs: Any):
-        self.calls.append((method, resource, kwargs.get("body")))
-        if isinstance(self.answer, Exception):
-            raise self.answer
-        return self.answer
-
-
 def _refused(status: int, error_code: int | None = None) -> ResponseError:
     err = ResponseError(status, "refused")
     err.error_code = error_code
@@ -78,26 +67,26 @@ def _refused(status: int, error_code: int | None = None) -> ResponseError:
 
 
 def test_client_writes_the_temperature_parameter() -> None:
-    raw = _Raw((204, b""))
+    raw = ScriptedTransport((204, b""))
     asyncio.run(MieleLanClient(raw, route=FAB).set_target_temperature(13, 180))
     assert raw.calls == [("PUT", SELECT_URL, TEMPERATURE_WRITE)]
 
 
 def test_out_of_range_temperature_is_named() -> None:
-    client = MieleLanClient(_Raw(_refused(500, 29270)), route=FAB)
+    client = MieleLanClient(ScriptedTransport(_refused(500, 29270)), route=FAB)
     with pytest.raises(HomeAssistantError, match="outside the range"):
         asyncio.run(client.set_target_temperature(13, 300))
 
 
 @pytest.mark.parametrize("error_code", [None, 29265])
 def test_other_500s_keep_the_general_message(error_code) -> None:
-    client = MieleLanClient(_Raw(_refused(500, error_code)), route=FAB)
+    client = MieleLanClient(ScriptedTransport(_refused(500, error_code)), route=FAB)
     with pytest.raises(HomeAssistantError, match=r"rejected the command \(HTTP 500\)"):
         asyncio.run(client.set_target_temperature(13, 180))
 
 
 def test_refused_write_names_remote_control() -> None:
-    client = MieleLanClient(_Raw(_refused(403)), route=FAB)
+    client = MieleLanClient(ScriptedTransport(_refused(403)), route=FAB)
     with pytest.raises(HomeAssistantError, match="Remote control was refused"):
         asyncio.run(client.set_target_temperature(13, 180))
 

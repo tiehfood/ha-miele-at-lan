@@ -5,20 +5,12 @@ Fixture captured live from a G7655 (XKM EK057S, FW 09.14, protocolVersion 4) via
 PowerDisk 72 %, salt 77 %, rinse aid 89 % for the same machine.
 """
 
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.dop2 import parse_global_device_context  # noqa: E402
-
-FIXTURE = Path(__file__).parent / "fixtures" / "g7655_dop2_1585.hex"
+from custom_components.miele_lan.dop2 import parse_global_device_context
+from tests.support import fixture_bytes
 
 
 def _load_fixture() -> bytes:
-    content = FIXTURE.read_text()
-    return bytes.fromhex(content.replace("\n", " ").replace(" ", ""))
+    return fixture_bytes("g7655_dop2_1585.hex")
 
 
 def test_autodos_container_decoded() -> None:

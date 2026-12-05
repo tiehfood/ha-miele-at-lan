@@ -4,37 +4,35 @@ Since washers and dryers are no longer woken for DOP2 2/1585 (#65, #69), one
 asleep at HA start has no device context at platform setup. Its TwinDos and
 Wash2Dry entities must still appear when the leaf first answers.
 """
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import binary_sensor as binary_sensor_mod
 from custom_components.miele_lan import sensor as sensor_mod
-from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator
+from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.dop2 import parse_global_device_context
+from tests.support import fixture_bytes
 
 FAB = "000000000001"
-WTW870 = bytes.fromhex((Path(__file__).parent / "fixtures" / "wtw870_dop2_1585.hex").read_text().strip())
+WTW870 = fixture_bytes("wtw870_dop2_1585.hex")
 
 
 @pytest.fixture
-def setup(tmp_path, monkeypatch):
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def setup(new_coordinator):
     async def run(device_context: dict | None = None):
         client = SimpleNamespace(raw=None, wake=AsyncMock(return_value={}), route=FAB)
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(hass, SimpleNamespace(entry_id="e"), client, FAB)
-        coord._data.ident = {"device_type": int(MieleAppliance.WASHING_MACHINE)}
-        coord._data.state = {"Status": 1}
-        coord._data.device_context = device_context or {}
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"e": {"coordinators": {FAB: coord}}}
+        coord = new_coordinator(
+            client, FAB,
+            entry=SimpleNamespace(entry_id="e"),
+            ident={"device_type": int(MieleAppliance.WASHING_MACHINE)},
+            state={"Status": 1},
+            device_context=device_context or {},
+            publish=True,
+            register=FAB,
+        )
+        hass = coord.hass
         unloads = []
         entry = SimpleNamespace(entry_id="e", async_on_unload=unloads.append)
         added = []

@@ -5,7 +5,6 @@ The fixture is a G7655's 2/1577 read (XKM EK057S, FW 09.14) with Intensive
 and attr 3 SelectionType, the same as the app's laundry SelectProgramAction.
 """
 import struct
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -19,10 +18,9 @@ from custom_components.miele_lan.services import (
     SELECT_PROGRAM_SCHEMA,
     _select_program,
 )
+from tests.support import ScriptedTransport, fixture_bytes
 
-READ = bytes.fromhex(
-    (Path(__file__).parent / "fixtures" / "g7655_dop2_1577_intensive.hex").read_text().strip()
-)
+READ = fixture_bytes("g7655_dop2_1577_intensive.hex")
 ECO = 200
 INTENSIVE = 205
 
@@ -83,17 +81,7 @@ def test_schema() -> None:
     assert data[ATTR_PROGRAM_ID] == 200
 
 
-class _Raw:
-    def __init__(self, answers: list[tuple[int, bytes]]) -> None:
-        self.answers = list(answers)
-        self.requests: list[tuple[str, str, bytes | None]] = []
-
-    async def _request_bytes(self, method: str, resource: str, *, body=None, **kwargs):
-        self.requests.append((method, resource, body))
-        return self.answers.pop(0)
-
-
-def _coordinator(raw: _Raw, status: int | None = 2):
+def _coordinator(raw: ScriptedTransport, status: int | None = 2):
     return SimpleNamespace(
         fab="000000000001",
         client=SimpleNamespace(raw=raw),
@@ -104,14 +92,14 @@ def _coordinator(raw: _Raw, status: int | None = 2):
 @pytest.mark.asyncio
 async def test_select_program_reads_writes_and_reads_back() -> None:
     after = build_program_select_payload(READ, ECO)
-    raw = _Raw([(200, READ), (200, b""), (200, after)])
+    raw = ScriptedTransport([(200, READ), (200, b""), (200, after)])
     result = await _select_program(_coordinator(raw), ECO)
 
     resource = "/Devices/000000000001/DOP2/2/1577?idx1=0&idx2=0"
-    assert [(m, r) for m, r, _ in raw.requests] == [
+    assert [(m, r) for m, r, _ in raw.calls] == [
         ("GET", resource), ("PUT", resource), ("GET", resource),
     ]
-    assert raw.requests[1][2] == after
+    assert raw.calls[1][2] == after
     assert result["program_id_before"] == INTENSIVE
     assert result["status"] == 200
     assert result["program_id_after"] == ECO
@@ -119,7 +107,7 @@ async def test_select_program_reads_writes_and_reads_back() -> None:
 
 @pytest.mark.asyncio
 async def test_select_program_reports_a_refused_write() -> None:
-    raw = _Raw([(200, READ), (403, b""), (200, READ)])
+    raw = ScriptedTransport([(200, READ), (403, b""), (200, READ)])
     result = await _select_program(_coordinator(raw), ECO)
     assert result["status"] == 403
     assert result["program_id_after"] == INTENSIVE
@@ -129,17 +117,17 @@ async def test_select_program_reports_a_refused_write() -> None:
 async def test_select_program_never_writes_without_a_read() -> None:
     from homeassistant.exceptions import HomeAssistantError
 
-    raw = _Raw([(500, b"")])
+    raw = ScriptedTransport([(500, b"")])
     with pytest.raises(HomeAssistantError, match="HTTP 500"):
         await _select_program(_coordinator(raw), ECO)
-    assert [m for m, _, _ in raw.requests] == ["GET"]
+    assert [m for m, _, _ in raw.calls] == ["GET"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [2, 3])
 async def test_select_program_writes_while_on_or_programmed(status: int) -> None:
     after = build_program_select_payload(READ, ECO)
-    raw = _Raw([(200, READ), (200, b""), (200, after)])
+    raw = ScriptedTransport([(200, READ), (200, b""), (200, after)])
     result = await _select_program(_coordinator(raw, status), ECO)
     assert result["program_id_after"] == ECO
 
@@ -149,8 +137,8 @@ async def test_select_program_writes_while_on_or_programmed(status: int) -> None
 async def test_select_program_touches_nothing_in_any_other_status(status) -> None:
     from homeassistant.exceptions import HomeAssistantError
 
-    raw = _Raw([(200, READ)])
+    raw = ScriptedTransport([(200, READ)])
     with pytest.raises(HomeAssistantError, match="nothing was written"):
         await _select_program(_coordinator(raw, status), ECO)
-    assert raw.requests == []
+    assert raw.calls == []
 

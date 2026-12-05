@@ -5,18 +5,15 @@ firmware 02.72) heating to 30 C and then to 100 C. The values matched the
 Miele app on the way up and at the 100 C target, and /State.Temperature
 stayed at the -32768 sentinel the whole time.
 """
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.miele_lan.extended_state import parse_h6800bmx_cavity_temperature
 from custom_components.miele_lan.sensor import SENSOR_TYPES, _oven_cavity_temperature
+from tests.support import fixture_json
 
-SAMPLES = json.loads(
-    (Path(__file__).parent / "fixtures/h6800bmx_oven.json").read_text()
-)
+SAMPLES = fixture_json("h6800bmx_oven.json")
 SENTINEL_TEMPERATURE = [-32768, -32768, -32768]
 
 

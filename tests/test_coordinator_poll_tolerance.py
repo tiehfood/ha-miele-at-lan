@@ -4,14 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 from asyncmiele.exceptions.network import NetworkConnectionError, NetworkTimeoutError
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.miele_lan.coordinator import (
     POLL_FAILURE_TOLERANCE,
-    MieleLanCoordinator,
-    MieleLanData,
     UpdateFailedUnreachable,
 )
 
@@ -30,20 +26,10 @@ class _ScriptedClient:
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    # DataUpdateCoordinator reads HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator):
     def make(outcomes: list):
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass,
-            SimpleNamespace(entry_id="test"),
-            _ScriptedClient(outcomes),
-            "test-fridge",
-        )
+        coord = new_coordinator(_ScriptedClient(outcomes), "test-fridge", state={"status": 5})
         # Pre-load ident so polls touch only get_state().
-        coord._data = MieleLanData(state={"status": 5})
         coord._ident_loaded = True
         return coord
 

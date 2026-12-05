@@ -4,40 +4,31 @@ A washer or dishwasher that is switched off reports an empty ExtendedState.
 Without the memory the sensors turned unknown and the Energy dashboard
 reported an error for them for most of the day.
 """
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import sensor
-from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
+from custom_components.miele_lan.const import MieleAppliance
+from tests.support import fixture_json
 
-SAMPLES = json.loads((Path(__file__).parent / "fixtures/g6992_dishwasher.json").read_text())
+SAMPLES = fixture_json("g6992_dishwasher.json")
 RUNNING = SAMPLES[5]["ExtendedState"]  # 0.5 kWh and 3.8 l
 ZERO = SAMPLES[0]["ExtendedState"]
 
 
 @pytest.fixture
-def make_entities(tmp_path, monkeypatch):
-    # Production coordinator currently relies on HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_entities(new_coordinator):
     def make():
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+        coord = new_coordinator(
             SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
-        )
-        coord._data = MieleLanData(
+            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
             ident={"tech_type": "G6992", "device_type": MieleAppliance.DISHWASHER},
             state={"Status": 5, "ExtendedState": RUNNING},
+            publish=True,
+            register="dish",
         )
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"test": {"coordinators": {"dish": coord}}}
+        hass = coord.hass
 
         async def build():
             out = []

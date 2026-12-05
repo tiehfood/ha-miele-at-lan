@@ -11,18 +11,16 @@ actually asked for, the way a real mDNS browse behaves.
 
 import asyncio
 import json
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan import enrollment as enrollment_mod  # noqa: E402
-from custom_components.miele_lan.const import MIELE_SERVICE_TYPES  # noqa: E402
-from custom_components.miele_lan.enrollment import (  # noqa: E402
+from custom_components.miele_lan import enrollment as enrollment_mod
+from custom_components.miele_lan.const import MIELE_SERVICE_TYPES
+from custom_components.miele_lan.enrollment import (
     mdns_discover_household,
     mdns_household_ids,
 )
+
+ROOT = Path(__file__).resolve().parent.parent
 
 GROUP = "0123456789ABCDEF"
 HOME = "_mieleathome._tcp.local."

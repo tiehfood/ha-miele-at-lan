@@ -13,25 +13,20 @@ client reports scripted statuses, and the real
 
 import asyncio
 import importlib.util
-import sys
 import time
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+import custom_components.miele_lan.coordinator as coordinator_mod
+from custom_components.miele_lan.api import ActionRejectedError
+from custom_components.miele_lan.const import MieleAppliance
+from homeassistant.exceptions import HomeAssistantError
+from custom_components.miele_lan.coordinator import DEVICE_CONTEXT_MAX_MISS_CYCLES
+from tests.support import fixture_bytes
 
-import custom_components.miele_lan.coordinator as coordinator_mod  # noqa: E402
-from custom_components.miele_lan.api import ActionRejectedError  # noqa: E402
-from custom_components.miele_lan.const import MieleAppliance  # noqa: E402
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
-from custom_components.miele_lan.coordinator import DEVICE_CONTEXT_MAX_MISS_CYCLES  # noqa: E402
-
-FIXTURE = Path(__file__).parent / "fixtures" / "g7655_dop2_1585.hex"
-LEAF_URL_BODY = (200, bytes.fromhex(FIXTURE.read_text().replace("\n", "")))
+LEAF_URL_BODY = (200, fixture_bytes("g7655_dop2_1585.hex"))
 
 
 class _StubRaw:

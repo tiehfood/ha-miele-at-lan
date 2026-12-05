@@ -5,19 +5,14 @@ tests pin how setup schedules the per-appliance work, not what that work does.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 from types import MappingProxyType
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-import custom_components.miele_lan as miele_lan  # noqa: E402
-from custom_components.miele_lan.enrollment import (  # noqa: E402
+import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment import (
     EnrolledDevice,
     EnrollmentResult,
 )
-from homeassistant.exceptions import ConfigEntryNotReady  # noqa: E402
+from homeassistant.exceptions import ConfigEntryNotReady
 
 WASHER = "000100000001"
 DRYER = "000100000002"

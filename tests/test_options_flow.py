@@ -7,14 +7,9 @@ helpers exercised in isolation by `test_options_validation.py`.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.config_flow import MieleLanOptionsFlow  # noqa: E402
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.config_flow import MieleLanOptionsFlow
+from custom_components.miele_lan.const import (
     CONF_ADVERTISE_ADDRESS,
     CONF_DEVICES,
     CONF_PUSH_UPDATES,

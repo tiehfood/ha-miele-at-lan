@@ -4,22 +4,16 @@ The hex strings asserted here are the ones the appliance actually accepts, so
 they double as a record of the wire format documented in const.py.
 """
 
-import sys
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.api import (  # noqa: E402
+from custom_components.miele_lan.api import (
     build_dop1_fan_level_request,
     build_dop1_main_light_request,
     build_dop1_run_on_time_request,
     build_dop1_setting_pf_read_request,
     parse_dop1_setting_pf_value,
 )
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
     RUN_ON_TIME_MINUTES,
 )

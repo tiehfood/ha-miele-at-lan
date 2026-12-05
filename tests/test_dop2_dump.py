@@ -4,16 +4,12 @@ No live HA core object needed: dop2_dump.py has zero HA imports, and
 voluptuous schema validation runs standalone.
 """
 
-import sys
 from pathlib import Path
 
 import pytest
 import voluptuous as vol
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.dop2_dump import (  # noqa: E402
+from custom_components.miele_lan.dop2_dump import (
     ANY_HTTP_STATUS,
     REST_RESOURCE_SUGGESTIONS,
     build_dop2_resource,
@@ -21,7 +17,7 @@ from custom_components.miele_lan.dop2_dump import (  # noqa: E402
     bytes_to_hex,
     rest_resource_name,
 )
-from custom_components.miele_lan.services import (  # noqa: E402
+from custom_components.miele_lan.services import (
     ATTR_ATTRIBUTE,
     ATTR_DEVICE_ID,
     ATTR_IDX1,
@@ -31,6 +27,8 @@ from custom_components.miele_lan.services import (  # noqa: E402
     DUMP_DOP2_LEAF_SCHEMA,
     DUMP_REST_RESOURCE_SCHEMA,
 )
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 # ------------------------------------------------------------- resource path

@@ -6,15 +6,13 @@ confirmed by the reporter against the panel. g7310_dop2_196.hex is
 GLOBAL_CS_DeviceContext (2/196) from issue #15.
 """
 import struct
-from pathlib import Path
 
 from custom_components.miele_lan.dop2 import _walk_fields
-
-FIXTURES = Path(__file__).parent / "fixtures"
+from tests.support import fixture_bytes
 
 
 def _walk(name: str):
-    buf = bytes.fromhex((FIXTURES / name).read_text().strip())
+    buf = fixture_bytes(name)
     fields, end = _walk_fields(buf, 12, struct.unpack_from(">H", buf, 10)[0])
     return buf, fields, end
 

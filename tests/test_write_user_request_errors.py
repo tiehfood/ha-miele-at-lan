@@ -4,43 +4,23 @@ No HA, no network — the underlying client is a stub that raises ResponseError.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from asyncmiele.exceptions.network import (  # noqa: E402
+from asyncmiele.exceptions.network import (
     NetworkConnectionError,
     NetworkTimeoutError,
     ResponseError,
 )
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.miele_lan.api import MieleLanClient  # noqa: E402
-from custom_components.miele_lan.const import OPCODE_SWITCH_OFF  # noqa: E402
-
-
-class _StubRawClient:
-    def __init__(self, status_code: int) -> None:
-        self._status_code = status_code
-
-    async def _request_bytes(self, *args, **kwargs):
-        raise ResponseError(self._status_code, "stub failure")
-
-
-class _RaisingRawClient:
-    def __init__(self, exc: Exception) -> None:
-        self._exc = exc
-
-    async def _request_bytes(self, *args, **kwargs):
-        raise self._exc
+from custom_components.miele_lan.api import MieleLanClient
+from custom_components.miele_lan.const import OPCODE_SWITCH_OFF
+from tests.support import ScriptedTransport
 
 
 def _write_user_request(status_code: int) -> str:
-    client = MieleLanClient(_StubRawClient(status_code), route="000000000000")
+    client = MieleLanClient(ScriptedTransport(ResponseError(status_code, "stub failure")), route="000000000000")
     with pytest.raises(HomeAssistantError) as exc_info:
         asyncio.run(client.write_user_request(OPCODE_SWITCH_OFF))
     return str(exc_info.value)
@@ -70,7 +50,7 @@ def test_other_status_reports_generic_failure() -> None:
 
 def test_network_timeout_reports_readable_error() -> None:
     client = MieleLanClient(
-        _RaisingRawClient(NetworkTimeoutError("timed out")), route="000000000000"
+        ScriptedTransport(NetworkTimeoutError("timed out")), route="000000000000"
     )
     with pytest.raises(HomeAssistantError) as exc_info:
         asyncio.run(client.write_user_request(OPCODE_SWITCH_OFF))
@@ -79,7 +59,7 @@ def test_network_timeout_reports_readable_error() -> None:
 
 def test_network_connection_error_reports_readable_error() -> None:
     client = MieleLanClient(
-        _RaisingRawClient(NetworkConnectionError("refused")), route="000000000000"
+        ScriptedTransport(NetworkConnectionError("refused")), route="000000000000"
     )
     with pytest.raises(HomeAssistantError) as exc_info:
         asyncio.run(client.write_user_request(OPCODE_SWITCH_OFF))

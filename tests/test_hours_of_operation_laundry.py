@@ -17,8 +17,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from asyncmiele.exceptions.network import ResponseError
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan.const import LAUNDRY_FAMILY, OVEN_FAMILY, MieleAppliance
 from custom_components.miele_lan.coordinator import MieleLanCoordinator
@@ -95,18 +93,12 @@ class _Raw:
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator):
     def make(device_type: MieleAppliance, raw: _Raw) -> MieleLanCoordinator:
-        coord = MieleLanCoordinator(
-            HomeAssistant(str(tmp_path)),
-            SimpleNamespace(entry_id="test"),
+        return new_coordinator(
             SimpleNamespace(raw=raw, wake=AsyncMock(return_value={})),
-            "000000000001",
+            ident={"device_type": int(device_type)},
         )
-        coord._data.ident = {"device_type": int(device_type)}
-        return coord
 
     return make
 

@@ -9,22 +9,17 @@ device 009990000012" — itself.
 """
 
 import asyncio
-import sys
 from ipaddress import ip_address
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo  # noqa: E402
-
-from custom_components.miele_lan.config_flow import MieleLanConfigFlow  # noqa: E402
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.config_flow import MieleLanConfigFlow
+from custom_components.miele_lan.const import (
     CONF_DEVICES,
     CONF_GROUP_ID,
     CONF_HA_FAB,
 )
-from custom_components.miele_lan.push_listener import DEFAULT_DEVICE_TYPE  # noqa: E402
+from custom_components.miele_lan.push_listener import DEFAULT_DEVICE_TYPE
 
 GROUP = "0123456789ABCDEF"
 HA_FAB = "000999000001"

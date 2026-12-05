@@ -8,23 +8,18 @@ the mDNS discovery browse (`exclude_ip=`), stubbing only the network edges
 """
 
 import asyncio
-import sys
-from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-import custom_components.miele_lan as miele_lan  # noqa: E402
-from custom_components.miele_lan.enrollment import EnrollmentResult  # noqa: E402
-from custom_components.miele_lan import push_listener as push_listener_mod  # noqa: E402
-from custom_components.miele_lan.push_listener import (  # noqa: E402
+import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment import EnrollmentResult
+from custom_components.miele_lan import push_listener as push_listener_mod
+from custom_components.miele_lan.push_listener import (
     detect_lan_ip_toward,
     resolve_advertise_ip,
 )
-from homeassistant.exceptions import ConfigEntryNotReady  # noqa: E402
+from homeassistant.exceptions import ConfigEntryNotReady
 
 DETECTED_IP = "203.0.113.5"
 CONFIGURED_IP = "192.0.2.50"

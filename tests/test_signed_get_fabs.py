@@ -6,12 +6,8 @@ A single short attempt used to turn "key is fine, appliance asleep" into
 
 import asyncio
 import logging
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from custom_components.miele_lan import enrollment as enrollment_mod  # noqa: E402
+from custom_components.miele_lan import enrollment as enrollment_mod
 
 
 def _fake_client(outcomes: list):

@@ -7,15 +7,10 @@ as the sum of those waits; these tests pin the concurrent behaviour.
 
 import asyncio
 import logging
-import sys
 import time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan import enrollment as enrollment_mod  # noqa: E402
-from custom_components.miele_lan.enrollment import (  # noqa: E402
+from custom_components.miele_lan import enrollment as enrollment_mod
+from custom_components.miele_lan.enrollment import (
     DeviceIpResolver,
     EnrolledDevice,
     FailedDevice,

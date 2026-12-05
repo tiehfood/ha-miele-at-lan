@@ -7,45 +7,27 @@ precondition logic, which must be usable without a device or a coordinator.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from asyncmiele.exceptions.network import (  # noqa: E402
+from asyncmiele.exceptions.network import (
     NetworkConnectionError,
     NetworkTimeoutError,
     ResponseError,
 )
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.miele_lan.api import (  # noqa: E402
+from custom_components.miele_lan.api import (
     MieleLanClient,
     check_process_action_precondition,
 )
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.const import (
     PROCESS_ACTION_PAUSE,
     PROCESS_ACTION_START,
     PROCESS_ACTION_STOP,
     MieleAppliance,
 )
-
-
-class _RecordingRawClient:
-    """Stub replacing the asyncmiele MieleClient underneath MieleLanClient."""
-
-    def __init__(self, *, raise_status: int | None = None) -> None:
-        self.calls: list[tuple[str, str, object]] = []
-        self._raise_status = raise_status
-
-    async def _request_bytes(self, method, resource, *, body=None, allowed_status=(200,)):
-        self.calls.append((method, resource, body))
-        if self._raise_status is not None:
-            raise ResponseError(self._raise_status, "stub failure")
-        return 200, b""
+from tests.support import ScriptedTransport
 
 
 def _run(coro):
@@ -64,7 +46,7 @@ def _run(coro):
     ],
 )
 def test_process_action_sends_correct_put_state(method_name: str, expected_action: int) -> None:
-    stub = _RecordingRawClient()
+    stub = ScriptedTransport()
     client = MieleLanClient(stub, route="000000000000")
     _run(getattr(client, method_name)())
     assert len(stub.calls) == 1
@@ -80,7 +62,7 @@ def test_resume_sends_start_not_supercooling() -> None:
     GLOBAL_USER_REQ_START_SUPERCOOLING (a fridge feature), not Resume. The
     app resumes a paused programme by resending Start (1).
     """
-    stub = _RecordingRawClient()
+    stub = ScriptedTransport()
     client = MieleLanClient(stub, route="000000000000")
     _run(client.resume_process())
     _, _, body = stub.calls[0]
@@ -94,7 +76,7 @@ def test_refusal_is_not_swallowed_as_success() -> None:
     refused Start/Stop as silent success is the exact misleading-error
     pattern issue #16 already cost a reporter an afternoon on.
     """
-    stub = _RecordingRawClient(raise_status=400)
+    stub = ScriptedTransport(ResponseError(400, "stub failure"))
     client = MieleLanClient(stub, route="000000000000")
     with pytest.raises(HomeAssistantError) as exc_info:
         _run(client.start_process())
@@ -102,7 +84,7 @@ def test_refusal_is_not_swallowed_as_success() -> None:
 
 
 def test_500_does_not_assert_a_specific_cause() -> None:
-    stub = _RecordingRawClient(raise_status=500)
+    stub = ScriptedTransport(ResponseError(500, "stub failure"))
     client = MieleLanClient(stub, route="000000000000")
     with pytest.raises(HomeAssistantError) as exc_info:
         _run(client.stop_process())
@@ -112,16 +94,8 @@ def test_500_does_not_assert_a_specific_cause() -> None:
     assert "panel" not in message.lower()
 
 
-class _RaisingRawClient:
-    def __init__(self, exc: Exception) -> None:
-        self._exc = exc
-
-    async def _request_bytes(self, *args, **kwargs):
-        raise self._exc
-
-
 def test_timeout_reports_readable_error() -> None:
-    stub = _RaisingRawClient(NetworkTimeoutError("timed out"))
+    stub = ScriptedTransport(NetworkTimeoutError("timed out"))
     client = MieleLanClient(stub, route="000000000000")
     with pytest.raises(HomeAssistantError) as exc_info:
         _run(client.start_process())
@@ -129,7 +103,7 @@ def test_timeout_reports_readable_error() -> None:
 
 
 def test_connection_error_reports_readable_error() -> None:
-    stub = _RaisingRawClient(NetworkConnectionError("refused"))
+    stub = ScriptedTransport(NetworkConnectionError("refused"))
     client = MieleLanClient(stub, route="000000000000")
     with pytest.raises(HomeAssistantError) as exc_info:
         _run(client.stop_process())
@@ -300,7 +274,7 @@ def test_oven_gets_no_process_action_precondition() -> None:
 # --- client wiring of the precondition ---------------------------------------
 
 def test_client_blocks_locally_without_a_network_call() -> None:
-    stub = _RecordingRawClient()
+    stub = ScriptedTransport()
     client = MieleLanClient(stub, route="000000000000")
     state = {"RemoteEnable": [0, 0, 0], "Status": 4}
     with pytest.raises(HomeAssistantError):
@@ -309,14 +283,14 @@ def test_client_blocks_locally_without_a_network_call() -> None:
 
 
 def test_client_proceeds_when_precondition_state_is_missing() -> None:
-    stub = _RecordingRawClient()
+    stub = ScriptedTransport()
     client = MieleLanClient(stub, route="000000000000")
     _run(client.start_process(device_type=MieleAppliance.WASHING_MACHINE, precondition_state=None))
     assert len(stub.calls) == 1
 
 
 def test_client_proceeds_when_device_type_is_missing() -> None:
-    stub = _RecordingRawClient()
+    stub = ScriptedTransport()
     client = MieleLanClient(stub, route="000000000000")
     state = {"RemoteEnable": [0, 0, 0], "Status": 4}
     _run(client.start_process(device_type=None, precondition_state=state))

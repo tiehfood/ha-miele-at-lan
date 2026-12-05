@@ -22,6 +22,7 @@ from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.coordinator import PROGRAM_LIST_MAX_MISSES
 from custom_components.miele_lan.dop2 import _walk_fields, parse_program_list
 from custom_components.miele_lan.select import MieleLanProgramSelect, program_option
+from tests.support import ScriptedTransport
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAB = "000000000000"
@@ -64,22 +65,9 @@ def test_every_g7655_programme_has_a_name() -> None:
 
 # --- coordinator: read 2/1584 once, only right after 2/1585 answered ---------
 
-class _Raw:
-    def __init__(self, answers: list[Any]) -> None:
-        self.answers = list(answers)
-        self.resources: list[str] = []
-
-    async def _request_bytes(self, method: str, resource: str, **kwargs: Any):
-        self.resources.append(resource)
-        answer = self.answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-
 def _coordinator(answers: list[Any], device_type=MieleAppliance.DISHWASHER, fresh=True):
     coord = coordinator_mod.MieleLanCoordinator.__new__(coordinator_mod.MieleLanCoordinator)
-    coord.client = SimpleNamespace(raw=_Raw(answers))
+    coord.client = SimpleNamespace(raw=ScriptedTransport(answers))
     coord.fab = FAB
     coord._data = coordinator_mod.MieleLanData()
     coord._data.ident = {"device_type": int(device_type)}
@@ -144,7 +132,7 @@ def test_store_device_context_marks_the_poll_fresh() -> None:
 # --- client.select_program ---------------------------------------------------
 
 def _client(answers: list[Any]) -> MieleLanClient:
-    return MieleLanClient(_Raw(answers), route=FAB)
+    return MieleLanClient(ScriptedTransport(answers), route=FAB)
 
 
 def _prog_id(payload: bytes) -> int:
@@ -155,7 +143,7 @@ def _prog_id(payload: bytes) -> int:
 def test_select_writes_the_patched_read_back() -> None:
     calls: list[tuple] = []
 
-    class _Recorder(_Raw):
+    class _Recorder(ScriptedTransport):
         async def _request_bytes(self, method, resource, **kwargs):
             calls.append((method, resource, kwargs.get("body")))
             return await super()._request_bytes(method, resource, **kwargs)

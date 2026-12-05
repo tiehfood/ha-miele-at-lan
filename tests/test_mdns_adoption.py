@@ -7,20 +7,15 @@ touching HA's config-entry machinery.
 
 import asyncio
 import logging
-import sys
 import time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan import _merge_mdns_adoptions  # noqa: E402
-from custom_components.miele_lan import enrollment as enrollment_mod  # noqa: E402
-from custom_components.miele_lan.enrollment import (  # noqa: E402
+from custom_components.miele_lan import _merge_mdns_adoptions
+from custom_components.miele_lan import enrollment as enrollment_mod
+from custom_components.miele_lan.enrollment import (
     enroll_all,
     mdns_discover_household,
 )
-from custom_components.miele_lan.push_listener import DEFAULT_DEVICE_TYPE  # noqa: E402
+from custom_components.miele_lan.push_listener import DEFAULT_DEVICE_TYPE
 
 FAB_LISTED = "000000000001"
 FAB_LISTED_LEGACY_KEY = "000000000002"

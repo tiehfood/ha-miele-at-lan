@@ -5,17 +5,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import fan, sensor
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
+from custom_components.miele_lan.coordinator import MieleLanData
 from custom_components.miele_lan.extended_state import parse_kmda7876_extractor_speed
+from tests.support import fixture_json
 
-SAMPLES = json.loads(
-    (Path(__file__).parent / "fixtures/kmda7876_extractor.json").read_text()
-)
+SAMPLES = fixture_json("kmda7876_extractor.json")
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=lambda sample: sample["label"])
@@ -35,23 +32,16 @@ def test_unobserved_speed_is_not_misreported_as_off():
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    # Production coordinator currently relies on HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator):
     def make(model="KMDA7876", device_type=MieleAppliance.HOB_INDUCTION):
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass, SimpleNamespace(entry_id="test"),
+        coord = new_coordinator(
             SimpleNamespace(route="test-hob", host="192.0.2.1"), "test-hob",
-        )
-        coord._data = MieleLanData(
             ident={"tech_type": model, "device_type": device_type},
             state={"Status": 1, "ExtendedState": SAMPLES[0]["ExtendedState"]},
+            publish=True,
+            register="hob",
         )
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"test": {"coordinators": {"hob": coord}}}
-        return hass, coord
+        return coord.hass, coord
 
     return make
 

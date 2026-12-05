@@ -6,13 +6,7 @@ need no Home Assistant. `button.BUTTONS` itself imports
 instance — same reasoning as test_switch_power_gate.py, just one layer up.
 """
 
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.const import (
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
     LAUNDRY_FAMILY,

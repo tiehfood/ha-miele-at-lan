@@ -12,8 +12,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan import event as event_mod
@@ -25,8 +23,8 @@ from custom_components.miele_lan.const import (
     MieleAppliance,
     notification_key,
 )
-from custom_components.miele_lan.coordinator import MieleLanCoordinator
 from custom_components.miele_lan.dop2 import Notifications, parse_notifications
+from tests.support import ScriptedTransport
 
 FAB = "000000000001"
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "miele_lan"
@@ -140,19 +138,6 @@ def test_every_notification_has_a_text(file: str) -> None:
 
 # --- coordinator -------------------------------------------------------------
 
-class _Raw:
-    def __init__(self, answers: list) -> None:
-        self.answers = list(answers)
-        self.resources: list[str] = []
-
-    async def _request_bytes(self, method: str, resource: str, **kwargs):
-        self.resources.append(resource)
-        answer = self.answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-
 @pytest.fixture
 def clock(monkeypatch):
     now = {"t": 1000.0}
@@ -161,18 +146,18 @@ def clock(monkeypatch):
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch, clock):
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator, clock):
     def make(answers: list, device_type: MieleAppliance = MieleAppliance.DISHWASHER, status=5):
-        client = SimpleNamespace(raw=_Raw(answers), wake=AsyncMock(return_value={}), route=FAB)
-        coord = MieleLanCoordinator(
-            HomeAssistant(str(tmp_path)), SimpleNamespace(entry_id="e"), client, FAB
+        client = SimpleNamespace(
+            raw=ScriptedTransport(answers), wake=AsyncMock(return_value={}), route=FAB
         )
-        coord._data.ident = {"device_type": int(device_type)}
-        coord._data.state = {"Status": status}
-        coord.data = coord._data
-        return coord
+        return new_coordinator(
+            client, FAB,
+            entry=SimpleNamespace(entry_id="e"),
+            ident={"device_type": int(device_type)},
+            state={"Status": status},
+            publish=True,
+        )
 
     return make
 

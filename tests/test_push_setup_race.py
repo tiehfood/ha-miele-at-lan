@@ -6,13 +6,8 @@ without touching HA's config-entry machinery.
 """
 
 import logging
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan import _push_unmatched_fab_action  # noqa: E402
+from custom_components.miele_lan import _push_unmatched_fab_action
 
 FAB_EXPECTED = "000000000001"
 FAB_UNKNOWN = "000000000099"

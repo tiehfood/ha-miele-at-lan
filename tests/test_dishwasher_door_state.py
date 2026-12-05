@@ -4,39 +4,29 @@ The G7197 (EK057S, FW 09.14) never sets SignalDoor over the LAN, but
 GLOBAL_DeviceAttributesDWTDWM field 1 (DoorState) follows the door. The
 fixtures are its two reads, door open and door closed.
 """
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
 
 import custom_components.miele_lan.coordinator as coordinator_mod
 from custom_components.miele_lan.binary_sensor import _door_open
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.coordinator import (
     DEVICE_CONTEXT_REFRESH_INTERVAL,
-    MieleLanCoordinator,
     MieleLanData,
 )
 from custom_components.miele_lan.dop2 import parse_global_device_context
+from tests.support import ScriptedTransport, fixture_bytes
 
-FIXTURES = Path(__file__).parent / "fixtures"
-
-
-def _fixture(name: str) -> bytes:
-    return bytes.fromhex((FIXTURES / name).read_text().strip())
-
-
-DOOR_OPEN = _fixture("g7197_dop2_1585_door_open.hex")
-DOOR_CLOSED = _fixture("g7197_dop2_1585_door_closed.hex")
+DOOR_OPEN = fixture_bytes("g7197_dop2_1585_door_open.hex")
+DOOR_CLOSED = fixture_bytes("g7197_dop2_1585_door_closed.hex")
 # G7650 SCVi (EK057S, FW 09.14), SignalDoor false in every read:
 # off with the door shut (identical bytes off with the door open), on with
 # the door open, and running with the door shut.
-G7650_OFF = _fixture("g7650_dop2_1585_off_door_closed.hex")
-G7650_ON_OPEN = _fixture("g7650_dop2_1585_on_door_open.hex")
-G7650_RUNNING_CLOSED = _fixture("g7650_dop2_1585_running_door_closed.hex")
+G7650_OFF = fixture_bytes("g7650_dop2_1585_off_door_closed.hex")
+G7650_ON_OPEN = fixture_bytes("g7650_dop2_1585_on_door_open.hex")
+G7650_RUNNING_CLOSED = fixture_bytes("g7650_dop2_1585_running_door_closed.hex")
 
 
 # ------------------------------------------------------------------ parser
@@ -92,18 +82,6 @@ def test_signal_door_still_counts_while_off() -> None:
 
 
 # ------------------------------------------------------------- coordinator
-class _Raw:
-    """Replays (status, body) answers for 2/1585 and records every request."""
-
-    def __init__(self, answers: list[tuple[int, bytes]]) -> None:
-        self.answers = list(answers)
-        self.calls = 0
-
-    async def _request_bytes(self, method: str, resource: str, **kwargs):
-        self.calls += 1
-        return self.answers.pop(0)
-
-
 @pytest.fixture
 def clock(monkeypatch):
     now = {"t": 1000.0}
@@ -113,19 +91,10 @@ def clock(monkeypatch):
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch, clock):
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator, clock):
     def make(device_type: MieleAppliance, answers: list[tuple[int, bytes]]):
-        client = SimpleNamespace(raw=_Raw(answers), wake=AsyncMock(return_value={}))
-        coord = MieleLanCoordinator(
-            HomeAssistant(str(tmp_path)),
-            SimpleNamespace(entry_id="test"),
-            client,
-            "000000000001",
-        )
-        coord._data.ident = {"device_type": int(device_type)}
-        return coord
+        client = SimpleNamespace(raw=ScriptedTransport(answers), wake=AsyncMock(return_value={}))
+        return new_coordinator(client, ident={"device_type": int(device_type)})
 
     return make
 
@@ -138,7 +107,7 @@ async def test_dishwasher_reads_door_on_every_poll_once_supported(make_coordinat
 
     clock["t"] += 60  # next poll, well inside the 10-minute cadence
     await coord._maybe_refresh_device_context()
-    assert coord.client.raw.calls == 2
+    assert len(coord.client.raw.calls) == 2
     assert coord._data.door_state == 1
 
 
@@ -172,12 +141,12 @@ async def test_no_quick_read_before_the_leaf_ever_answered(make_coordinator, clo
     # A leaf that times out (EK037 FW 04.05) must not cost a stall every poll.
     coord = make_coordinator(MieleAppliance.DISHWASHER, [(500, b""), (500, b"")])
     await coord._maybe_refresh_device_context()
-    calls = coord.client.raw.calls
+    calls = len(coord.client.raw.calls)
     assert calls == 2  # full read: 500, wake, 500
 
     clock["t"] += 60
     await coord._maybe_refresh_device_context()
-    assert coord.client.raw.calls == calls
+    assert len(coord.client.raw.calls) == calls
 
 
 @pytest.mark.asyncio
@@ -187,7 +156,7 @@ async def test_laundry_keeps_the_slow_cadence(make_coordinator, clock):
 
     clock["t"] += 60
     await coord._maybe_refresh_device_context()
-    assert coord.client.raw.calls == 1
+    assert len(coord.client.raw.calls) == 1
     assert coord._data.door_state is None
 
 

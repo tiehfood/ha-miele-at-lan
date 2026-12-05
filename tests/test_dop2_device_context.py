@@ -1,19 +1,11 @@
 """Regression tests for the DOP2 2/1585 nested-struct parser."""
 
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.dop2 import parse_global_device_context  # noqa: E402
-
-FIXTURE = Path(__file__).parent / "fixtures" / "wtw870_dop2_1585.hex"
+from custom_components.miele_lan.dop2 import parse_global_device_context
+from tests.support import fixture_bytes
 
 
 def _load_fixture() -> bytes:
-    content = FIXTURE.read_text()
-    return bytes.fromhex(content.replace("\n", " ").replace(" ", ""))
+    return fixture_bytes("wtw870_dop2_1585.hex")
 
 
 def test_dos_containers_present() -> None:

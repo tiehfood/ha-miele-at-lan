@@ -6,8 +6,6 @@ the oven display at 21, 22, 23, 24, 26 and 27 C, the 26 C capture is stored
 here. With no probe plugged in the bytes hold the s16 sentinel -32768. The
 probe target (40 and 60 C were tried) is not in the blob.
 """
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -17,10 +15,9 @@ from custom_components.miele_lan.extended_state import (
     parse_h6800bmx_core_temperature,
 )
 from custom_components.miele_lan.sensor import SENSOR_TYPES, _oven_core_temperature
+from tests.support import fixture_json
 
-SAMPLES = json.loads(
-    (Path(__file__).parent / "fixtures/h6800bmx_oven_probe.json").read_text()
-)
+SAMPLES = fixture_json("h6800bmx_oven_probe.json")
 SENTINEL = [-32768, -32768, -32768]
 
 

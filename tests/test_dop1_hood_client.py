@@ -6,42 +6,28 @@ it was handed and can be told to fail with a given HTTP status.
 
 import asyncio
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+from asyncmiele.exceptions.network import ResponseError
+from homeassistant.exceptions import HomeAssistantError
 
-from asyncmiele.exceptions.network import ResponseError  # noqa: E402
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
-
-from custom_components.miele_lan.api import MieleLanClient  # noqa: E402
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.api import MieleLanClient
+from custom_components.miele_lan.const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
 )
+from tests.support import ScriptedTransport
 
 FAB = "000000000000"
 
 
-class _StubRawClient:
+def _client(
+    *, status_code: int | None = None, body: bytes = b""
+) -> tuple[MieleLanClient, ScriptedTransport]:
     """Records calls; optionally raises ResponseError or returns a body."""
-
-    def __init__(self, *, status_code: int | None = None, body: bytes = b"") -> None:
-        self._status_code = status_code
-        self._body = body
-        self.calls: list[tuple[str, str, dict | None]] = []
-
-    async def _request_bytes(self, method, resource, *, body=None, allowed_status=(200,)):
-        self.calls.append((method, resource, body))
-        if self._status_code is not None:
-            raise ResponseError(self._status_code, "stub failure")
-        return 200, self._body
-
-
-def _client(**kwargs) -> tuple[MieleLanClient, _StubRawClient]:
-    raw = _StubRawClient(**kwargs)
+    raw = ScriptedTransport(
+        (200, body) if status_code is None else ResponseError(status_code, "stub failure")
+    )
     return MieleLanClient(raw, route=FAB), raw
 
 

@@ -7,26 +7,21 @@ switch's wiring to the new client method.
 """
 
 import asyncio
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from asyncmiele.exceptions.network import (  # noqa: E402
+from asyncmiele.exceptions.network import (
     NetworkTimeoutError,
     ResponseError,
 )
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.miele_lan.api import (  # noqa: E402
+from custom_components.miele_lan.api import (
     MieleLanClient,
     build_appliance_state_payload,
 )
-from custom_components.miele_lan.switch import SWITCH_TYPES  # noqa: E402
+from custom_components.miele_lan.switch import SWITCH_TYPES
 
 DOP2_1586_RESOURCE = "/Devices/000000000000/DOP2/2/1586?idx1=0&idx2=0"
 DOP2_1583_RESOURCE = "/Devices/000000000000/DOP2/2/1583?idx1=0&idx2=0"

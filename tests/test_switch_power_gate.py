@@ -4,13 +4,7 @@ Pure-Python — `wants_power_switch` has no Home Assistant imports, so this
 stays free of any `homeassistant` dependency, same as test_polling.py.
 """
 
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from custom_components.miele_lan.const import (  # noqa: E402
+from custom_components.miele_lan.const import (
     MieleAppliance,
     wants_power_switch,
 )

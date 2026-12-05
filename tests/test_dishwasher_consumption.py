@@ -7,25 +7,19 @@ matched the Miele app at 3.7, 3.8, 5.3 and 10.7 litres, energy at 0.4 and
 cycle. Its 1.3 kWh and 9.8 l were not compared with the app, they are just
 what the same layout decodes there and what the counters then reset from.
 """
-import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.miele_lan import sensor
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
-from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
 from custom_components.miele_lan.extended_state import (
     parse_g6992_energy_kwh,
     parse_g6992_water_litres,
 )
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import frame
+from tests.support import fixture_json
 
-SAMPLES = json.loads(
-    (Path(__file__).parent / "fixtures/g6992_dishwasher.json").read_text()
-)
+SAMPLES = fixture_json("g6992_dishwasher.json")
 
 
 @pytest.mark.parametrize("sample", SAMPLES, ids=lambda sample: sample["label"])
@@ -49,23 +43,17 @@ def test_counters_layout():
 
 
 @pytest.fixture
-def make_coordinator(tmp_path, monkeypatch):
-    # Production coordinator currently relies on HA's config-entry ContextVar.
-    monkeypatch.setattr(frame, "report_usage", lambda *args, **kwargs: None)
-
+def make_coordinator(new_coordinator):
     def make(model="G6992", device_type=MieleAppliance.DISHWASHER, extended=None):
-        hass = HomeAssistant(str(tmp_path))
-        coord = MieleLanCoordinator(
-            hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+        coord = new_coordinator(
             SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
-        )
-        coord._data = MieleLanData(
+            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
             ident={"tech_type": model, "device_type": device_type},
             state={"Status": 5, "ExtendedState": extended or SAMPLES[4]["ExtendedState"]},
+            publish=True,
+            register="dish",
         )
-        coord.data = coord._data
-        hass.data[DOMAIN] = {"test": {"coordinators": {"dish": coord}}}
-        return hass, coord
+        return coord.hass, coord
 
     return make
 
