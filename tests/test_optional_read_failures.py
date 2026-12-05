@@ -23,11 +23,10 @@ raised by the transport as aiohttp raises them; asyncio.sleep only records.
 Nothing is pushed, so a running programme is polled every 10 s; the first
 refresh runs at t=0 and skips the DOP2 and filter reads.
 
-The snapshot pins today's behaviour as it is, including rules that look odd:
-/WLAN/ is read again on every poll while it fails. A failed hood filter read
-waits the full hour, like a successful one, so a struggling module is not asked
-on every poll. A later change to any of these rules has to show up as a
-deliberate diff of
+The snapshot pins today's behaviour as it is. A failed /WLAN/ read waits the
+normal five minutes and a failed hood filter read the full hour, like a
+successful one, so a struggling module is not asked on every poll. A later
+change to any of these rules has to show up as a deliberate diff of
 tests/snapshots/optional_read_failures.json. Consecutive identical polls are
 folded into one row. Regenerate on purpose and review the diff:
 
@@ -241,7 +240,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     "dish_warmer_wlan_fails_then_answers": {
         "appliance": "dish_warmer",
         "answers": {WLAN: _in_turn(TIMEOUT, REFUSED, EMPTY_500, (200, b'{"RSSI": -60}'))},
-        "span": 700,
+        "span": 1300,
     },
     "dish_warmer_goes_idle": {
         "appliance": "dish_warmer",
@@ -454,3 +453,36 @@ async def test_failed_hood_filter_read_waits_the_full_hour(
     assert sorted(dop1) == [60, 3660]
     assert not coord._hood_filters_unsupported
 
+
+WLAN_EVERY_300_S = list(range(0, 3700, 300))
+
+
+@pytest.mark.asyncio
+async def test_failing_wlan_read_waits_the_normal_interval(new_coordinator, monkeypatch) -> None:
+    rows, coord = await _run_idle(new_coordinator, monkeypatch, {WLAN: EMPTY_500}, "dish_warmer")
+
+    assert _sent_at(rows, WLAN) == WLAN_EVERY_300_S
+    assert not coord._data.wlan
+
+
+@pytest.mark.asyncio
+async def test_wlan_keeps_its_first_answer_while_reads_time_out(
+    new_coordinator, monkeypatch
+) -> None:
+    answers = {WLAN: _in_turn((200, b'{"RSSI": -60}'), TIMEOUT)}
+    rows, coord = await _run_idle(new_coordinator, monkeypatch, answers, "dish_warmer")
+
+    assert _sent_at(rows, WLAN) == WLAN_EVERY_300_S
+    assert all("wlan" in row["present"] for row in rows)
+    assert coord._data.wlan == {"RSSI": -60}
+
+
+@pytest.mark.asyncio
+async def test_wlan_fills_one_interval_after_a_failed_first_read(
+    new_coordinator, monkeypatch
+) -> None:
+    answers = {WLAN: _in_turn(EMPTY_500, (200, b'{"RSSI": -60}'))}
+    rows, _ = await _run_idle(new_coordinator, monkeypatch, answers, "dish_warmer")
+
+    assert _sent_at(rows, WLAN) == WLAN_EVERY_300_S
+    assert [row["first_at"] for row in rows if "wlan" in row["present"]][0] == 300

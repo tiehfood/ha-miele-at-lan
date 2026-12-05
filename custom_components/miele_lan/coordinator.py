@@ -387,13 +387,13 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 ident = await self._fetch_full_ident()
                 self._data.ident = ident
                 self._ident_attempts += 1
-                # Retry-on-empty, same reasoning as _maybe_refresh_wlan: a
-                # transient failure on the very first fetch would otherwise
-                # latch a permanently-empty ident, and entities gated on
-                # device_type / protocol_version (the hood fan) would never
-                # be created for the rest of the HA run. Give up after a few
-                # tries so an appliance that simply never reports these
-                # fields doesn't re-fetch /Ident on every poll forever.
+                # Retry-on-empty: a transient failure on the very first fetch
+                # would otherwise latch a permanently-empty ident, and
+                # entities gated on device_type / protocol_version (the hood
+                # fan) would never be created for the rest of the HA run.
+                # Give up after a few tries so an appliance that simply never
+                # reports these fields doesn't re-fetch /Ident on every poll
+                # forever.
                 if (
                     ident.get("device_type")
                     or ident.get("protocol_version") is not None
@@ -470,19 +470,19 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self.update_interval = timedelta(seconds=new_interval)
 
     async def _maybe_refresh_wlan(self) -> None:
-        """Refresh /WLAN/ on a slow cadence, and immediately when data is absent.
+        """Refresh /WLAN/ every WLAN_REFRESH_INTERVAL, starting at first refresh.
 
-        Retry-on-empty is why this is separate from the one-shot _ident_loaded
-        gate: a transient failure at first refresh must self-heal on the next
-        poll without waiting WLAN_REFRESH_INTERVAL.
+        Every attempt, failed or not, restarts the 5-minute interval: a module
+        that is struggling on Wi-Fi must not be asked again on every poll. A
+        failed read keeps the last answer.
         """
         now = time.monotonic()
-        if self._data.wlan and now - self._wlan_last_fetch < WLAN_REFRESH_INTERVAL:
+        if now - self._wlan_last_fetch < WLAN_REFRESH_INTERVAL:
             return
+        self._wlan_last_fetch = now
         result = await self._fetch_wlan()
         if result:
             self._data.wlan = result
-            self._wlan_last_fetch = now
 
     async def _maybe_refresh_hours_of_operation(self) -> None:
         """Refresh the HoursOfOperation statistics leaf (DOP2 2/119) for ovens,
@@ -822,7 +822,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             self._data.dop2["charcoal_filter_grade"] = charcoal
 
     async def _fetch_wlan(self) -> dict[str, Any]:
-        """Read `/WLAN/` once at first refresh. The device exposes its current
+        """Read `/WLAN/` once. The device exposes its current
         WiFi config + RSSI/signal-strength here (no auth needed beyond the
         usual MieleH256 — host-scoped, not device-scoped).
         """
