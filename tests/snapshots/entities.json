@@ -91,7 +91,6 @@
   "dish_warmer.pv2": [
     {"added": "setup", "available": true, "device_class": "door", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "door_open", "unique_id": "000000000001_door_open", "value": false},
     {"added": "setup", "available": true, "device_class": "problem", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "failure", "unique_id": "000000000001_failure", "value": false},
-    {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "button", "translation_key": "wake", "unique_id": "000000000001_wake", "value": null},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "device_action", "unique_id": "000000000001_device_action", "value": "no_action"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "dns_server", "unique_id": "000000000001_dns_server", "value": "203.0.113.1"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "firmware_version", "unique_id": "000000000001_firmware_version", "value": "09.14"},
@@ -112,7 +111,6 @@
   "dish_warmer.pv4": [
     {"added": "setup", "available": true, "device_class": "door", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "door_open", "unique_id": "000000000001_door_open", "value": false},
     {"added": "setup", "available": true, "device_class": "problem", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "failure", "unique_id": "000000000001_failure", "value": false},
-    {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "button", "translation_key": "wake", "unique_id": "000000000001_wake", "value": null},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "device_action", "unique_id": "000000000001_device_action", "value": "no_action"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "dns_server", "unique_id": "000000000001_dns_server", "value": "203.0.113.1"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "firmware_version", "unique_id": "000000000001_firmware_version", "value": "09.14"},

@@ -482,11 +482,11 @@ LIGHTABLE_FAMILY: tuple[MieleAppliance, ...] = (
 #  - fridge: no DeviceAction (always running)→ Wake DOES NOT apply ✗
 #
 # Wake is meaningful only for appliances that genuinely go to deep standby
-# (cycle devices + coffee + dish-warmer).
+# (cycle devices + coffee). Not the dish warmer: the app's warming-drawer
+# module never writes /State DeviceAction and a drawer rejects it.
 WAKEABLE_FAMILY: tuple[MieleAppliance, ...] = (
     *CYCLE_FAMILY,
     MieleAppliance.COFFEE_SYSTEM,
-    MieleAppliance.DISH_WARMER,
 )
 
 # Devices that physically have a door we can sense.

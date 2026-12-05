@@ -92,3 +92,13 @@ def test_ovens_get_no_process_action_buttons() -> None:
     for device_type in OVEN_FAMILY:
         keys = {d.description.key for d in button.BUTTONS if device_type in d.types}
         assert keys.isdisjoint(process_action_keys)
+
+
+def test_wake_is_offered_to_coffee_systems_but_not_dish_warmers() -> None:
+    from custom_components.miele_lan import button
+
+    def keys(t: MieleAppliance) -> set[str]:
+        return {d.description.key for d in button.BUTTONS if t in d.types}
+
+    assert "wake" not in keys(MieleAppliance.DISH_WARMER)
+    assert "wake" in keys(MieleAppliance.COFFEE_SYSTEM)
