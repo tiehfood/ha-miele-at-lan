@@ -14,8 +14,7 @@ the RootNode encoding in akappner/dop2rs:
         u16  attribute
         u16  idx1                  (struct iterator index, 0 for atomic)
         u16  idx2                  (struct iterator end,   0 for atomic)
-        u8   struct-tag            (0x00 on every leaf we've seen)
-        u8   attribute count
+        u16  attribute count
 
     Each attribute (variable):
         u16  index

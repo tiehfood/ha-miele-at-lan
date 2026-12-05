@@ -94,8 +94,18 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # 16-byte prefix for DOP2 leaf 2/1583 writes. Decoded:
-#   0010 (len=16)  0001 (struct id?)  062f (leaf=1583)  0000 (idx)
-#   00 00 00 01 00 01 07 00  (struct header — field 1, type 0x07/e16)
+#   0010  declared length 16
+#   0001  unit position, holding 1
+#   062f  leaf 1583
+#   0000  idx1
+#   0000  idx2
+#   0001  attribute count 1
+#   0001  attribute 1
+#   07    type E16
+#   00    value high byte; the opcode follows as the low byte
+# Kept verbatim on purpose: it follows neither the rule the other writes
+# use (declared length = total - 2) nor unit 2, and works on hardware as it
+# is. Do not rebuild it from that rule.
 _OVEN_REQ_PREFIX = bytes.fromhex("00100001062f00000000000100010700")
 _OVEN_REQ_SUFFIX = b"\x20" * 15  # padding
 
