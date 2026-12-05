@@ -60,8 +60,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _validate_keys(group_id: str, group_key: str) -> tuple[str, str] | None:
-    g_id = group_id.strip().lower()
-    g_key = group_key.strip().lower()
+    g_id = "".join(group_id.split()).lower()
+    g_key = "".join(group_key.split()).lower()
     try:
         if len(bytes.fromhex(g_id)) != 8:
             return None

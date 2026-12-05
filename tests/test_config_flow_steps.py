@@ -527,12 +527,47 @@ def test_validate_keys(group_id, group_key, expected) -> None:
     assert _validate_keys(group_id, group_key) == expected
 
 
-def test_validate_keys_today_accepts_and_keeps_whitespace_inside_the_hex() -> None:
-    """Today's behaviour, not a requirement: bytes.fromhex skips the blanks,
-    so the length check passes, and the id is returned with them in it."""
-    spaced = "0000 0000 0000 0000"
+@pytest.mark.parametrize(
+    ("group_id", "group_key"),
+    [
+        ("0000 0000 0000 0000", GROUP_KEY),
+        (GROUP_ID, " ".join(["11" * 16] * 4)),
+        ("00\t00 00\n00 0000\r\n0000", "\n".join(["11" * 32] * 2)),
+        (GROUP_ID, "\t".join("11" * 64)),
+    ],
+    ids=["id-spaced", "key-spaced", "id-tabs-and-newlines", "key-every-char-tabbed"],
+)
+def test_validate_keys_removes_whitespace_inside_the_hex(group_id, group_key) -> None:
+    assert _validate_keys(group_id, group_key) == (GROUP_ID, GROUP_KEY)
 
-    assert _validate_keys(spaced, GROUP_KEY) == (spaced, GROUP_KEY)
+
+@pytest.mark.asyncio
+async def test_direct_keys_with_spaced_keys_browse_and_store_them_contiguous(monkeypatch) -> None:
+    cloud = _Cloud(monkeypatch)
+    cloud.mdns = MDNS_DEVICES
+    flow = _flow()
+
+    result = await flow.async_step_direct_keys(
+        {"group_id": "0a0a 0a0a\t0a0a 0a0a", "group_key": " ".join(["ab" * 16] * 4)}
+    )
+
+    assert cloud.browsed == [("0a" * 8, "ab" * 64, ZEROCONF, "203.0.113.200")]
+    data = _created(result)
+    assert (data["group_id"], data["group_key"]) == ("0A" * 8, "AB" * 64)
+    assert flow.unique_id == "0A" * 8
+
+
+@pytest.mark.asyncio
+async def test_direct_keys_with_a_spaced_id_of_a_configured_household_abort(monkeypatch) -> None:
+    cloud = _Cloud(monkeypatch)
+    cloud.mdns = MDNS_DEVICES
+
+    with pytest.raises(AbortFlow) as aborted:
+        await _flow({"0A" * 8: _existing_entry()}).async_step_direct_keys(
+            {"group_id": "0A0A 0A0A 0A0A 0A0A", "group_key": GROUP_KEY}
+        )
+
+    assert aborted.value.reason == "already_configured"
 
 
 # --- one entry builder -----------------------------------------------------------
