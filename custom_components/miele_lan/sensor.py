@@ -95,9 +95,6 @@ _PROGRAM_ID_BY_TYPE: dict[MieleAppliance, dict[int, str]] = {
     MieleAppliance.STEAM_OVEN_MK2: enums.OvenProgramId,
     MieleAppliance.DIALOG_OVEN: enums.OvenProgramId,
     MieleAppliance.MICROWAVE: enums.OvenProgramId,
-    MieleAppliance.DISH_WARMER: enums.DishWarmerProgramId,
-    MieleAppliance.COFFEE_SYSTEM: enums.CoffeeSystemProgramId,
-    MieleAppliance.ROBOT_VACUUM_CLEANER: enums.RobotVacuumCleanerProgramId,
 }
 
 _PROGRAM_PHASE_BY_TYPE: dict[MieleAppliance, dict[int, str]] = {
@@ -119,9 +116,6 @@ _PROGRAM_PHASE_BY_TYPE: dict[MieleAppliance, dict[int, str]] = {
     MieleAppliance.STEAM_OVEN_MK2: enums.ProgramPhaseSteamOven,
     MieleAppliance.DIALOG_OVEN: enums.ProgramPhaseOven,
     MieleAppliance.MICROWAVE: enums.ProgramPhaseMicrowave,
-    MieleAppliance.DISH_WARMER: enums.ProgramPhaseWarmingDrawer,
-    MieleAppliance.COFFEE_SYSTEM: enums.ProgramPhaseCoffeeSystem,
-    MieleAppliance.ROBOT_VACUUM_CLEANER: enums.ProgramPhaseRobotVacuumCleaner,
 }
 
 

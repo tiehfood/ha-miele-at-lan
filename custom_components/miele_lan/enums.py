@@ -1,7 +1,8 @@
-"""Auto-generated Miele enum → label mappings.
+"""Miele enum → label mappings.
 
-Source: home-assistant/core/components/miele/const.py.
-Extracted 2026-05-21. To refresh, re-run the extractor in tools/.
+The tables started from home-assistant/core's miele const.py (2026-05-21)
+and have been maintained by hand since; ids were added from the Miele app's
+data by a maintainer script.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ HobPlateStep: dict[int, str] = {
     # 100-107: residual heat encoded in PlateStep itself
     **{code: f"residual_heat_{level}" for code, level in RESIDUAL_HEAT_LEVELS.items()},
     110: "keep_warm", 220: "keep_warm",
-    # booster via MAPPI bridge (PlatePowerStep enum values):
+    # booster codes of the MAPPI bridge's plate power step:
     117: "boost", 118: "boost", 218: "boost",
     217: "boost_plus",
 }
@@ -47,138 +48,6 @@ HobRemainingHeat: dict[int, str] = {
     3: "high",
 }
 
-
-CoffeeSystemProgramId: dict[int, str] = {
-    -1: 'no_program',
-    0: 'no_program',
-    17004: 'check_appliance',
-    24000: 'ristretto',
-    24001: 'espresso',
-    24002: 'coffee',
-    24003: 'long_coffee',
-    24004: 'cappuccino',
-    24005: 'cappuccino_italiano',
-    24006: 'latte_macchiato',
-    24007: 'espresso_macchiato',
-    24008: 'cafe_au_lait',
-    24009: 'caffe_latte',
-    24012: 'flat_white',
-    24013: 'very_hot_water',
-    24014: 'hot_water',
-    24015: 'hot_milk',
-    24016: 'milk_foam',
-    24017: 'black_tea',
-    24018: 'herbal_tea',
-    24019: 'fruit_tea',
-    24020: 'green_tea',
-    24021: 'white_tea',
-    24022: 'japanese_tea',
-    24032: 'ristretto',
-    24033: 'espresso',
-    24034: 'coffee',
-    24035: 'long_coffee',
-    24036: 'cappuccino',
-    24037: 'cappuccino_italiano',
-    24038: 'latte_macchiato',
-    24039: 'espresso_macchiato',
-    24040: 'cafe_au_lait',
-    24041: 'caffe_latte',
-    24044: 'flat_white',
-    24045: 'very_hot_water',
-    24046: 'hot_water',
-    24047: 'hot_milk',
-    24048: 'milk_foam',
-    24049: 'black_tea',
-    24050: 'herbal_tea',
-    24051: 'fruit_tea',
-    24052: 'green_tea',
-    24053: 'white_tea',
-    24064: 'ristretto',
-    24065: 'espresso',
-    24066: 'coffee',
-    24067: 'long_coffee',
-    24068: 'cappuccino',
-    24069: 'cappuccino_italiano',
-    24070: 'latte_macchiato',
-    24071: 'espresso_macchiato',
-    24072: 'cafe_au_lait',
-    24073: 'caffe_latte',
-    24076: 'flat_white',
-    24077: 'very_hot_water',
-    24078: 'hot_water',
-    24079: 'hot_milk',
-    24080: 'milk_foam',
-    24081: 'black_tea',
-    24082: 'herbal_tea',
-    24083: 'fruit_tea',
-    24084: 'green_tea',
-    24085: 'white_tea',
-    24086: 'japanese_tea',
-    24096: 'ristretto',
-    24097: 'espresso',
-    24098: 'coffee',
-    24099: 'long_coffee',
-    24100: 'cappuccino',
-    24101: 'cappuccino_italiano',
-    24102: 'latte_macchiato',
-    24104: 'cafe_au_lait',
-    24105: 'caffe_latte',
-    24108: 'flat_white',
-    24109: 'very_hot_water',
-    24110: 'hot_water',
-    24111: 'hot_milk',
-    24112: 'milk_foam',
-    24113: 'black_tea',
-    24114: 'herbal_tea',
-    24115: 'fruit_tea',
-    24116: 'green_tea',
-    24117: 'white_tea',
-    24118: 'japanese_tea',
-    24128: 'ristretto',
-    24129: 'espresso',
-    24130: 'coffee',
-    24131: 'long_coffee',
-    24132: 'cappuccino',
-    24133: 'cappuccino_italiano',
-    24134: 'latte_macchiato',
-    24135: 'espresso_macchiato',
-    24136: 'cafe_au_lait',
-    24137: 'caffe_latte',
-    24140: 'flat_white',
-    24141: 'very_hot_water',
-    24142: 'hot_water',
-    24143: 'hot_milk',
-    24144: 'milk_foam',
-    24145: 'black_tea',
-    24146: 'herbal_tea',
-    24147: 'fruit_tea',
-    24148: 'green_tea',
-    24149: 'white_tea',
-    24150: 'japanese_tea',
-    24400: 'coffee_pot',
-    24407: 'barista_assistant',
-    24750: 'appliance_rinse',
-    24751: 'descaling',
-    24753: 'brewing_unit_degrease',
-    24754: 'milk_pipework_rinse',
-    24758: 'intermediate_rinsing',
-    24759: 'appliance_rinse',
-    24773: 'appliance_rinse',
-    24778: 'automatic_maintenance',
-    24787: 'appliance_rinse',
-    24788: 'appliance_rinse',
-    24789: 'milk_pipework_clean',
-    29054: 'japanese_tea',
-}
-
-DishWarmerProgramId: dict[int, str] = {
-    -1: 'no_program',
-    0: 'no_program',
-    1: 'warm_cups_glasses',
-    2: 'warm_dishes_plates',
-    3: 'keep_warm',
-    4: 'slow_roasting',
-}
 
 DishWasherProgramId: dict[int, str] = {
     -1: 'no_program',
@@ -480,52 +349,6 @@ OvenProgramId: dict[int, str] = {
     99001: 'steam_bake',
 }
 
-PlatePowerStep: dict[int, str] = {
-    0: 'plate_step_0',
-    1: 'plate_step_1',
-    2: 'plate_step_2',
-    3: 'plate_step_3',
-    4: 'plate_step_4',
-    5: 'plate_step_5',
-    6: 'plate_step_6',
-    7: 'plate_step_7',
-    8: 'plate_step_8',
-    9: 'plate_step_9',
-    10: 'plate_step_10',
-    11: 'plate_step_11',
-    12: 'plate_step_12',
-    13: 'plate_step_13',
-    14: 'plate_step_14',
-    15: 'plate_step_15',
-    16: 'plate_step_16',
-    17: 'plate_step_17',
-    18: 'plate_step_18',
-    110: 'plate_step_warming',
-    117: 'plate_step_boost',
-    118: 'plate_step_boost',
-    217: 'plate_step_boost_2',
-    218: 'plate_step_boost',
-    220: 'plate_step_warming',
-}
-
-ProgramPhaseCoffeeSystem: dict[int, str] = {
-    0: 'not_running',
-    3073: 'heating_up',
-    4352: 'not_running',
-    4353: 'espresso',
-    4354: 'hot_milk',
-    4355: 'milk_foam',
-    4361: 'dispensing',
-    4369: 'pre_brewing',
-    4377: 'grinding',
-    4385: 'second_espresso',
-    4393: 'second_pre_brewing',
-    4401: 'second_grinding',
-    4404: 'dispensing',
-    4405: 'rinse',
-    65535: 'not_running',
-}
-
 ProgramPhaseDishwasher: dict[int, str] = {
     0: 'not_running',
     1792: 'not_running',
@@ -650,18 +473,6 @@ ProgramPhaseOven: dict[int, str] = {
     65535: 'not_running',
 }
 
-ProgramPhaseRobotVacuumCleaner: dict[int, str] = {
-    0: 'not_running',
-    5889: 'vacuum_cleaning',
-    5890: 'returning',
-    5891: 'vacuum_cleaning_paused',
-    5892: 'going_to_target_area',
-    5903: 'docked',
-    5904: 'docked',
-    5910: 'remote_controlled',
-    65535: 'not_running',
-}
-
 ProgramPhaseSteamOven: dict[int, str] = {
     0: 'not_running',
     3863: 'steam_reduction',
@@ -739,15 +550,6 @@ ProgramPhaseTumbleDryer: dict[int, str] = {
     11044: 'automatic_start',
     11054: 'perfect_dry_active',
     11055: 'comfort_cooling',
-    65535: 'not_running',
-}
-
-ProgramPhaseWarmingDrawer: dict[int, str] = {
-    0: 'not_running',
-    3073: 'heating_up',
-    3075: 'door_open',
-    3088: 'cooling_down',
-    3094: 'keeping_warm',
     65535: 'not_running',
 }
 
@@ -836,15 +638,6 @@ ProgramPhaseWashingMachine: dict[int, str] = {
     11044: 'automatic_start',
     11047: 'flex_load_active',
     65535: 'not_running',
-}
-
-RobotVacuumCleanerProgramId: dict[int, str] = {
-    -1: 'no_program',
-    0: 'no_program',
-    1: 'auto',
-    2: 'spot',
-    3: 'turbo',
-    4: 'silent',
 }
 
 StateDryingStep: dict[int, str] = {
