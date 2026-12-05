@@ -39,7 +39,7 @@ from .const import (
     wants_power_switch,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity, ReadLog
+from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
 
 
 # Off as in the app's SwitchOnAction.IsApplianceOnObservable: Status 1 (off),
@@ -89,16 +89,16 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[MieleLanSwitch]:
         dt = coord.device_type
-        for d in SWITCH_TYPES:
-            if dt in d.types and wants_power_switch(
-                dt, hood_dop1_supported=coord.hood_dop1_supported
-            ):
-                entities.append(MieleLanSwitch(coord, d.description))
-    async_add_entities(entities)
+        return [
+            MieleLanSwitch(coord, d.description)
+            for d in SWITCH_TYPES
+            if dt in d.types
+            and wants_power_switch(dt, hood_dop1_supported=coord.hood_dop1_supported)
+        ]
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 class MieleLanSwitch(MieleLanEntity, SwitchEntity):

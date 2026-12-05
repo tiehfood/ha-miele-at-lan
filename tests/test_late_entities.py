@@ -13,7 +13,7 @@ from custom_components.miele_lan import binary_sensor as binary_sensor_mod
 from custom_components.miele_lan import sensor as sensor_mod
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.dop2 import parse_global_device_context
-from tests.support import fixture_bytes
+from tests.support import fake_entry, fixture_bytes, run_unloads
 
 FAB = "000000000001"
 WTW870 = fixture_bytes("wtw870_dop2_1585.hex")
@@ -24,7 +24,7 @@ def setup(new_coordinator):
     async def run(device_context: dict | None = None):
         client = SimpleNamespace(wake=AsyncMock(return_value={}), route=FAB)
         unloads = []
-        entry = SimpleNamespace(entry_id="e", async_on_unload=unloads.append)
+        entry = fake_entry("e", unloads)
         coord = new_coordinator(
             client, FAB,
             entry=entry,
@@ -65,8 +65,7 @@ async def test_device_context_entities_follow_the_first_answer(setup) -> None:
     coord.async_update_listeners()
     assert _device_context_keys(added) == keys  # no duplicates
 
-    for unsub in unloads:
-        unsub()
+    run_unloads(unloads)
     coord._async_unsub_refresh()
 
 
@@ -77,6 +76,5 @@ async def test_present_at_setup_is_added_once(setup) -> None:
     assert first
     coord.async_update_listeners()
     assert _device_context_keys(added) == first
-    for unsub in unloads:
-        unsub()
+    run_unloads(unloads)
     coord._async_unsub_refresh()

@@ -10,7 +10,7 @@ import pytest
 
 from custom_components.miele_lan import sensor
 from custom_components.miele_lan.const import MieleAppliance
-from tests.support import fixture_json
+from tests.support import fake_entry, fixture_json
 
 SAMPLES = fixture_json("g6992_dishwasher.json")
 RUNNING = SAMPLES[5]["ExtendedState"]  # 0.5 kWh and 3.8 l
@@ -22,7 +22,7 @@ def make_entities(new_coordinator):
     def make():
         coord = new_coordinator(
             SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
-            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+            entry=fake_entry(),
             ident={"tech_type": "G6992", "device_type": MieleAppliance.DISHWASHER},
             state={"Status": 5, "ExtendedState": RUNNING},
             publish=True,

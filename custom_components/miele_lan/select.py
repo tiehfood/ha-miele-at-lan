@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Callable
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.core import HomeAssistant, callback
@@ -23,7 +23,7 @@ from .const import (
     RUN_ON_TIME_MINUTES,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, async_setup_appliance_entities
 from .program_names import DISHWASHER_NEW
 
 # "off" plus one option per nonzero run-on time, e.g. "5_min", "15_min".
@@ -37,20 +37,21 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities: list[Any] = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[SelectEntity]:
+        entities: list[SelectEntity] = []
         if coord.hood_dop1_supported:
             entities.append(MieleLanFanRunOnSelect(coord))
         if coord.device_type not in DISHWASHER_FAMILY:
-            continue
+            return entities
         if coord.data.program_list:
             entities.append(MieleLanProgramSelect(coord))
         else:
             entry.async_on_unload(
                 coord.async_add_listener(_program_select_adder(coord, async_add_entities))
             )
-    async_add_entities(entities)
+        return entities
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 def _program_select_adder(

@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import MieleLanConfigEntry
 from .const import TARGET_TEMPERATURE_FAMILY, is_idle_state
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, async_setup_appliance_entities
 
 
 async def async_setup_entry(
@@ -27,14 +27,12 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    async_add_entities(
-        [
-            MieleLanTargetTemperatureNumber(coord)
-            for coord in coordinators.values()
-            if coord.device_type in TARGET_TEMPERATURE_FAMILY
-        ]
-    )
+    def _entities(coord: MieleLanCoordinator) -> list[MieleLanTargetTemperatureNumber]:
+        if coord.device_type in TARGET_TEMPERATURE_FAMILY:
+            return [MieleLanTargetTemperatureNumber(coord)]
+        return []
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 class MieleLanTargetTemperatureNumber(MieleLanEntity, NumberEntity):

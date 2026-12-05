@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import MieleLanConfigEntry
 from .const import NOTIFICATION_KEYS, notification_key
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, async_setup_appliance_entities
 
 
 async def async_setup_entry(
@@ -23,11 +23,13 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[MieleLanNotificationEvent]:
         add = _late_entity_adder(coord, async_add_entities)
         add()
         entry.async_on_unload(coord.async_add_listener(add))
+        return []
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 def _late_entity_adder(

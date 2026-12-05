@@ -178,25 +178,6 @@ def test_flaky_first_refresh_leaves_only_that_appliance_out(monkeypatch) -> None
     assert "first refresh failed" in issues[0]["translation_placeholders"]["reason"]
 
 
-def test_setup_tells_the_recovery_backoff_what_it_missed(monkeypatch) -> None:
-    """The recovery reload was for FLAKY, and setup missed it again: the gap
-    before the next recovery reload has to grow."""
-    from custom_components.miele_lan.recovery import (
-        DATA_RECOVERY_RELOADS,
-        RecoveryReloads,
-    )
-
-    _patch_setup(monkeypatch)
-    hass = _Hass()
-    hass.data[DATA_RECOVERY_RELOADS] = {
-        "entry1": RecoveryReloads(last=0.0, gap=300.0, pending=frozenset({FLAKY})),
-    }
-
-    assert asyncio.run(miele_lan._setup_cloud(hass, _Entry())) is True
-
-    assert hass.data[DATA_RECOVERY_RELOADS]["entry1"].gap == 600.0
-
-
 def test_watcher_gets_the_known_addresses_of_missed_appliances(monkeypatch) -> None:
     """Where mDNS does not reach Home Assistant, addresses are configured by
     hand and no announcement will come; the watcher has to probe those."""

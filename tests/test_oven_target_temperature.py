@@ -248,7 +248,9 @@ def test_only_ovens_that_heat_to_a_temperature_get_the_number() -> None:
         number_mod.async_setup_entry(
             hass,
             SimpleNamespace(
-                entry_id="entry1", runtime_data=MieleLanRuntimeData(coordinators=coordinators)
+                entry_id="entry1",
+                runtime_data=MieleLanRuntimeData(coordinators=coordinators),
+                async_on_unload=lambda unsub: None,
             ),
             lambda entities: added.extend(entities),
         )

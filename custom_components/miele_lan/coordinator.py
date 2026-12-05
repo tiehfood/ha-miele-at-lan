@@ -165,6 +165,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}_{entry.entry_id}_{fab}",
             update_interval=timedelta(seconds=POLL_FALLBACK_INTERVAL),
         )
@@ -331,6 +332,22 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return "push:active" if self._push_count else "subs:ready"
         return "polling"
 
+    @property
+    def ident_ready(self) -> bool:
+        """Whether /Ident has what the capability gates read."""
+        ident = self._data.ident
+        return bool(ident.get("device_type")) or ident.get("protocol_version") is not None
+
+    async def async_late_first_refresh(self) -> None:
+        """First refresh of an appliance added to an entry that is loaded.
+
+        `async_config_entry_first_refresh` raises outside setup, and
+        `async_refresh` logs every failed add attempt at ERROR. This is the
+        refresh the former runs, without raising: the caller checks
+        `last_update_success` and the watcher logs the failure at DEBUG.
+        """
+        await self._async_refresh(log_failures=False)
+
     async def async_ensure_ident_ready(
         self,
         attempts: int = IDENT_SETUP_RETRY_ATTEMPTS,
@@ -360,7 +377,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         the poll-time budget on this burst would leave it fewer, not more,
         chances to recover before `_ident_loaded` latches `True` for good.
         """
-        if self._data.ident.get("device_type") or self._data.ident.get("protocol_version") is not None:
+        if self.ident_ready:
             return
         for attempt in range(1, attempts + 1):
             await asyncio.sleep(delay)

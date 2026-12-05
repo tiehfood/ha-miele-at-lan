@@ -1,4 +1,4 @@
-"""Bring back appliances that setup could not enrol, without a manual reload.
+"""Set up appliances that setup could not enrol, in place, once they answer.
 
 Setup enrols what answers while it runs. An appliance that is switched off
 (a PG8133 leaves the network entirely), in deep standby, or on flaky Wi-Fi
@@ -6,8 +6,10 @@ misses that window, and before this module it stayed unavailable until the
 user reloaded the integration by hand.
 
 After setup, `MissedApplianceWatcher` watches for any sign that a missed
-appliance is reachable, and then reloads the config entry, which re-runs the
-normal setup path:
+appliance is reachable, and then has the entry add that one appliance: it is
+enrolled, gets its coordinator, and every platform adds its entities. The
+appliances already working are left alone: their entities stay available and
+nothing is registered on them again. The signs it watches for:
 
   * a push from the appliance (it still holds our `/Subscriptions` slots from
     an earlier run, so it pushes as soon as it is back);
@@ -19,18 +21,14 @@ normal setup path:
     mDNS, or where an earlier setup enrolled them) are checked from the
     start, so recovery also works where mDNS does not reach Home Assistant.
 
-Reloads are rate-limited per config entry, and the limit is kept across the
-reloads themselves. The gap starts at `MIN_RELOAD_GAP` and doubles, up to
-`MAX_RELOAD_GAP`, after every recovery reload that left any appliance
-missing, and starts over only once none is (see `note_setup_result`). An
-appliance that pushes but keeps failing its first refresh, or two that take
-turns being missed, therefore cannot make the integration reload, and take
-every appliance unavailable, every few minutes.
+Each appliance has one add at a time and its own backoff, kept for the
+lifetime of the entry. After a failed add it waits `MIN_RETRY_GAP` before the
+next, and the gap doubles after every further failure, up to `MAX_RETRY_GAP`;
+a successful add ends it. An appliance that pushes but keeps failing its
+first refresh therefore cannot have itself enrolled again with every push,
+and does not hold back another missed appliance, which has a gap of its own.
 
-A reload briefly makes every appliance's entities unavailable. Adding the
-missed appliance's coordinator and entities in place would avoid that, but
-needs every platform to accept appliances after setup; this keeps the change
-to one place.
+The watcher never wakes an appliance; it only reacts to one that is awake.
 """
 
 from __future__ import annotations
@@ -39,7 +37,6 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass
 from typing import Any
 
 from .const import DOMAIN, MIELE_SERVICE_TYPES
@@ -48,101 +45,66 @@ from .push_listener import DEFAULT_DEVICE_TYPE
 _LOGGER = logging.getLogger(__name__)
 
 CHECK_INTERVAL = 600.0  # seconds between re-checks of unenrolled addresses
-MIN_RELOAD_GAP = 300.0  # seconds between two recovery reloads of one entry
-MAX_RELOAD_GAP = 6 * 3600.0  # the gap stops growing here
+MIN_RETRY_GAP = 300.0  # seconds after an appliance's first failed add
+MAX_RETRY_GAP = 6 * 3600.0  # the gap stops growing here
 ANNOUNCE_DEBOUNCE = 5.0  # seconds to collect announcements before probing
-
-DATA_RECOVERY_RELOADS = f"{DOMAIN}_recovery_reloads"
 
 Probe = Callable[[str], Awaitable[list[str]]]
 """Signed `GET /Devices` against an IP; returns the fab numbers it lists."""
 
-
-@dataclass
-class RecoveryReloads:
-    """Recovery reloads of one config entry, kept in `hass.data` so it
-    survives the reloads it schedules."""
-
-    last: float  # time.monotonic() of the last recovery reload
-    gap: float  # seconds the next recovery reload has to wait after `last`
-    pending: frozenset[str]  # fabs the last reload was for, until setup reports
-
-
-def note_setup_result(
-    hass: Any,
-    entry_id: str,
-    missing: set[str],
-    *,
-    max_gap: float = MAX_RELOAD_GAP,
-) -> None:
-    """Called at the end of every setup with the appliances it missed.
-
-    After a recovery reload that left any appliance missing, the gap before
-    the next one doubles, even if the appliance it was for came back: two
-    appliances that take turns being missed would otherwise reload the entry
-    every `MIN_RELOAD_GAP`. Only a setup that misses nothing starts it over. Each
-    recovery reload is judged once, so a manual reload in between does not
-    grow the gap again.
-    """
-    reloads: dict[str, RecoveryReloads] = hass.data.setdefault(DATA_RECOVERY_RELOADS, {})
-    state = reloads.get(entry_id)
-    if state is None:
-        return
-    if not missing:
-        del reloads[entry_id]
-        return
-    if not state.pending:
-        return
-    state.gap = min(state.gap * 2, max_gap)
-    _LOGGER.info(
-        "after the recovery reload, %s still missing — the next one waits "
-        "at least %.0f min", ", ".join(sorted(missing)), state.gap / 60,
-    )
-    state.pending = frozenset()
+AddAppliance = Callable[[str, list[str]], Awaitable[str | None]]
+"""Set up one missed appliance in place, trying the given addresses first.
+Returns the address it was set up at, or None if it could not be."""
 
 
 class MissedApplianceWatcher:
-    """Reload the entry once an appliance that setup missed is reachable."""
+    """Add an appliance that setup missed once it is reachable."""
 
     def __init__(
         self,
         *,
-        hass: Any,
-        entry_id: str,
         missing_fabs: set[str],
         enrolled_ips: set[str],
         known_addresses: dict[str, str] | None = None,
         group_id: str,
         exclude_ha_fab: str,
         probe: Probe,
+        add: AddAppliance,
         zeroconf: Any | None,
         create_task: Callable[[Coroutine[Any, Any, Any], str], asyncio.Task],
         check_interval: float = CHECK_INTERVAL,
-        min_reload_gap: float = MIN_RELOAD_GAP,
+        min_retry_gap: float = MIN_RETRY_GAP,
+        max_retry_gap: float = MAX_RETRY_GAP,
         announce_debounce: float = ANNOUNCE_DEBOUNCE,
     ) -> None:
-        self._hass = hass
-        self._entry_id = entry_id
         self._missing = set(missing_fabs)
         self._enrolled_ips = set(enrolled_ips)
         self._group_id = group_id.upper()
         self._exclude_ha_fab = exclude_ha_fab
         self._probe = probe
+        self._add = add
         self._zc = zeroconf
         self._create_task = create_task
         self._check_interval = check_interval
-        self._min_reload_gap = min_reload_gap
+        self._min_retry_gap = min_retry_gap
+        self._max_retry_gap = max_retry_gap
         self._announce_debounce = announce_debounce
-        # Unenrolled household IPs to probe: where setup last knew the missed
-        # appliances to be, plus whatever announces itself on mDNS later.
-        self._candidates: set[str] = {
-            ip for fab, ip in (known_addresses or {}).items()
+        # Where setup last knew each missed appliance to be.
+        self._known: dict[str, str] = {
+            fab: ip for fab, ip in (known_addresses or {}).items()
             if fab in self._missing and ip not in self._enrolled_ips
         }
+        # Unenrolled household IPs to probe: those known addresses, plus
+        # whatever announces itself on mDNS later.
+        self._candidates: set[str] = set(self._known.values())
         self._browser: Any | None = None
+        self._periodic: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
+        self._adding: dict[str, asyncio.Task] = {}
+        self._gap: dict[str, float] = {}
+        self._retry_at: dict[str, float] = {}
         self._probe_scheduled = False
-        self._reload_requested = False
+        self._stopped = False
 
     @property
     def missing_fabs(self) -> set[str]:
@@ -152,12 +114,12 @@ class MissedApplianceWatcher:
         if not self._missing:
             return
         _LOGGER.info(
-            "watching for missed appliance(s) %s — the integration reloads "
-            "once one is reachable%s", ", ".join(sorted(self._missing)),
+            "watching for missed appliance(s) %s — each is set up once it is "
+            "reachable%s", ", ".join(sorted(self._missing)),
             f" (checking {', '.join(sorted(self._candidates))} every "
             f"{self._check_interval / 60:.0f} min)" if self._candidates else "",
         )
-        self._spawn(self._periodic_checks(), "periodic re-check")
+        self._periodic = self._spawn(self._periodic_checks(), "periodic re-check")
         if self._zc is None:
             return
         try:
@@ -175,32 +137,103 @@ class MissedApplianceWatcher:
         )
 
     async def async_stop(self) -> None:
-        if self._browser is not None:
-            try:
-                await self._browser.async_cancel()
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("recovery browser cancel failed: %s", err)
-            self._browser = None
-        for task in list(self._tasks):
+        """Stop watching and cancel every add in flight, waiting until each
+        has released what it opened. Safe to call more than once."""
+        self._stopped = True
+        await self._stop_watching()
+        adds = list(self._adding.values())
+        for task in self._tasks | set(adds):
             task.cancel()
         self._tasks.clear()
+        if adds:
+            await asyncio.gather(*adds, return_exceptions=True)
 
     def notify_push(self, fab: str) -> bool:
         """A push arrived for a fab with no coordinator. True if it was a
-        missed appliance (and a reload was requested)."""
+        missed appliance; the watcher then sets it up if its backoff allows."""
         if fab not in self._missing:
             return False
-        self._request_reload(f"appliance {fab} pushed an update", {fab})
+        known = self._known.get(fab)
+        addresses = [known] if known and known not in self._enrolled_ips else []
+        addresses += sorted(self._candidates.difference(addresses))
+        self._request_add(fab, addresses, f"appliance {fab} pushed an update")
         return True
 
     # ------------------------------------------------------------ internals
 
-    def _spawn(self, coro: Coroutine[Any, Any, Any], what: str) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, Any], what: str) -> asyncio.Task:
         task = self._create_task(coro, f"{DOMAIN} recovery: {what}")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _stop_watching(self) -> None:
+        if self._browser is not None:
+            browser, self._browser = self._browser, None
+            try:
+                await browser.async_cancel()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("recovery browser cancel failed: %s", err)
+        if self._periodic is not None:
+            periodic, self._periodic = self._periodic, None
+            periodic.cancel()
+
+    def _may_try(self, fab: str) -> bool:
+        return (
+            fab not in self._adding
+            and time.monotonic() >= self._retry_at.get(fab, float("-inf"))
+        )
+
+    def _request_add(self, fab: str, addresses: list[str], reason: str) -> None:
+        if self._stopped or fab in self._adding:
+            return
+        if not self._may_try(fab):
+            _LOGGER.debug(
+                "%s, but setting it up failed %.0f min ago — not trying again "
+                "before %.0f min have passed",
+                reason, (time.monotonic() - self._retry_at[fab] + self._gap[fab]) / 60,
+                self._gap[fab] / 60,
+            )
+            return
+        _LOGGER.debug("%s — setting it up", reason)
+        task = self._create_task(self._add_one(fab, addresses), f"{DOMAIN} recovery: add {fab}")
+        if not task.done():
+            self._adding[fab] = task
+            task.add_done_callback(
+                lambda t: self._adding.pop(fab) if self._adding.get(fab) is t else None
+            )
+
+    async def _add_one(self, fab: str, addresses: list[str]) -> None:
+        try:
+            address = await self._add(fab, addresses)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("setting up missed appliance %s failed: %s", fab, err)
+            address = None
+        if address is None:
+            gap = (
+                min(self._gap[fab] * 2, self._max_retry_gap)
+                if fab in self._gap else self._min_retry_gap
+            )
+            self._gap[fab] = gap
+            self._retry_at[fab] = time.monotonic() + gap
+            _LOGGER.debug(
+                "missed appliance %s could not be set up — the next attempt "
+                "waits at least %.0f min", fab, gap / 60,
+            )
+            return
+        self._missing.discard(fab)
+        self._known.pop(fab, None)
+        self._gap.pop(fab, None)
+        self._retry_at.pop(fab, None)
+        self._enrolled_ips.add(address)
+        self._candidates.discard(address)
+        _LOGGER.info("missed appliance %s is reachable at %s and now set up", fab, address)
+        if not self._missing:
+            await self._stop_watching()
 
     async def _on_announcement(self, service_type: str, name: str) -> None:
+        if not self._missing:
+            return
         if self._exclude_ha_fab and self._exclude_ha_fab in name:
             return  # our own push listener
         if self._zc is None:
@@ -237,40 +270,16 @@ class MissedApplianceWatcher:
             await self._check_candidates()
 
     async def _check_candidates(self) -> None:
-        if self._reload_requested:
-            return
         for ip in sorted(self._candidates):
+            if not any(self._may_try(fab) for fab in self._missing):
+                return
+            if ip in self._enrolled_ips:
+                continue
             try:
                 fabs = await self._probe(ip)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("recovery probe of %s failed: %s", ip, err)
                 continue
-            found = self._missing.intersection(fabs)
-            if found:
-                self._request_reload(
-                    f"appliance {', '.join(sorted(found))} answers at {ip}", found
-                )
-                return
-
-    def _request_reload(self, reason: str, fabs: set[str]) -> None:
-        if self._reload_requested:
-            return
-        reloads: dict[str, RecoveryReloads] = self._hass.data.setdefault(
-            DATA_RECOVERY_RELOADS, {}
-        )
-        state = reloads.get(self._entry_id)
-        now = time.monotonic()
-        gap = state.gap if state is not None else self._min_reload_gap
-        if state is not None and now - state.last < gap:
-            _LOGGER.info(
-                "%s, but the integration reloaded for a missed appliance %.0f s "
-                "ago — the next recovery reload waits until %.0f s have passed",
-                reason, now - state.last, gap,
-            )
-            return
-        self._reload_requested = True
-        reloads[self._entry_id] = RecoveryReloads(
-            last=now, gap=gap, pending=frozenset(fabs)
-        )
-        _LOGGER.warning("%s — reloading Miele@LAN to set it up", reason)
-        self._hass.config_entries.async_schedule_reload(self._entry_id)
+            for fab in sorted(self._missing.intersection(fabs)):
+                if self._may_try(fab):
+                    self._request_add(fab, [ip], f"appliance {fab} answers at {ip}")

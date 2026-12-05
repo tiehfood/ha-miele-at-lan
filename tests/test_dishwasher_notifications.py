@@ -24,7 +24,7 @@ from custom_components.miele_lan.const import (
     notification_key,
 )
 from custom_components.miele_lan.dop2 import Notifications, parse_notifications
-from tests.support import ScriptedTransport
+from tests.support import ScriptedTransport, fake_entry, run_unloads
 
 FAB = "000000000001"
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "miele_lan"
@@ -155,7 +155,7 @@ def make_coordinator(new_coordinator, clock):
         )
         return new_coordinator(
             client, FAB,
-            entry=SimpleNamespace(entry_id="e"),
+            entry=fake_entry("e"),
             ident={"device_type": int(device_type)},
             state={"Status": status},
             publish=True,
@@ -292,10 +292,8 @@ async def test_entities_appear_once_the_leaf_has_answered(make_coordinator) -> N
     coord = make_coordinator([])
     hass = coord.hass
     unloads: list = []
-    entry = SimpleNamespace(
-        entry_id="e", async_on_unload=unloads.append,
-        runtime_data=MieleLanRuntimeData(coordinators={FAB: coord}),
-    )
+    entry = fake_entry("e", unloads)
+    entry.runtime_data = MieleLanRuntimeData(coordinators={FAB: coord})
     added: list = []
     await sensor_mod.async_setup_entry(hass, entry, added.extend)
     await event_mod.async_setup_entry(hass, entry, added.extend)
@@ -313,8 +311,7 @@ async def test_entities_appear_once_the_leaf_has_answered(make_coordinator) -> N
     coord.async_update_listeners()
     assert notification_entities() == ["MieleLanNotificationEvent", "MieleLanNotificationSensor"]
 
-    for unsub in unloads:
-        unsub()
+    run_unloads(unloads)
     await hass.async_stop(force=True)
 
 

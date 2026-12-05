@@ -1,5 +1,6 @@
 """Shared helpers for the test suite: fixture files, a scripted transport and
 a coordinator builder. Fixtures that need pytest live in conftest.py."""
+import inspect
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -166,6 +167,26 @@ class _RecordingZeroconf:
         self.live.remove(info)
 
 
+def fake_entry(entry_id: str = "test", unloads: list | None = None) -> SimpleNamespace:
+    """The parts of a ConfigEntry that a coordinator bound to it and the
+    platforms use. `unloads` collects what is registered with async_on_unload."""
+    return SimpleNamespace(
+        entry_id=entry_id,
+        title=entry_id,
+        pref_disable_polling=False,
+        async_on_unload=unloads.append if unloads is not None else lambda unsub: None,
+    )
+
+
+def run_unloads(unloads: list) -> None:
+    """Call what was registered with a `fake_entry`'s async_on_unload. A bound
+    coordinator registers its async_shutdown there too; it only cancels
+    timers these tests do not start, so its coroutine is closed unawaited."""
+    for unsub in unloads:
+        if inspect.isawaitable(result := unsub()):
+            result.close()
+
+
 def make_coordinator(
     config_dir: Path,
     client: Any,
@@ -177,13 +198,13 @@ def make_coordinator(
     **data: Any,
 ) -> MieleLanCoordinator:
     """A real MieleLanCoordinator on a fresh HomeAssistant, as most coordinator
-    tests build it. Needs the `report_usage_ignored` fixture.
+    tests build it.
 
     `data` fields go into the coordinator's MieleLanData, `publish` also sets
     `coord.data`, and `register` puts the coordinator under that key into the
     entry's runtime data so platform setup finds it.
     """
-    entry = entry or SimpleNamespace(entry_id="test")
+    entry = entry or fake_entry()
     coord = MieleLanCoordinator(HomeAssistant(str(config_dir)), entry, client, fab)
     if data:
         coord._data = MieleLanData(**data)

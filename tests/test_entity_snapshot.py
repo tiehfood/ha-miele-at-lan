@@ -55,7 +55,7 @@ from custom_components.miele_lan.dop2 import (
     parse_global_device_context,
     parse_program_list,
 )
-from tests.support import fixture_bytes, fixture_json
+from tests.support import fake_entry, fixture_bytes, fixture_json, run_unloads
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "entities.json"
 UPDATE = os.environ.get("MIELE_UPDATE_SNAPSHOTS") == "1"
@@ -339,7 +339,7 @@ def _normalise(data: Any) -> Any:
 
 async def _entities(new_coordinator, spec: dict[str, Any]) -> list[dict[str, Any]]:
     unloads: list = []
-    entry = SimpleNamespace(entry_id="snapshot", async_on_unload=unloads.append)
+    entry = fake_entry("snapshot", unloads)
     coord = new_coordinator(
         SimpleNamespace(route=FAB, host="203.0.113.10"),
         FAB,
@@ -366,8 +366,7 @@ async def _entities(new_coordinator, spec: dict[str, Any]) -> list[dict[str, Any
     coord.async_update_listeners()
 
     records = [_record(platform, added, e) for platform, added, e in collected]
-    for unsub in unloads:
-        unsub()
+    run_unloads(unloads)
     return sorted(records, key=lambda r: (r["platform"], r["unique_id"]))
 
 

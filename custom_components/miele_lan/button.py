@@ -38,7 +38,7 @@ from .const import (
     MieleAppliance,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, async_setup_appliance_entities
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -119,15 +119,11 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[MieleLanButton]:
         dt = coord.device_type
-        for d in BUTTONS:
-            if dt not in d.types:
-                continue
-            entities.append(MieleLanButton(coord, d.description))
-    async_add_entities(entities)
+        return [MieleLanButton(coord, d.description) for d in BUTTONS if dt in d.types]
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 class MieleLanButton(MieleLanEntity, ButtonEntity):

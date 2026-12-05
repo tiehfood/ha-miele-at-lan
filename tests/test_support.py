@@ -6,10 +6,12 @@ import pytest
 
 from tests.support import (
     ScriptedTransport,
+    fake_entry,
     fixture_bytes,
     fixture_json,
     fixture_text,
     make_coordinator,
+    run_unloads,
 )
 
 GET_STATE = ("GET", "/Devices/000000000001/State")
@@ -71,14 +73,18 @@ def test_fixture_loaders() -> None:
 
 
 @pytest.mark.asyncio
-async def test_make_coordinator_needs_the_report_usage_patch(tmp_path) -> None:
-    with pytest.raises(RuntimeError, match="Frame helper not set up"):
-        make_coordinator(tmp_path, SimpleNamespace())
+async def test_make_coordinator_binds_the_entry_and_its_shutdown(tmp_path) -> None:
+    unloads: list = []
+    entry = fake_entry("e", unloads)
+    coord = make_coordinator(tmp_path, SimpleNamespace(), entry=entry)
+    assert coord.config_entry is entry
+    assert unloads == [coord.async_shutdown]
+    run_unloads(unloads)
 
 
 @pytest.mark.asyncio
 async def test_new_coordinator_fills_publishes_and_registers(new_coordinator) -> None:
-    entry = SimpleNamespace(entry_id="e")
+    entry = fake_entry("e")
     client = SimpleNamespace()
     coord = new_coordinator(
         client, "000000000002", entry=entry, state={"Status": 5}, publish=True, register="dev"

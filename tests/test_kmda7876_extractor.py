@@ -10,7 +10,7 @@ from custom_components.miele_lan import fan, sensor
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
 from custom_components.miele_lan.coordinator import MieleLanData
 from custom_components.miele_lan.extended_state import parse_kmda7876_extractor_speed
-from tests.support import fixture_json
+from tests.support import fake_entry, fixture_json
 
 SAMPLES = fixture_json("kmda7876_extractor.json")
 
@@ -36,7 +36,7 @@ def make_coordinator(new_coordinator):
     def make(model="KMDA7876", device_type=MieleAppliance.HOB_INDUCTION):
         coord = new_coordinator(
             SimpleNamespace(route="test-hob", host="192.0.2.1"), "test-hob",
-            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+            entry=fake_entry(),
             ident={"tech_type": model, "device_type": device_type},
             state={"Status": 1, "ExtendedState": SAMPLES[0]["ExtendedState"]},
             publish=True,

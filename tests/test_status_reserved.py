@@ -11,6 +11,7 @@ import pytest
 from custom_components.miele_lan import sensor
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.number import MieleLanTargetTemperatureNumber
+from tests.support import fake_entry
 
 ROUTE = "test-wd"
 CACHED_CYCLE = {
@@ -30,7 +31,7 @@ RAW = ("program_id_raw", "program_phase_raw", "program_type_raw", "drying_step_r
 @pytest.fixture
 def sensors(new_coordinator):
     async def build(status):
-        entry = SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None)
+        entry = fake_entry()
         coord = new_coordinator(
             SimpleNamespace(route=ROUTE, host="192.0.2.1"), ROUTE,
             entry=entry,

@@ -71,7 +71,7 @@ from .const import (
     remote_enable_slot,
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, model_name
-from .entity import MieleLanEntity, ReadLog
+from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
 from .program_names import program_id_table
 
 
@@ -1263,9 +1263,8 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities: list[Any] = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[SensorEntity]:
+        entities: list[SensorEntity] = []
         dt = coord.device_type
         temp_zones = _present_temperature_zones(coord)
         state = coord.data.state if coord.data else {}
@@ -1316,7 +1315,9 @@ async def async_setup_entry(
         )
         # Diagnostic push-mode sensor — applies to every appliance.
         entities.append(MieleLanPushStateSensor(coord))
-    async_add_entities(entities)
+        return entities
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 def _late_entity_adder(

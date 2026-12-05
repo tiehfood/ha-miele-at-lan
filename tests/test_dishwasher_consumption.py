@@ -17,7 +17,7 @@ from custom_components.miele_lan.extended_state import (
     parse_g6992_energy_kwh,
     parse_g6992_water_litres,
 )
-from tests.support import fixture_json
+from tests.support import fake_entry, fixture_json
 
 SAMPLES = fixture_json("g6992_dishwasher.json")
 
@@ -47,7 +47,7 @@ def make_coordinator(new_coordinator):
     def make(model="G6992", device_type=MieleAppliance.DISHWASHER, extended=None):
         coord = new_coordinator(
             SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
-            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
+            entry=fake_entry(),
             ident={"tech_type": model, "device_type": device_type},
             state={"Status": 5, "ExtendedState": extended or SAMPLES[4]["ExtendedState"]},
             publish=True,

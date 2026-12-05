@@ -25,6 +25,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api import MieleLanClient
 from .const import (
@@ -47,6 +48,7 @@ from .enrollment import (
     EnrolledDevice,
     cleanup_stale_subscriptions,
     enroll_all,
+    enroll_device,
     mdns_discover_household,
     mdns_household_ids,
     signed_get_fabs,
@@ -58,8 +60,8 @@ from .enrollment_report import (
     issue_translation_placeholders,
     summary_line,
 )
-from .entity import model_label
-from .recovery import MissedApplianceWatcher, note_setup_result
+from .entity import appliance_added_signal, model_label
+from .recovery import MissedApplianceWatcher
 from .push_listener import (
     MielePushListener,
     PushEvent,
@@ -87,8 +89,8 @@ PLATFORMS: list[Platform] = [
 
 @dataclass
 class MieleLanRuntimeData:
-    """What a cloud entry runs: setup fills it, pushes and the platforms
-    read it, unload releases it."""
+    """What a cloud entry runs: setup fills it, an appliance added in place
+    later joins it, pushes and the platforms read it, unload releases it."""
 
     coordinators: dict[str, MieleLanCoordinator] = field(default_factory=dict)
     listener: MielePushListener | None = None
@@ -292,7 +294,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             else:
                 watcher = runtime.recovery
                 if watcher is not None and watcher.notify_push(event.peer_fab):
-                    return  # a missed appliance is back; the watcher reloads
+                    return  # a missed appliance is back; the watcher sets it up
                 _LOGGER.log(
                     level,
                     "push for unknown fab %s — no coordinator (known: %s)",
@@ -423,10 +425,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
                 FailedDevice(fab=fab, reason=f"first refresh failed: {result}", transient=True)
             )
             runtime.clients.remove(client)
-            try:
-                await client.__aexit__(None, None, None)
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("[%s] client close raised: %s", fab, err)
+            await _close_client(fab, client)
         for result in results:
             if isinstance(result, BaseException) and not isinstance(result, Exception):
                 raise result  # cancellation and the like are not appliance faults
@@ -526,11 +525,87 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             f"{DOMAIN} household check",
         )
 
-    # Appliances setup could not enrol (off, asleep, flaky Wi-Fi) come back
-    # through a reload once they are reachable, instead of staying unavailable
-    # until the user reloads by hand.
+    async def _add_missed(fab: str, addresses: list[str]) -> str | None:
+        """Set up one appliance this setup missed, leaving the others alone.
+
+        Tries `addresses` in order, then one mDNS browse; only an address
+        whose signed `GET /Devices` lists the fab is used. Returns the
+        address it was set up at, or None with nothing registered and its
+        client closed.
+        """
+        session = async_get_clientsession(hass)
+
+        async def _enroll(ip: str) -> EnrolledDevice | None:
+            result = await enroll_device(
+                fab=fab,
+                host_ip=ip,
+                group_id_hex=group_id,
+                group_key_hex=group_key,
+                ha_fab=ha_fab,
+                ha_hostname=listener.hostname if listener else "",
+                ha_port=ha_port,
+                session=session,
+                push=push_enabled,
+            )
+            return result if isinstance(result, EnrolledDevice) else None
+
+        ed: EnrolledDevice | None = None
+        for ip in dict.fromkeys(addresses):
+            if ed := await _enroll(ip):
+                break
+        if ed is None:
+            found = await mdns_discover_household(
+                group_id_hex=group_id,
+                group_key_hex=group_key,
+                timeout=4.0,
+                zeroconf=shared_zc,
+                exclude_ha_fab=ha_fab,
+                exclude_ip=ha_lan_ip,
+                exclude_ip_is_configured=advertise_is_configured,
+            )
+            ip = next((r["host"] for r in found if r.get("fabNr") == fab), None)
+            if ip is None or ip in addresses or not (ed := await _enroll(ip)):
+                _LOGGER.debug("[%s] no address answered for it", fab)
+                return None
+
+        client = MieleLanClient.from_hex(
+            host=ed.host_ip, group_id_hex=group_id, group_key_hex=group_key, route=fab,
+        )
+        await client.__aenter__()
+        try:
+            coord = MieleLanCoordinator(hass, entry, client, fab=fab, enrollment=ed)
+            await coord.async_late_first_refresh()
+            if coord.last_update_success:
+                await coord.async_ensure_ident_ready()
+        except BaseException:
+            await _close_client(fab, client)
+            raise
+        if not coord.last_update_success or not coord.ident_ready:
+            _LOGGER.debug(
+                "[%s] first refresh %s", fab,
+                f"failed: {coord.last_exception}" if not coord.last_update_success
+                else "left /Ident empty",
+            )
+            await _close_client(fab, client)
+            return None
+
+        runtime.clients.append(client)
+        runtime.coordinators[fab] = coord
+        hass.data.setdefault(DATA_ENROLLED_HOSTS, {}).setdefault(
+            entry.entry_id, {}
+        )[fab] = ed.host_ip
+        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
+        entry.async_create_background_task(
+            hass, _cleanup(ed), f"{DOMAIN} stale-subscription cleanup {fab}"
+        )
+        async_dispatcher_send(hass, appliance_added_signal(entry.entry_id), coord)
+        return ed.host_ip
+
+    # Appliances setup could not enrol (off, asleep, flaky Wi-Fi) are set up
+    # in place once they are reachable: `_add_missed` enrols that one
+    # appliance and the platforms add its entities. A reload would take every
+    # other appliance unavailable and enrol each one again.
     missing = expected_fabs - set(runtime.coordinators)
-    note_setup_result(hass, entry.entry_id, missing)
     if missing:
         # Where each missed appliance was last seen: configured statically,
         # found by this setup's mDNS browse, or enrolled by an earlier setup
@@ -540,8 +615,6 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             **merged_static_ips,
         }
         watcher = MissedApplianceWatcher(
-            hass=hass,
-            entry_id=entry.entry_id,
             missing_fabs=missing,
             # Only working appliances: a missed one's announcements must count.
             enrolled_ips={
@@ -558,6 +631,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
                 ip=ip, group_id_hex=group_id, group_key_hex=group_key,
                 failure_level=logging.DEBUG,
             ),
+            add=_add_missed,
             zeroconf=shared_zc,
             create_task=lambda coro, name: entry.async_create_background_task(
                 hass, coro, name
@@ -626,6 +700,13 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+async def _close_client(fab: str, client: MieleLanClient) -> None:
+    try:
+        await client.__aexit__(None, None, None)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("[%s] client close raised: %s", fab, err)
+
+
 async def _async_teardown(runtime: MieleLanRuntimeData) -> None:
     """Release what setup started, for unload and for a setup that fails
     before the platforms are forwarded.
@@ -661,6 +742,10 @@ async def _async_teardown(runtime: MieleLanRuntimeData) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
     """Unload a config entry."""
+    # First, so an appliance being added in place is cancelled and adds no
+    # entities to platforms that are unloading.
+    if entry.runtime_data.recovery is not None:
+        await entry.runtime_data.recovery.async_stop()
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
         return False

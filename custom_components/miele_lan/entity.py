@@ -6,7 +6,12 @@ from enum import Enum
 import logging
 from typing import Any, Callable
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEFAULT_NAME, DOMAIN, MieleAppliance
@@ -74,6 +79,33 @@ def model_label(device_type: int | None) -> str | None:
     if device_type is None:
         return None
     return _MODEL_LABELS.get(device_type)  # type: ignore[call-overload]
+
+
+def appliance_added_signal(entry_id: str) -> str:
+    """Dispatcher signal that carries the coordinator of an appliance the
+    entry sets up after its platforms were forwarded."""
+    return f"{DOMAIN}_{entry_id}_appliance_added"
+
+
+def async_setup_appliance_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+    entities_for: Callable[[MieleLanCoordinator], list[Entity]],
+) -> None:
+    """Add a platform's entities for every appliance set up with the entry,
+    and for each appliance added to it later, until the entry unloads."""
+    async_add_entities(
+        [e for coord in entry.runtime_data.coordinators.values() for e in entities_for(coord)]
+    )
+
+    @callback
+    def _appliance_added(coord: MieleLanCoordinator) -> None:
+        async_add_entities(entities_for(coord))
+
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, appliance_added_signal(entry.entry_id), _appliance_added)
+    )
 
 
 class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):

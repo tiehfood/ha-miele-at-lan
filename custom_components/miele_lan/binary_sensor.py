@@ -28,7 +28,7 @@ from .const import (
     remote_enable_slot,
 )
 from .coordinator import MieleLanCoordinator, MieleLanData
-from .entity import MieleLanEntity, ReadLog
+from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
 from .extended_state import hob_zone_count, parse_hob_extended_state
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(
@@ -284,9 +284,8 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[BinarySensorEntity]:
+        entities: list[BinarySensorEntity] = []
         dt = coord.device_type
         door_zones = _present_door_zones(coord)
         zone_count = hob_zone_count(coord.data.state if coord.data else {})
@@ -307,7 +306,9 @@ async def async_setup_entry(
         entry.async_on_unload(
             coord.async_add_listener(_late_entity_adder(coord, created, async_add_entities))
         )
-    async_add_entities(entities)
+        return entities
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 def _late_entity_adder(

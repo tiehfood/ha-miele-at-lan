@@ -30,7 +30,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, async_setup_appliance_entities
 from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
     dop1_hood_has_booster_2,
@@ -55,15 +55,16 @@ async def async_setup_entry(
     entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinators = entry.runtime_data.coordinators
-    entities: list[Any] = []
-    for coord in coordinators.values():
+    def _entities(coord: MieleLanCoordinator) -> list[FanEntity]:
+        entities: list[FanEntity] = []
         state = coord.data.state if coord.data else {}
         if coord.hood_dop1_supported and "VentilationStep" in state:
             entities.append(MieleLanFan(coord))
         if coord.hob_extractor_speed_supported:
             entities.append(MieleLanExtractorFan(coord))
-    async_add_entities(entities)
+        return entities
+
+    async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
 class MieleLanExtractorFan(MieleLanEntity, FanEntity):
