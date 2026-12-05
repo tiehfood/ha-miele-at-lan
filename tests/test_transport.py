@@ -162,6 +162,15 @@ def test_refusal_carries_the_status_and_error_code() -> None:
     assert str(excinfo.value) == f"HTTP error 500: API error for /Devices/{FAB}/State"
 
 
+@pytest.mark.parametrize("signature", ["MieleH256 00", "no-colon"])
+def test_a_signed_body_that_cannot_be_decrypted_is_a_parse_error(signature) -> None:
+    session = FakeSession(lambda request: (200, b"short", {"X-Signature": signature}))
+    client = attach_wire(MieleLanClient.from_hex(HOST, "00" * 8, GROUP_KEY_HEX, FAB), session)
+
+    with pytest.raises(ParseError):
+        asyncio.run(client.request("GET", f"/Devices/{FAB}/State"))
+
+
 def test_timeout_becomes_network_timeout_error() -> None:
     class _Slow:
         closed = False

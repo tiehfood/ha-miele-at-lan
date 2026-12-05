@@ -307,7 +307,10 @@ class MieleTransport:
                     raise err
                 if status == 204 or not raw:
                     return status, b""
-                return status, _plain_body(raw, sig_header, self.group_key, resource)
+                try:
+                    return status, _plain_body(raw, sig_header, self.group_key, resource)
+                except (ValueError, IndexError) as exc:
+                    raise ParseError(f"Could not decrypt the answer for {resource}") from exc
         except asyncio.TimeoutError as exc:
             raise NetworkTimeoutError(str(exc)) from exc
         except aiohttp.ClientError as exc:
