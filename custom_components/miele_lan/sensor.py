@@ -208,17 +208,6 @@ def _enum_option(state: dict[str, Any], key: str, labels: dict[int, str]) -> str
     return labels.get(v, "unknown")
 
 
-_is_idle = is_idle_state
-
-
-def _gated_enum(key: str, labels: dict[int, str]) -> Callable[[dict[str, Any]], Any]:
-    def fn(state: dict[str, Any]) -> Any:
-        if _is_idle(state):
-            return None
-        return _enum(state, key, labels)
-    return fn
-
-
 # On the newer protocol drying step 7 is Hygiene dry, in the app's table and
 # on a TWH780WP. Older dryers keep Smoothing until one says otherwise.
 _DRYING_STEPS_NEW_PROTOCOL = enums.StateDryingStep | {7: "hygiene_dry"}
@@ -231,17 +220,9 @@ def _drying_steps(data: MieleLanData) -> dict[int, str]:
     return enums.StateDryingStep
 
 
-def _gated_enum_option(key: str, labels: dict[int, str]) -> Callable[[dict[str, Any]], Any]:
-    def fn(state: dict[str, Any]) -> Any:
-        if _is_idle(state):
-            return None
-        return _enum_option(state, key, labels)
-    return fn
-
-
 def _gated(getter: Callable[[dict[str, Any]], Any]) -> Callable[[dict[str, Any]], Any]:
     def fn(state: dict[str, Any]) -> Any:
-        if _is_idle(state):
+        if is_idle_state(state):
             return None
         return getter(state)
     return fn
@@ -390,7 +371,7 @@ def _finish_time(state: dict[str, Any]) -> _dt.datetime | None:
     Floored to the minute: /State only resolves minutes, so seconds would
     only make the timestamp jitter between polls.
     """
-    if _is_idle(state):
+    if is_idle_state(state):
         return None
     remaining = _minutes(state.get("RemainingTime"))
     if not remaining:
@@ -483,7 +464,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             translation_key="program_type",
             device_class=SensorDeviceClass.ENUM,
             options=[*sorted(set(PROGRAM_TYPE_LABELS.values())), "unknown"],
-            value_fn=_gated_enum_option("ProgramType", PROGRAM_TYPE_LABELS),
+            value_fn=_gated(lambda s: _enum_option(s, "ProgramType", PROGRAM_TYPE_LABELS)),
         ),
     ),
     # Times — only cycle devices. Gated: while the firmware reports last-cycle
@@ -685,8 +666,10 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             key="drying_step",
             translation_key="drying_step",
             required_state_key="DryingStep",
-            value_fn=_gated_enum("DryingStep", enums.StateDryingStep),
-            data_value_fn=lambda d: _gated_enum("DryingStep", _drying_steps(d))(d.state),
+            value_fn=_gated(lambda s: _enum(s, "DryingStep", enums.StateDryingStep)),
+            data_value_fn=lambda d: _gated(
+                lambda s: _enum(s, "DryingStep", _drying_steps(d))
+            )(d.state),
         ),
     ),
     # Spin speed — only appliances with a physical spin cycle. A pure tumble
@@ -1496,7 +1479,7 @@ class MieleLanProgramSensor(MieleLanEntity, SensorEntity):
         if not self.coordinator.data:
             return None
         state = self.coordinator.data.state
-        if _is_idle(state):
+        if is_idle_state(state):
             return None
         dt = self.coordinator.device_type
         key = self.entity_description.key
