@@ -23,7 +23,7 @@ def test_bind_failure_log_says_how_to_fix_it(monkeypatch, caplog) -> None:
     message = record.getMessage()
     assert "port 18082" in message
     assert "Another program on this host is using the port" in message
-    assert "free it, or switch off 'Push updates' under Configure" in message
+    assert "free it, or switch off 'Push updates' under Configure and reload Miele@LAN" in message
     assert "reconfigur" not in message.lower()
     assert _Listener.started == []
     assert entry.runtime_data.listener is None
