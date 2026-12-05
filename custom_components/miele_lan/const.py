@@ -396,6 +396,12 @@ DRYER_TYPES: tuple[MieleAppliance, ...] = (
     MieleAppliance.DRYER_PROFESSIONAL,
 )
 
+# Dryers have no TwinDos; their 2/1585 slot is neither inserted nor supported.
+TWINDOS_TYPES: tuple[MieleAppliance, ...] = (
+    *WASHER_TYPES,
+    MieleAppliance.WASHER_DRYER,
+)
+
 DISHWASHER_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.DISHWASHER,
     MieleAppliance.DISHWASHER_SEMI_PROFESSIONAL,

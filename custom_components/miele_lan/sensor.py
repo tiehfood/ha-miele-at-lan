@@ -61,6 +61,7 @@ from .const import (
     STATUS_IN_USE,
     STATUS_PAUSE,
     STATUS_PROGRAM_ENDED,
+    TWINDOS_TYPES,
     WASHER_TYPES,
     WINE_FAMILY,
     MieleAppliance,
@@ -1052,7 +1053,7 @@ def _consumable_percent(ctx: dict[str, Any], key: str) -> Any:
 
 DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
     MieleLanDeviceContextSensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextSensorDescription(
             key="twindos_1_level",
             translation_key="twindos_1_level",
@@ -1063,7 +1064,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
         ),
     ),
     MieleLanDeviceContextSensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextSensorDescription(
             key="twindos_2_level",
             translation_key="twindos_2_level",
@@ -1074,7 +1075,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
         ),
     ),
     MieleLanDeviceContextSensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextSensorDescription(
             key="twindos_1_dosage",
             translation_key="twindos_1_dosage",
@@ -1085,7 +1086,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
         ),
     ),
     MieleLanDeviceContextSensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextSensorDescription(
             key="twindos_2_dosage",
             translation_key="twindos_2_dosage",

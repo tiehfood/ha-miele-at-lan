@@ -23,6 +23,7 @@ from .const import (
     HOB_FAMILY,
     LAUNDRY_FAMILY,
     STATUS_OFF,
+    TWINDOS_TYPES,
     WINE_FAMILY,
     MieleAppliance,
     remote_enable_slot,
@@ -83,7 +84,7 @@ class MieleLanDeviceContextBinarySensorDef:
 
 DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] = (
     MieleLanDeviceContextBinarySensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextBinarySensorDescription(
             key="twindos_1_empty",
             translation_key="twindos_1_empty",
@@ -93,7 +94,7 @@ DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] 
         ),
     ),
     MieleLanDeviceContextBinarySensorDef(
-        types=LAUNDRY_FAMILY,
+        types=TWINDOS_TYPES,
         description=MieleLanDeviceContextBinarySensorDescription(
             key="twindos_2_empty",
             translation_key="twindos_2_empty",
