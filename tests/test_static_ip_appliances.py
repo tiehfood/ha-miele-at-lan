@@ -221,6 +221,30 @@ def test_static_only_appliance_that_does_not_answer_is_not_ready(monkeypatch) ->
     assert entry.runtime_data.clients == []
 
 
+def test_no_appliance_answering_at_startup_is_retried(monkeypatch) -> None:
+    setup = _Setup(monkeypatch, answers=set())
+    entry = _Entry(devices=[], static_ips={})
+
+    with pytest.raises(ConfigEntryNotReady, match="has no appliances yet"):
+        asyncio.run(setup.run(entry))
+
+    assert setup.enrolled_at == []
+    assert _Listener.started == []
+
+
+def test_appliances_of_another_household_stay_a_setup_error(monkeypatch) -> None:
+    setup = _Setup(monkeypatch, answers=set())
+
+    async def _other_household(**kwargs):
+        return {"FEDCBA9876543210"}
+
+    monkeypatch.setattr(miele_lan, "mdns_household_ids", _other_household)
+    entry = _Entry(devices=[], static_ips={})
+
+    assert asyncio.run(setup.run(entry)) is False
+    assert _Listener.started == []
+
+
 def test_listed_and_static_only_appliances_are_both_set_up(monkeypatch) -> None:
     setup = _Setup(monkeypatch, answers={(LISTED, LISTED_IP), (STATIC, STATIC_IP)})
     entry = _Entry(devices=[LISTED], static_ips={LISTED: LISTED_IP, STATIC: STATIC_IP})

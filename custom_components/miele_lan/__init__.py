@@ -267,7 +267,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
         )
 
     if not devices:
-        # Only now is this fatal: no source knows of an appliance. Bailing
+        # Only now can setup not go on: no source knows of an appliance. Bailing
         # before the mDNS browse (as this used to) made the fallback above dead
         # code, since it is reachable only when the cloud list is empty.
         #
@@ -287,15 +287,15 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
                 "obtain the GroupKey for %s.",
                 group_id, ", ".join(others), others[0],
             )
-        else:
-            _LOGGER.warning(
-                "household %s has no appliances — the cloud listed none and no "
-                "Miele appliance answered mDNS on this LAN at all. Check HA "
-                "shares a broadcast domain with the appliances (see the mDNS "
-                "notes in the README).",
-                group_id,
-            )
-        return False
+            return False
+        # Nothing answered at all: at startup the appliance or the network may
+        # simply not be up yet (#108), so let Home Assistant retry.
+        raise ConfigEntryNotReady(
+            f"household {group_id} has no appliances yet — the cloud listed none "
+            "and no Miele appliance answered mDNS on this LAN. Check that Home "
+            "Assistant shares a broadcast domain with the appliances (see the "
+            "mDNS notes in the README)."
+        )
 
     # Step 2: bring up the push listener (uses the same shared zeroconf).
     expected_fabs = {d.get("fabNr") or d.get("fab") for d in devices}

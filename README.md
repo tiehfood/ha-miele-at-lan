@@ -328,7 +328,7 @@ Check the log (see [Getting help](#getting-help)).
 - Pair the appliances again in the Miele app, so they join your current household. Then reload Miele@LAN.
 - Or use **Paste GroupID + GroupKey** (the log calls it "Paste household credentials") with the key of the household the appliances belong to.
 
-**"household … has no appliances — … no Miele appliance answered mDNS on this LAN at all"**: this is a network problem. See [Appliance not found](#appliance-not-found-or-setup-fails).
+**"household … has no appliances yet — … no Miele appliance answered mDNS on this LAN"**: no appliance answered when Miele@LAN started. Home Assistant tries again by itself, so this can be harmless right after a restart, while the appliances or the network are still starting. If it keeps coming back, it is a network problem. See [Appliance not found](#appliance-not-found-or-setup-fails).
 
 **"could not bind push listener on port 18082"**: another program on the Home Assistant host already uses port 18082. Free the port, or switch off **Push updates** under [Configure](#optional-configure). Then reload Miele@LAN.
 
