@@ -63,7 +63,7 @@ def parse_minutes_field(field: Any) -> int | None:
     not a meaningful duration and are treated as unsupported.
 
     Shared by sensor.py (RemainingTime/ElapsedTime/StartTime sensors) and
-    api.py (the laundry Start precondition's "no delayed start" check).
+    api.py (the laundry Start precondition's delay-already-set check).
     """
     if (
         isinstance(field, list)
@@ -123,8 +123,9 @@ PROCESS_ACTION_PAUSE = 3
 # official app's own laundry gate (UserRequestsDopSource /
 # DeviceStateExtensions): Stop needs Status in {waiting_to_start, in_use};
 # Start needs Status == waiting_to_start, or Status == programmed with
-# mobile start on and no delayed start queued. 0 is reserved in the app's
-# enum and has not been observed, so it is read like a missing Status.
+# mobile start on, and a delay already set there skips the remote-control
+# check (the app's DelayStart). 0 is reserved in the app's enum and has not
+# been observed, so it is read like a missing Status.
 STATUS_RESERVED = 0
 STATUS_OFF = 1
 STATUS_ON = 2

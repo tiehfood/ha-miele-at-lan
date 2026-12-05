@@ -151,16 +151,69 @@ def test_laundry_start_allowed_when_programmed_with_mobile_start_and_no_delay() 
     )
 
 
-def test_laundry_start_refused_when_programmed_with_delayed_start() -> None:
+LAUNDRY_TYPES = (
+    MieleAppliance.WASHING_MACHINE,
+    MieleAppliance.TUMBLE_DRYER,
+    MieleAppliance.WASHER_DRYER,
+)
+
+
+@pytest.mark.parametrize("device_type", LAUNDRY_TYPES)
+def test_laundry_start_allowed_when_programmed_with_delayed_start(
+    device_type: MieleAppliance,
+) -> None:
+    """The app sends Start as DelayStart here: a delay set at the panel is armed."""
     state = {"RemoteEnable": [15, 0, 1], "Status": 3, "StartTime": [0, 30]}
+    assert check_process_action_precondition(state, PROCESS_ACTION_START, device_type) is None
+
+
+@pytest.mark.parametrize("device_type", LAUNDRY_TYPES)
+def test_laundry_delayed_start_skips_the_remote_control_check(
+    device_type: MieleAppliance,
+) -> None:
+    state = {"RemoteEnable": [0, 0, 1], "Status": 3, "StartTime": [1, 0]}
+    assert check_process_action_precondition(state, PROCESS_ACTION_START, device_type) is None
+
+
+def test_laundry_delayed_start_refused_when_mobile_start_off() -> None:
+    state = {"RemoteEnable": [15, 0, 0], "Status": 3, "StartTime": [0, 30]}
     message = check_process_action_precondition(
         state, PROCESS_ACTION_START, MieleAppliance.WASHING_MACHINE
     )
     assert message == (
-        "Start is not available right now (Status=3, RemoteEnable=[15, 0, 1]). "
+        "Start is not available right now (Status=3, RemoteEnable=[15, 0, 0]). "
         "Start works when a programme is waiting to start (Status 4), or is programmed "
-        "(Status 3) with Mobile start on and no delayed start."
+        "(Status 3) with Mobile start on."
     )
+
+
+def test_laundry_delayed_start_with_remote_and_mobile_start_off_reports_remote() -> None:
+    state = {"RemoteEnable": [0, 0, 0], "Status": 3, "StartTime": [0, 30]}
+    message = check_process_action_precondition(
+        state, PROCESS_ACTION_START, MieleAppliance.WASHING_MACHINE
+    )
+    assert message == "Remote control is off on this appliance (RemoteEnable=[0, 0, 0])."
+
+
+def test_laundry_delayed_start_with_one_slot_remote_enable() -> None:
+    """Mobile Start unknown: the remote check still applies, the delay no longer refuses."""
+    remote_off = {"RemoteEnable": [0], "Status": 3, "StartTime": [0, 30]}
+    remote_on = {"RemoteEnable": [15], "Status": 3, "StartTime": [0, 30]}
+    assert check_process_action_precondition(
+        remote_off, PROCESS_ACTION_START, MieleAppliance.WASHING_MACHINE
+    ) == "Remote control is off on this appliance (RemoteEnable=[0])."
+    assert (
+        check_process_action_precondition(remote_on, PROCESS_ACTION_START, MieleAppliance.WASHING_MACHINE)
+        is None
+    )
+
+
+def test_laundry_programmed_without_delay_keeps_the_remote_control_check() -> None:
+    state = {"RemoteEnable": [0, 0, 1], "Status": 3, "StartTime": 0}
+    message = check_process_action_precondition(
+        state, PROCESS_ACTION_START, MieleAppliance.WASHING_MACHINE
+    )
+    assert message == "Remote control is off on this appliance (RemoteEnable=[0, 0, 1])."
 
 
 def test_laundry_start_refused_when_running() -> None:
@@ -171,7 +224,7 @@ def test_laundry_start_refused_when_running() -> None:
     assert message == (
         "Start is not available right now (Status=5, RemoteEnable=[15, 0, 0]). "
         "Start works when a programme is waiting to start (Status 4), or is programmed "
-        "(Status 3) with Mobile start on and no delayed start."
+        "(Status 3) with Mobile start on."
     )
 
 
@@ -280,6 +333,14 @@ def test_client_blocks_locally_without_a_network_call() -> None:
     with pytest.raises(HomeAssistantError):
         _run(client.start_process(device_type=MieleAppliance.WASHING_MACHINE, precondition_state=state))
     assert stub.calls == []
+
+
+def test_client_sends_start_for_a_panel_delay() -> None:
+    stub = ScriptedTransport()
+    client = MieleLanClient(stub, route="000000000000")
+    state = {"RemoteEnable": [15, 0, 1], "Status": 3, "StartTime": [0, 30]}
+    _run(client.start_process(device_type=MieleAppliance.WASHING_MACHINE, precondition_state=state))
+    assert stub.calls == [("PUT", "/Devices/000000000000/State", {"ProcessAction": 1})]
 
 
 def test_client_proceeds_when_precondition_state_is_missing() -> None:

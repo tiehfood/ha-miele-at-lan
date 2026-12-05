@@ -279,15 +279,18 @@ def _check_dishwasher_precondition(state: dict[str, Any], action: int) -> str | 
 
 
 def _check_laundry_precondition(state: dict[str, Any], action: int) -> str | None:
-    """Laundry's exact `/State`-based gate (`UserRequestsDopSource` /
-    `DeviceStateExtensions`). Pause/Resume don't exist on this family at all
-    (no button is wired for them), so this only ever sees Start/Stop.
+    """The Miele app's `/State` gate for ProtocolVersion 2 laundry
+    (`UserRequestsDopSource` / `DeviceStateExtensions`), applied to all
+    laundry because the app has no `/State` gate for DOP2 laundry.
+    Pause/Resume don't exist on this family at all (no button is wired for
+    them), so this only ever sees Start/Stop.
 
     Stop needs no `RemoteEnable` check whatsoever — only `Status` in
-    {waiting_to_start, in_use}. Start additionally needs remote control on
-    (`RemoteEnable[0]` bit 0), and while a programme is merely "programmed"
-    (not yet waiting), needs mobile start on (`RemoteEnable[2]` bit 0) with
-    no delayed start queued.
+    {waiting_to_start, in_use}. Start at "programmed" with mobile start on
+    (`RemoteEnable[2]` bit 0) and a delay already set is what the app sends
+    as DelayStart, with no remote-control term. Otherwise Start needs remote
+    control on (`RemoteEnable[0]` bit 0), and while a programme is merely
+    "programmed" (not yet waiting), mobile start not known off.
     """
     status = state.get("Status")
     if action == PROCESS_ACTION_STOP:
@@ -301,6 +304,20 @@ def _check_laundry_precondition(state: dict[str, Any], action: int) -> str | Non
         return None
 
     remote_enable = state.get("RemoteEnable")
+    remote2 = (
+        remote_enable[2]
+        if isinstance(remote_enable, list) and len(remote_enable) > 2
+        else None
+    )
+    if (
+        isinstance(status, int)
+        and status == STATUS_PROGRAMMED
+        and isinstance(remote2, int)
+        and remote2 & 1
+        and (parse_minutes_field(state.get("StartTime")) or 0) > 0
+    ):
+        return None
+
     remote0 = remote_enable[0] if isinstance(remote_enable, list) and remote_enable else None
     if isinstance(remote0, int) and not remote0 & 1:
         return f"Remote control is off on this appliance (RemoteEnable={remote_enable!r})."
@@ -309,22 +326,13 @@ def _check_laundry_precondition(state: dict[str, Any], action: int) -> str | Non
         return None
     if status == STATUS_WAITING_TO_START:
         return None
-    if status == STATUS_PROGRAMMED:
-        remote2 = (
-            remote_enable[2]
-            if isinstance(remote_enable, list) and len(remote_enable) > 2
-            else None
-        )
-        mobile_start_known_off = isinstance(remote2, int) and not remote2 & 1
-        minutes = parse_minutes_field(state.get("StartTime"))
-        start_time_known_positive = isinstance(minutes, int) and minutes > 0
-        if not mobile_start_known_off and not start_time_known_positive:
-            return None
+    if status == STATUS_PROGRAMMED and not (isinstance(remote2, int) and not remote2 & 1):
+        return None
 
     return (
         f"Start is not available right now (Status={status}, RemoteEnable={remote_enable!r}). "
         "Start works when a programme is waiting to start (Status 4), or is programmed "
-        "(Status 3) with Mobile start on and no delayed start."
+        "(Status 3) with Mobile start on."
     )
 
 

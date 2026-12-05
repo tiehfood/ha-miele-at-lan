@@ -230,7 +230,8 @@ Use the buttons on the appliance's device page.
 
 - **Dishwasher:** **Start**, **Stop (remote)**, **Pause** and **Resume**.
 - **Washing machine and dryer:** **Start** and **Stop (remote)**.
-  Start works when the machine is **Waiting to start**, or when it is **Programmed** and **Mobile Start** is switched on at the machine with no delayed start set.
+  Start works when the machine is **Waiting to start**, or when it is **Programmed** and **Mobile Start** is switched on at the machine.
+  On older washing machines and dryers a delay set at the machine is kept and Start arms it, as in the Miele app.
   Stop works while a programme is waiting to start or running.
 - **Oven:** **Stop program**, and **Target temperature** to change the temperature of the selected or running programme.
   It is available while the oven has a programme selected. Each programme has its own temperature range; the oven refuses a value outside it and keeps the old one.
@@ -356,7 +357,7 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 **Start, Stop (remote), Pause and Resume:**
 
 - **"Remote control is off on this appliance"**: switch on **Remote control** in the appliance's settings menu. The **Remote control** sensor shows the current setting.
-- **"Start is not available right now"** on a washing machine or dryer: Start works when the machine shows **Waiting to start**, or when a programme is set, **Mobile Start** is on and no delayed start is set. Switch on Mobile Start on the machine; the **Mobile start** sensor turns on when it is active. If no programme is chosen yet, choose one on the machine first.
+- **"Start is not available right now"** on a washing machine or dryer: Start works when the machine shows **Waiting to start**, or when a programme is set and **Mobile Start** is on. Switch on Mobile Start on the machine; the **Mobile start** sensor turns on when it is active. If no programme is chosen yet, choose one on the machine first.
 - **"Stop is not available right now"**: Stop only works while a programme is waiting to start or running.
 - **"The appliance refused this command (HTTP …)"**: the appliance did not accept the command in its current state. Check the points above.
 
