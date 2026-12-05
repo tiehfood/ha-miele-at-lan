@@ -71,3 +71,50 @@ def test_power_switch_keeps_the_usual_write_elsewhere() -> None:
     asyncio.run(switch.async_turn_on())
     asyncio.run(switch.async_turn_off())
     assert client.calls == [("dop2", True), ("dop2", False)]
+
+
+def _client_answering(raw: bytes):
+    from custom_components.miele_lan.api import MieleLanClient
+
+    client = object.__new__(MieleLanClient)
+    sent: list[str] = []
+
+    async def _post(request: str, *, what: str) -> bytes:
+        sent.append(request)
+        return raw
+
+    client._dop1_post = _post
+    return client, sent
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"Response":"11011201"}',
+        b'{"Response":"11011201"}    ',
+        b"",
+        b'{"Response":"1101"}',
+        b"Success",
+        b"<html>",
+        b'{"Response":"11011201"}\x00\x00',
+        b'{"Response":12345678}',
+        b'{"Response":null}',
+        b'["11011202"]',
+        b'{"Response":"110112-1"}',
+    ],
+)
+def test_power_write_accepts_success_and_empty_answers(raw) -> None:
+    client, sent = _client_answering(raw)
+    asyncio.run(client.set_power_dop1(True))
+    assert sent == ["11010200" + "0102"]
+
+
+@pytest.mark.parametrize(
+    ("ack", "reason"), [("02", "not successful"), ("05", "busy"), ("09", "code 9")]
+)
+def test_power_write_refused_by_the_appliance_is_an_error(ack, reason) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    client, _ = _client_answering(b'{"Response":"110112' + ack.encode() + b'"}')
+    with pytest.raises(HomeAssistantError, match=reason):
+        asyncio.run(client.set_power_dop1(False))

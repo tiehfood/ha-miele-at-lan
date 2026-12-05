@@ -20,6 +20,7 @@ import asyncio
 import binascii
 import json
 import logging
+import re
 import struct
 from typing import Any
 
@@ -381,6 +382,45 @@ def build_dop1_setting_pf_read_request(pf_id: int) -> str:
     return _dop1_request(
         DOP1_SETTING_PF_OBJECT_ID, DOP1_REQUEST_TYPE_READ, bytes(section)
     )
+
+
+DOP1_ACK_SUCCESS = 1
+DOP1_ACK_NAMES = {
+    0: "not used",
+    2: "not successful",
+    3: "invalid object",
+    4: "invalid message",
+    5: "busy",
+    6: "timeout",
+    7: "broken",
+}
+
+
+def dop1_response_hex(raw: bytes) -> str:
+    """The hex string of a Dop1 answer body `{"Response": "<hex>"}`, or the
+    body itself as hex if it does not have that shape."""
+    try:
+        parsed = json.loads(raw.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return raw.hex()
+    response = parsed.get("Response") if isinstance(parsed, dict) else None
+    return response if isinstance(response, str) else ""
+
+
+_DOP1_ACK = re.compile(r"[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})")
+
+
+def parse_dop1_ack(raw: bytes) -> int | None:
+    """The acknowledge byte of a Dop1 answer `{"Response": "<hex>"}`
+    (characters 6-7 after the object id and message type, as the app reads
+    it), or None for any answer not in that shape."""
+    try:
+        parsed = json.loads(raw.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return None
+    response = parsed.get("Response") if isinstance(parsed, dict) else None
+    match = _DOP1_ACK.match(response) if isinstance(response, str) else None
+    return int(match.group(1), 16) if match else None
 
 
 def parse_dop1_setting_pf_value(response_hex: str, pf_id: int) -> int | None:
@@ -1083,6 +1123,10 @@ class MieleLanClient:
                 body={"Request": request},
                 allowed_status=(200, 204),
             )
+            if raw:
+                _LOGGER.debug(
+                    "%s: Dop1 %r answered %s", what, request, dop1_response_hex(raw)
+                )
             return raw or b""
         except ResponseError as exc:
             if exc.status_code == 400:
@@ -1114,8 +1158,23 @@ class MieleLanClient:
     async def set_power_dop1(self, on: bool) -> None:
         """Switch a warming drawer or coffee machine on the older protocol
         on or off via Dop1 DeviceAction, as the app does. Not yet confirmed
-        on an appliance."""
-        await self._dop1_post(build_dop1_device_action_request(on), what="Power write")
+        on an appliance.
+
+        Like the app, a written answer whose acknowledge byte is not Success
+        is an error. An empty answer (HTTP 204, or 400 for a no-op) counts as
+        accepted.
+        """
+        raw = await self._dop1_post(
+            build_dop1_device_action_request(on), what="Power write"
+        )
+        if not raw:
+            return
+        ack = parse_dop1_ack(raw)
+        if ack is not None and ack != DOP1_ACK_SUCCESS:
+            raise HomeAssistantError(
+                "The appliance did not accept the power command "
+                f"({DOP1_ACK_NAMES.get(ack, f'code {ack}')})."
+            )
 
     async def set_fan_run_on_time(self, minutes: int) -> None:
         """Set the hood fan's run-on time (Nachlaufzeit) in minutes."""
@@ -1145,15 +1204,7 @@ class MieleLanClient:
         )
         if not raw:
             return None
-        # The device answers with JSON {"Response": "<hex>"}; fall back to
-        # treating the body itself as the section if that shape ever changes.
-        try:
-            parsed = json.loads(raw.decode("utf-8", errors="replace"))
-            response_hex = parsed.get("Response", "") if isinstance(parsed, dict) else ""
-        except json.JSONDecodeError:
-            response_hex = raw.hex()
-        _LOGGER.debug("setting %d read response: %s", pf_id, response_hex)
-        return parse_dop1_setting_pf_value(response_hex, pf_id)
+        return parse_dop1_setting_pf_value(dop1_response_hex(raw), pf_id)
 
     # Cooling-family target-temperature writes are not supported via the LAN
     # protocol: the fridge's LAN HTTP server rejects every PUT/POST with 403
