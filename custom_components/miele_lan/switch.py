@@ -1,10 +1,13 @@
 """Miele@LAN switches — per-device-type filtered.
 
-* **Power** (oven-family / dishwasher / coffee-system / etc.) maps
+* **Power** (oven-family / dishwasher / laundry / coffee-system / etc.) maps
   `Status != 1 (Off)` ↔ `MieleLanClient.set_power`, which writes DOP2 leaf
   2/1586 (appliance state) the way the official app does, falling back to
   the GLOBAL_USER_REQ SWITCH_ON / SWITCH_OFF opcodes. Dop1-capable hoods
-  are excluded — see `const.wants_power_switch`.
+  are excluded — see `const.wants_power_switch`. Washers and dryers get it
+  only once DOP2 2/1585 has answered, see
+  `MieleLanCoordinator.device_context_answered`, or at once when the entity
+  registry already holds their switch from an earlier run.
 
 * **DryCare 40** (tumble dryer): the extra in slot 10 of DOP2 2/1574,
   available while the selected programme offers it, set through 2/1577.
@@ -31,12 +34,15 @@ from homeassistant.components.switch import (
     SwitchEntityDescription,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
 from .api import MieleLanClient
 from .const import (
+    DOMAIN,
     DRYCARE_40_SLOT,
+    LAUNDRY_FAMILY,
     POWERABLE_FAMILY,
     MieleAppliance,
     usable_status,
@@ -49,6 +55,7 @@ from .entity import (
     async_setup_appliance_entities,
     check_laundry_selection_status,
     dryer_options_adder,
+    late_entity_adder,
 )
 
 
@@ -107,14 +114,44 @@ async def async_setup_entry(
                     dryer_options_adder(coord, async_add_entities, MieleLanDryCareSwitch)
                 )
             )
-        return [
-            MieleLanSwitch(coord, d.description)
-            for d in SWITCH_TYPES
-            if dt in d.types
-            and wants_power_switch(dt, hood_dop1_supported=coord.hood_dop1_supported)
-        ]
+        entities: list[MieleLanSwitch] = []
+        for d in SWITCH_TYPES:
+            if dt not in d.types or not wants_power_switch(
+                dt, hood_dop1_supported=coord.hood_dop1_supported
+            ):
+                continue
+            if (
+                dt in LAUNDRY_FAMILY
+                and not coord.device_context_answered
+                and not _registered(hass, f"{coord.client.route}_{d.description.key}")
+            ):
+                # A washer or dryer is not woken for 2/1585 (#65), so one
+                # asleep at setup gets its switch once the leaf answers.
+                entry.async_on_unload(
+                    coord.async_add_listener(
+                        late_entity_adder(
+                            async_add_entities,
+                            lambda: coord.device_context_answered,
+                            lambda d=d: [MieleLanSwitch(coord, d.description)],
+                        )
+                    )
+                )
+                continue
+            entities.append(MieleLanSwitch(coord, d.description))
+        return entities
 
     async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
+
+
+def _registered(hass: HomeAssistant, unique_id: str) -> bool:
+    """Whether the entity registry holds this switch from an earlier run.
+
+    A washer or dryer that got its Power switch once has answered 2/1585.
+    Without this, after a restart it would have no switch until it is next
+    switched on by hand and 2/1585 is read again, up to ten minutes later,
+    so it could not be switched on from Home Assistant.
+    """
+    return er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id) is not None
 
 
 class MieleLanSwitch(MieleLanEntity, SwitchEntity):

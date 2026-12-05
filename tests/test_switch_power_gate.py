@@ -24,6 +24,9 @@ def test_other_powerable_appliances_unaffected() -> None:
     for device_type in (
         MieleAppliance.OVEN,
         MieleAppliance.DISHWASHER,
+        MieleAppliance.WASHING_MACHINE,
+        MieleAppliance.TUMBLE_DRYER,
+        MieleAppliance.WASHER_DRYER,
         MieleAppliance.DISH_WARMER,
         MieleAppliance.COFFEE_SYSTEM,
     ):
