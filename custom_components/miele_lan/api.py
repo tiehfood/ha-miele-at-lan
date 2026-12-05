@@ -729,11 +729,13 @@ class MieleLanClient:
                 body=body,
                 allowed_status=(200, 204),
             )
-        except ResponseError as e:
-            if "HTTP error 400" in str(e):
+        except ResponseError as exc:
+            if exc.status_code == 400:
                 _LOGGER.debug("/State write %r returned 400 (likely no-op)", body)
                 return {}
-            raise
+            raise HomeAssistantError(
+                f"The appliance refused this command (HTTP {exc.status_code})."
+            ) from exc
         except NetworkTimeoutError as exc:
             raise HomeAssistantError(
                 "The appliance did not respond to the command (timeout)."
