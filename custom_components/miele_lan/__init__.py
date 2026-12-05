@@ -350,8 +350,9 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             except OSError as err:
                 await _async_teardown(runtime)
                 _LOGGER.error(
-                    "could not bind push listener on port %d: %s "
-                    "(reconfigure the entry with a different ha_port)",
+                    "could not bind push listener on port %d: %s. Another "
+                    "program on this host is using the port: free it, or "
+                    "switch off 'Push updates' under Configure",
                     ha_port, err,
                 )
                 return False
