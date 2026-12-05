@@ -1,11 +1,13 @@
 # --- Claude / development context ---
 .claude/
 # tools/ is gitignored — the directory contents are RE scratchpads. The
-# only public-facing helpers are the provisioning CLI referenced from README
-# and the MAP country-table generator that cloud.py's tables are derived from.
+# only public-facing helpers are the provisioning CLI referenced from README,
+# the MAP country-table generator that cloud.py's tables are derived from, and the
+# translation sync that generates strings.json and the alias state sections.
 tools/*
 !tools/miele_lan_provision.py
 !tools/dump_map_countries.py
+!tools/sync_translations.py
 .idea/
 *.iml
 

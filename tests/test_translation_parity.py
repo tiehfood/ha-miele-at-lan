@@ -1,8 +1,20 @@
-"""Repo-wide key-path parity between strings.json and every translations/*.json file."""
+"""Repo-wide key-path parity between strings.json and every translations/*.json file,
+and byte equality of the files tools/sync_translations.py generates."""
+import importlib.util
 import json
 from pathlib import Path
 
-COMPONENT_ROOT = Path(__file__).parents[1] / "custom_components/miele_lan"
+import pytest
+
+REPO_ROOT = Path(__file__).parents[1]
+COMPONENT_ROOT = REPO_ROOT / "custom_components/miele_lan"
+SYNC_COMMAND = "virtenv/bin/python tools/sync_translations.py"
+
+_spec = importlib.util.spec_from_file_location(
+    "miele_lan_sync_translations", REPO_ROOT / "tools" / "sync_translations.py"
+)
+sync = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sync)
 
 
 def _leaf_paths(node: object, prefix: str = "") -> set[str]:
@@ -39,3 +51,20 @@ def test_all_translation_files_have_matching_key_paths():
                 f"{name}: missing key path '{key_path}' (present in {', '.join(present_in)})"
             )
     assert not failures, "\n" + "\n".join(failures)
+
+
+def test_generated_translation_files_match_sync_script():
+    en = json.loads((REPO_ROOT / sync.EN_FILE).read_text(encoding="utf-8"))
+    de = json.loads((REPO_ROOT / sync.DE_FILE).read_text(encoding="utf-8"))
+    try:
+        expected = sync.render(en, de)
+    except ValueError as err:
+        pytest.fail(f"{err}\nFix the source section, then run {SYNC_COMMAND}")
+
+    failures = [
+        f"{name}: {section} is out of sync"
+        for name, data in expected.items()
+        if (actual := (REPO_ROOT / name).read_bytes()) != data
+        for section in sync.describe_drift(actual, data)
+    ]
+    assert not failures, "\n" + "\n".join(failures) + f"\nRun {SYNC_COMMAND}"
