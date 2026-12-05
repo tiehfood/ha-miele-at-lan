@@ -1,7 +1,7 @@
 """Power switch state, as the app's SwitchOnAction.IsApplianceOnObservable reads it.
 
-Off for Status 1 (off), 8 (failure) and 255 (not connected); Status 0 only
-appears in the all-zero /State some appliances serve on the way to standby.
+Off for Status 1 (off), 8 (failure) and 255 (not connected); Status 0 is
+reserved in the app's enum and has not been observed, so it stays unknown.
 """
 import pytest
 

@@ -38,10 +38,19 @@ def is_idle_state(state: dict[str, Any]) -> bool:
 
     Shared by sensor.py (gates stale program/phase/time fields) and
     coordinator.py (adaptive polling cadence) — both need the same
-    "nothing interesting is currently happening" gate.
+    "nothing interesting is currently happening" gate. A Status that
+    `usable_status` rejects counts as idle.
     """
+    status = usable_status(state)
+    return status is None or status in IDLE_STATUSES
+
+
+def usable_status(state: dict[str, Any]) -> int | None:
+    """`/State.Status`, or None when it is missing, not an int or the reserved 0."""
     status = state.get("Status")
-    return not isinstance(status, int) or status in IDLE_STATUSES
+    if not isinstance(status, int) or status == STATUS_RESERVED:
+        return None
+    return status
 
 
 def parse_minutes_field(field: Any) -> int | None:
@@ -112,7 +121,9 @@ PROCESS_ACTION_PAUSE = 3
 # official app's own laundry gate (UserRequestsDopSource /
 # DeviceStateExtensions): Stop needs Status in {waiting_to_start, in_use};
 # Start needs Status == waiting_to_start, or Status == programmed with
-# mobile start on and no delayed start queued.
+# mobile start on and no delayed start queued. 0 is reserved in the app's
+# enum and has not been observed, so it is read like a missing Status.
+STATUS_RESERVED = 0
 STATUS_OFF = 1
 STATUS_ON = 2
 STATUS_PROGRAMMED = 3

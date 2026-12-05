@@ -185,13 +185,14 @@ async def test_a_dishwasher_that_is_off_is_not_read(make_coordinator, status) ->
     assert coord._data.notifications is None
 
 
+@pytest.mark.parametrize("status", [1, 0, None])
 @pytest.mark.asyncio
-async def test_switching_off_empties_the_list(make_coordinator, clock) -> None:
+async def test_switching_off_empties_the_list(make_coordinator, clock, status) -> None:
     coord = make_coordinator([(200, _g7310([170]))], status=7)
     await coord._maybe_refresh_notifications()
     assert coord._data.notifications.info_ids == (170,)
 
-    coord._data.state = {"Status": 1}
+    coord._data.state = {"Status": status}
     await coord._maybe_refresh_notifications()
     assert coord._data.notifications == Notifications()
     assert len(coord.client.transport.resources) == 1

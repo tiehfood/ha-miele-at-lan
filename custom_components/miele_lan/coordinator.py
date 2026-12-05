@@ -51,6 +51,7 @@ from .const import (
     STATUS_OFF,
     MieleAppliance,
     is_idle_state,
+    usable_status,
 )
 from .dop2 import (
     Notifications,
@@ -748,8 +749,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         ):
             return
         answered = self._data.notifications is not None
-        # Status 0 is the all-zero /State of an appliance on its way to standby.
-        if self._data.state.get("Status") in (None, 0, STATUS_OFF):
+        if usable_status(self._data.state) in (None, STATUS_OFF):
             if answered:
                 self._data.notifications = Notifications()
             return

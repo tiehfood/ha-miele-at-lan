@@ -36,6 +36,7 @@ from .const import (
     DOMAIN,
     POWERABLE_FAMILY,
     MieleAppliance,
+    usable_status,
     wants_power_switch,
 )
 from .coordinator import MieleLanCoordinator
@@ -43,14 +44,14 @@ from .entity import MieleLanEntity, ReadLog
 
 
 # Off as in the app's SwitchOnAction.IsApplianceOnObservable: Status 1 (off),
-# 8 (failure) and 255 (not connected). Status 0 only shows up in the all-zero
-# /State some appliances serve on the way to standby, so it says nothing.
+# 8 (failure) and 255 (not connected). Status 0 is reserved in the app's enum
+# and has not been observed, so it leaves the switch unknown.
 _POWER_OFF_STATUSES = frozenset({1, 8, 255})
 
 
 def _power_is_on(state: dict[str, Any]) -> bool | None:
-    status = state.get("Status")
-    if not isinstance(status, int) or status == 0:
+    status = usable_status(state)
+    if status is None:
         return None
     return status not in _POWER_OFF_STATUSES
 
