@@ -881,9 +881,11 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                     event.raw_plain[:200] if event.raw_plain else "<none>",
                 )
         elif is_ident:
-            if isinstance(event.content, dict) and event.content:
-                self._data.ident = {**self._data.ident, **event.content}
-                merged = True
+            # Not merged: Content carries the appliance's raw /Ident keys, but
+            # data.ident holds _fetch_full_ident's normalised ones, and it
+            # gates entities (device_type, protocol_version). Nor is it push
+            # activity: it changes nothing an entity shows.
+            _LOGGER.debug("[%s] push for %r ignored", self.fab, res)
         else:
             _LOGGER.info(
                 "[%s] push resource %r matched neither /State nor /Ident — skipping",

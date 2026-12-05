@@ -3,7 +3,9 @@
 asyncmiele's DeviceState model turned the [h, m] time fields of a polled
 /State into minutes, so the poll debug line showed what the appliance never
 sent, every poll listed the time fields as changed by the next push, and a
-time list of another length failed the whole poll.
+time list of another length failed the whole poll. An /Ident push carries
+the appliance's raw keys, which the normalised ident does not know, and
+changes nothing an entity shows, so it is neither merged nor push activity.
 """
 import asyncio
 import logging
@@ -22,7 +24,8 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.const import MieleAppliance
-from custom_components.miele_lan.polling import POLL_FALLBACK_INTERVAL
+from custom_components.miele_lan.enrollment import EnrolledDevice
+from custom_components.miele_lan.polling import POLL_ACTIVE_INTERVAL, POLL_FALLBACK_INTERVAL
 from custom_components.miele_lan.push_listener import PushEvent
 from custom_components.miele_lan.sensor import SENSOR_TYPES
 from tests.support import FakeSession, attach_wire
@@ -179,3 +182,63 @@ async def test_a_push_repeating_the_polled_times_changes_nothing(make_coordinato
         "push merged 3 field(s) into /State; changed=[]" in r.getMessage() for r in caplog.records
     )
 
+
+# --- pushes ---------------------------------------------------------------------
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("supervision_ok", "mode"), [(True, "push:ready"), (False, "subs:ready")]
+)
+async def test_an_ident_push_is_ignored(make_coordinator, caplog, supervision_ok, mode) -> None:
+    caplog.set_level(logging.DEBUG)
+    coord = make_coordinator()
+    coord.enrollment = EnrolledDevice(
+        fab=FAB, host_ip="", route=FAB, supervision_ok=supervision_ok,
+        subscriptions_ok=["/State/", "/Ident/"], enrolled_at=0.0,
+    )
+    ident_before = dict(coord.data.ident)
+    notified = []
+    unsub = coord.async_add_listener(lambda: notified.append(True))
+
+    coord.apply_push(_push("/Ident/", {"DeviceName": "PushedName-7f3a", "Type": 7}))
+
+    assert coord.data.ident == ident_before
+    assert coord.push_count == 0
+    assert coord.last_push_at is None
+    assert notified == []
+    assert coord.push_mode == mode
+    assert "PushedName-7f3a" not in caplog.text
+    unsub()
+    coord._async_unsub_refresh()
+
+
+@pytest.mark.asyncio
+async def test_a_running_appliance_with_only_ident_pushes_polls_fast(make_coordinator) -> None:
+    coord = make_coordinator()
+    coord.enrollment = EnrolledDevice(
+        fab=FAB, host_ip="", route=FAB, supervision_ok=True,
+        subscriptions_ok=["/State/", "/Ident/"], enrolled_at=0.0,
+    )
+    coord._data.state = {"Status": 5}
+
+    coord.apply_push(_push("/Ident/", {"DeviceName": "Dishwasher"}))
+    coord._apply_adaptive_poll_interval()
+
+    assert coord.update_interval.total_seconds() == POLL_ACTIVE_INTERVAL
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource", ["/State", "/State/", "/State/Light/", "/State/Status/"])
+async def test_state_pushes_merge_and_count(make_coordinator, resource) -> None:
+    coord = make_coordinator()
+    notified = []
+    unsub = coord.async_add_listener(lambda: notified.append(True))
+
+    coord.apply_push(_push(resource, {"Light": 1}))
+
+    assert coord.data.state == {"Status": 1, "Light": 1}
+    assert coord.push_count == 1
+    assert coord.last_push_at is not None
+    assert notified == [True]
+    unsub()
+    coord._async_unsub_refresh()
