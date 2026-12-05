@@ -1,8 +1,8 @@
 name: Validate
 
 on:
-  push:
-    branches: [main]
+  # Release calls this workflow on every push to main and waits for it.
+  workflow_call:
   pull_request:
   schedule:
     - cron: "0 0 * * *"

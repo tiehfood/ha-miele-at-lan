@@ -3,8 +3,9 @@ name: Release
 # Conventional-commit driven releases via semantic-release.
 #   push to `main` → analyse commits → bump manifest.json → tag vX.Y.Z → GitHub release
 # Only feat / fix / perf / revert commits cut a release; ci, chore, docs and test
-# commits ride along in the notes of the next one. A release is only cut when the
-# test gate below is green, so a broken commit cannot reach HACS users.
+# commits ride along in the notes of the next one. A release is only cut when
+# hassfest, HACS validation and the tests (the Validate workflow, called below)
+# are green, so a broken commit cannot reach HACS users.
 #
 # The release commit carries [skip ci], so writing manifest.json back to main
 # does not trigger this workflow again.
@@ -31,21 +32,20 @@ permissions:
   pull-requests: write
 
 jobs:
+  validate:
+    name: Validate
+    uses: ./.github/workflows/validate.yml
+    permissions:
+      contents: read
+
   release:
-    name: Test gate + semantic-release
+    name: semantic-release
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # semantic-release needs full history + tags
-
-      # ---- Test gate: a broken commit must not cut a release ----
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - run: pip install -q homeassistant asyncmiele==0.2.6 pytest pytest-asyncio pyyaml
-      - run: pytest tests/ -q
-      # -----------------------------------------------------------
 
       - uses: actions/setup-node@v6
         with:
