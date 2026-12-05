@@ -1,0 +1,345 @@
+"""What goes on the wire for signed requests, byte for byte.
+
+Characterisation tests ahead of consolidating the transport: the request
+MieleLanClient builds (api.py's replacement for MieleClient._request_bytes),
+enrollment's /Subscriptions POST and the push listener's signed answer, all
+with a frozen Date and dummy credentials. A change to any pinned value
+changes what an appliance receives and has to be deliberate.
+
+The padding differs between api.py (`_pad_request_body`: JSON to at least 64
+bytes, everything to a 16-byte boundary) and enrollment.py/push_listener.py
+(`_miele_pad`: every body to at least 64 bytes). Both are pinned as they are.
+"""
+import datetime as dt
+from types import SimpleNamespace
+
+import pytest
+from asyncmiele import MieleClient
+from asyncmiele.utils import crypto
+
+from custom_components.miele_lan import enrollment, push_listener
+from custom_components.miele_lan.api import MieleLanClient, _pad_request_body
+from tests.support import FakeSession, decrypt_request
+
+GROUP_ID = "00" * 8
+GROUP_KEY = "11" * 64
+HOST = "203.0.113.10"
+FAB = "000000000001"
+HA_FAB = "000999000001"
+DATE = "Thu, 01 Jan 2026 12:00:00 GMT"
+FROZEN_NOW = dt.datetime(2026, 1, 1, 12, 0, tzinfo=dt.timezone.utc)
+
+API_HEADERS = {
+    "Accept": "application/vnd.miele.v1+json",
+    "User-Agent": "Miele@mobile 2.3.3 iOS",
+    "Host": HOST,
+    "Date": DATE,
+}
+API_CONTENT_TYPE = "application / vnd.miele.v1 + json; charset = utf - 8"
+PEER_CONTENT_TYPE = "application/vnd.miele.v1+json; charset=utf-8"
+
+
+class _FrozenDatetime(dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return FROZEN_NOW
+
+
+@pytest.fixture
+def frozen_date(monkeypatch):
+    """Every signer reads the same Date: asyncmiele's MieleClient._get_date_str
+    for api.py, `dt.datetime.now` for enrollment.py and push_listener.py."""
+    monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
+    frozen_dt = SimpleNamespace(datetime=_FrozenDatetime, timezone=dt.timezone, UTC=dt.UTC)
+    monkeypatch.setattr(enrollment, "dt", frozen_dt)
+    monkeypatch.setattr(push_listener, "dt", frozen_dt)
+
+
+def _client(session: FakeSession) -> MieleLanClient:
+    client = MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB)
+    client.raw._session = session
+    return client
+
+
+def _one_request(session: FakeSession):
+    assert len(session.requests) == 1
+    return session.requests[0]
+
+
+# --- api.py transport ----------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_get_state_is_signed_without_a_body(frozen_date) -> None:
+    session = FakeSession(lambda request: (200, b'{"Status":1}'))
+
+    await _client(session).get_state()
+
+    request = _one_request(session)
+    assert request.method == "GET"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/State"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "AC4A7BBA3C4B8BD8E47A476D8D39BF4D913AE26A915EF5E52475113F1A734112",
+    }
+    assert request.data is None
+
+
+@pytest.mark.asyncio
+async def test_dop2_read_signs_the_query_string(frozen_date) -> None:
+    session = FakeSession(lambda request: (200, bytes.fromhex("000200")))
+
+    await _client(session).read_dop2(2, 119)
+
+    request = _one_request(session)
+    assert request.method == "GET"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/DOP2/2/119?idx1=0&idx2=0"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "7D78658D74DBED756DA3EA72CF05B584C96F32B1064F45A4581A8A7F822E7552",
+    }
+    assert request.data is None
+
+
+@pytest.mark.asyncio
+async def test_put_state_pads_json_to_64_bytes_and_encrypts_it(frozen_date) -> None:
+    session = FakeSession()
+
+    await _client(session).wake()
+
+    request = _one_request(session)
+    assert request.method == "PUT"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/State"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "D0DC816B590D5606C7A5DC00F646D7F17DBACE4A5C5F2B8BA2A4175CA4F40A37",
+        "Content-Type": API_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "81d68ec7feecab489153bcc5eeefb50069d1d95931bef63874773d8862a7c3ac"
+        "3e921dba77a17e66a42e8f817e72cd51025a62345a43fd9b51bc8d15a48d80bf"
+    )
+    assert decrypt_request(request, GROUP_KEY) == b'{"DeviceAction": 2' + b" " * 45 + b"}"
+
+
+@pytest.mark.asyncio
+async def test_dop2_write_sends_a_block_aligned_body_unpadded(frozen_date) -> None:
+    session = FakeSession()
+
+    await _client(session).write_user_request(2)
+
+    request = _one_request(session)
+    assert request.method == "PUT"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/DOP2/2/1583?idx1=0&idx2=0"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "C9E0A2B4774F7EF27DDAC8465EB5D451E9094D14C06F0EC7E3C35369F3063D17",
+        "Content-Type": API_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "05c08df9ef5d4474ada019953e639c2bacd73c5dda7b8049b6d3dc4b8662da54"
+    )
+    assert decrypt_request(request, GROUP_KEY) == (
+        bytes.fromhex("00100001062f00000000000100010700") + b"\x02" + b" " * 15
+    )
+
+
+@pytest.mark.asyncio
+async def test_dop1_post_is_signed_like_a_put(frozen_date) -> None:
+    session = FakeSession()
+
+    await _client(session).set_fan_level(2)
+
+    request = _one_request(session)
+    assert request.method == "POST"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/DOP/"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "1DA91C5CC04303A08D0F196BF962304105833195928E4D0825D91554C3B926B8",
+        "Content-Type": API_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "592685431b65cc1331347da2ceeb76df8b86fb2465d5667552887d42564d8686"
+        "5b3fb2f94380e464e3e46bdc8b58001b4e61dac31377d8ff0ab66421d817a3c5"
+    )
+    assert decrypt_request(request, GROUP_KEY) == (
+        b'{"Request": "8E01020000FF0200"' + b" " * 33 + b"}"
+    )
+
+
+# --- padding ---------------------------------------------------------------------
+
+JSON_63 = b'{"k": "' + b"x" * 54 + b'"}'
+JSON_64 = b'{"k": "' + b"x" * 55 + b'"}'
+JSON_65 = b'{"k": "' + b"x" * 56 + b'"}'
+JSON_80 = b'{"k": "' + b"x" * 71 + b'"}'
+
+
+@pytest.mark.parametrize(
+    ("body", "api_padded", "peer_padded"),
+    [
+        (b"", b"", b""),
+        (b"{}", b"{" + b" " * 62 + b"}", b"{" + b" " * 62 + b"}"),
+        (JSON_63, JSON_63[:-1] + b" }", JSON_63[:-1] + b" }"),
+        (JSON_64, JSON_64, JSON_64),
+        (JSON_65, JSON_65[:-1] + b" " * 15 + b"}", JSON_65 + b" " * 15),
+        (JSON_80, JSON_80, JSON_80),
+        (b"\x01" * 10, b"\x01" * 10 + b" " * 6, b"\x01" * 10 + b" " * 54),
+        (b"\x01" * 16, b"\x01" * 16, b"\x01" * 16 + b" " * 48),
+        (b"\x01" * 64, b"\x01" * 64, b"\x01" * 64),
+        (b"\x01" * 70, b"\x01" * 70 + b" " * 10, b"\x01" * 70 + b" " * 10),
+    ],
+    ids=["empty", "json-2", "json-63", "json-64", "json-65", "json-80",
+         "binary-10", "binary-16", "binary-64", "binary-70"],
+)
+def test_the_two_padding_rules(body: bytes, api_padded: bytes, peer_padded: bytes) -> None:
+    assert _pad_request_body(body) == api_padded
+    assert enrollment._miele_pad(body) == peer_padded
+    assert push_listener._miele_pad(body) == peer_padded
+
+
+# --- enrollment /Subscriptions -------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_subscription_post(frozen_date) -> None:
+    session = FakeSession(lambda request: (201, b"", {"Location": "/Subscriptions/3"}))
+
+    result = await enrollment._signed_subscription_post(
+        session,
+        host_ip=HOST,
+        full_resource=f"/Devices/{FAB}/State/",
+        callback_url=f"http://203.0.113.20:8080/Devices/{HA_FAB}/SuperVision/{FAB}/State/",
+        group_id_hex=GROUP_ID,
+        group_key_hex=GROUP_KEY,
+    )
+
+    assert result == (201, "/Subscriptions/3")
+    request = _one_request(session)
+    assert request.method == "POST"
+    assert request.url == f"http://{HOST}/Subscriptions"
+    assert request.headers == {
+        "Accept": "application/vnd.miele.v1+json",
+        "Date": DATE,
+        "Authorization": "MieleH256 0000000000000000:"
+        "901687C340EC9EFC11C7984CE06F9C0EE99F18BC09937D9D9EC595CB07B14DA0",
+        "Host": HOST,
+        "Content-Type": PEER_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "7283317b6263822594a9d2b3fd309caa9441c82190ea2dbb16f2fc9503944237"
+        "ba8ef6a19fad861162993ce2d45a40dd20d816dfeb44b2ad79f4c583be1a9efc"
+        "3e986bdec1dfae19e761f232834f259a957613828a142ea7ea40039f9e4609cf"
+        "25a419f9bbf5c440e50aa3a1e3ec288d24243245e81d2cc137fc9ae0199abe37"
+        "4d040aa9d73713d8289b9e10fc325dfc"
+    )
+    assert decrypt_request(request, GROUP_KEY) == (
+        b'{\n\t"Resource": "/Devices/000000000001/State/",\n'
+        b'\t"Callback":"http://203.0.113.20:8080/Devices/000999000001'
+        b'/SuperVision/000000000001/State/"\n}    '
+    )
+
+
+# --- push listener -------------------------------------------------------------------
+
+SIGNED_STATUS_5 = (
+    bytes.fromhex(
+        "d1770494b765306e948970b7f521c06d9a65a17f0c3f0f8f81ae162487daccb3"
+        "7658601161a719a566d96a93e63f74e26a5e0b25036381902bfd7e97330a2a8a"
+    ),
+    "MieleH256 0000000000000000:"
+    "14960B1AB1106E69A3578EC8EF252F81D07E1917325142ACC9BF5EF9F96C2526",
+)
+
+
+def test_sign_and_encrypt() -> None:
+    assert push_listener._sign_and_encrypt(
+        status=200,
+        content_type=PEER_CONTENT_TYPE,
+        date=DATE,
+        body_bytes=b'{"Status":5}',
+        group_id=GROUP_ID,
+        group_key=GROUP_KEY,
+    ) == SIGNED_STATUS_5
+
+
+def test_sign_and_encrypt_leaves_an_empty_body_empty() -> None:
+    ciphertext, signature = push_listener._sign_and_encrypt(
+        status=200, content_type=PEER_CONTENT_TYPE, date=DATE,
+        body_bytes=b"", group_id=GROUP_ID, group_key=GROUP_KEY,
+    )
+    assert ciphertext == b""
+    assert signature.startswith("MieleH256 0000000000000000:")
+
+
+def test_signed_response(frozen_date) -> None:
+    listener = push_listener.MielePushListener(
+        our_fab=HA_FAB, group_id=GROUP_ID, group_key=GROUP_KEY,
+        host_ip="203.0.113.20", port=8080, on_push=None,
+    )
+
+    response = listener._signed_response('{"Status":5}')
+
+    assert response.body == SIGNED_STATUS_5[0]
+    assert {k: response.headers[k] for k in (
+        "Content-Type", "Content-Length", "Date", "X-Signature", "Connection",
+    )} == {
+        "Content-Type": PEER_CONTENT_TYPE,
+        "Content-Length": "64",
+        "Date": DATE,
+        "X-Signature": SIGNED_STATUS_5[1],
+        "Connection": "close",
+    }
+
+
+def test_decrypt_push_reverses_sign_and_encrypt() -> None:
+    ciphertext, signature = SIGNED_STATUS_5
+    sig_hex = signature.split(":", 1)[1]
+
+    plain = push_listener._decrypt_push(GROUP_KEY, sig_hex, ciphertext)
+
+    assert plain == '{"Status":5' + " " * 52 + "}"
+
+
+def test_decrypt_push_of_a_request_signed_body() -> None:
+    """A body encrypted the way a signed request carries it: IV from the
+    signature of the canonical request."""
+    body = enrollment._miele_pad(
+        b'{"Resource":"/Devices/000000000001/State/","Content":{"Status":5}}'
+    )
+    auth, iv = crypto.build_auth_header(
+        method="POST", host="203.0.113.20",
+        resource=f"/Devices/{HA_FAB}/SuperVision/{FAB}/State/", date=DATE,
+        group_id=bytes.fromhex(GROUP_ID), group_key=bytes.fromhex(GROUP_KEY),
+        content_type_header=PEER_CONTENT_TYPE, body=body,
+    )
+    ciphertext = crypto.encrypt_payload(body, bytes.fromhex(GROUP_KEY)[:32], iv)
+
+    plain = push_listener._decrypt_push(GROUP_KEY, auth.split(":", 1)[1], ciphertext)
+
+    # asyncmiele's decrypt_response strips the trailing 0x20 padding; padding
+    # inside the braces of a short JSON body stays.
+    assert len(body) == 80
+    assert plain == body.rstrip(b" ").decode()
+
+
+def test_decrypt_push_restores_a_leading_zero_the_signature_lost() -> None:
+    signature = "0" + "1" * 63
+    body = enrollment._miele_pad(b'{"Status":5}')
+    ciphertext = crypto.encrypt_payload(
+        body, bytes.fromhex(GROUP_KEY)[:32], bytes.fromhex(signature)[:16]
+    )
+
+    plain = push_listener._decrypt_push(GROUP_KEY, signature[1:], ciphertext)
+
+    assert plain == body.decode()
+
+
+def test_decrypt_push_gives_none_for_a_body_off_the_block_size() -> None:
+    ciphertext, signature = SIGNED_STATUS_5
+    assert push_listener._decrypt_push(
+        GROUP_KEY, signature.split(":", 1)[1], ciphertext[:-1]
+    ) is None

@@ -71,6 +71,72 @@ class ScriptedTransport:
         return answer
 
 
+class WireRequest(NamedTuple):
+    method: str
+    url: str
+    headers: dict[str, str]
+    data: bytes | None
+
+    @property
+    def path(self) -> str:
+        return "/" + self.url.split("://", 1)[1].split("/", 1)[1]
+
+
+class _WireResponse:
+    def __init__(self, status: int, body: bytes, headers: dict[str, str]) -> None:
+        self.status = status
+        self.headers = headers
+        self._body = body
+
+    async def read(self) -> bytes:
+        return self._body
+
+    async def __aenter__(self) -> "_WireResponse":
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> bool:
+        return False
+
+
+class FakeSession:
+    """Stands in for the aiohttp session underneath asyncmiele's MieleClient
+    (set it as `client.raw._session`) or the one enrollment POSTs with.
+
+    Records every request as it would go on the wire. `respond(request)`
+    answers it with `(status, body)` or `(status, body, headers)`; a body
+    without an X-Signature header reaches the caller as sent.
+    """
+
+    closed = False
+
+    def __init__(self, respond: Any = None) -> None:
+        self._respond = respond or (lambda request: (204, b""))
+        self.requests: list[WireRequest] = []
+
+    def request(self, method, url, *, data=None, headers=None, timeout=None) -> _WireResponse:
+        request = WireRequest(method, url, dict(headers or {}), data)
+        self.requests.append(request)
+        status, body, *rest = self._respond(request)
+        return _WireResponse(status, body, rest[0] if rest else {})
+
+    def post(self, url, **kwargs) -> _WireResponse:
+        return self.request("POST", url, **kwargs)
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+def decrypt_request(request: WireRequest, group_key_hex: str) -> bytes:
+    """The plaintext of a signed request body: AES-CBC under the first half of
+    the group key, IV = first 16 bytes of the signature in Authorization."""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    signature = bytes.fromhex(request.headers["Authorization"].rsplit(":", 1)[1])
+    key = bytes.fromhex(group_key_hex)
+    decryptor = Cipher(algorithms.AES(key[: len(key) // 2]), modes.CBC(signature[:16])).decryptor()
+    return decryptor.update(request.data) + decryptor.finalize()
+
+
 def make_coordinator(
     config_dir: Path,
     client: Any,

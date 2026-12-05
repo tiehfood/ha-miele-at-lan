@@ -1,0 +1,172 @@
+{
+  "dish_warmer_protocol_2": {
+    "push_active": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 250, "polls": 5, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 670, "last_at": 850, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 910, "last_at": 910, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 970, "last_at": 1150, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60}
+    ],
+    "polling_only": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 290, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 600, "last_at": 600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 610, "last_at": 890, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 900, "last_at": 900, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 910, "last_at": 1190, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1210, "last_at": 1260, "polls": 6, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10}
+    ]
+  },
+  "dishwasher_dop2": {
+    "push_active": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 70, "last_at": 250, "polls": 4, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 670, "last_at": 850, "polls": 4, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 910, "last_at": 910, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 970, "last_at": 1150, "polls": 4, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 60}
+    ],
+    "polling_only": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 20, "last_at": 290, "polls": 28, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 600, "last_at": 600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 610, "last_at": 890, "polls": 29, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 900, "last_at": 900, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 910, "last_at": 1190, "polls": 29, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 1210, "last_at": 1260, "polls": 6, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "next_poll_in": 10}
+    ]
+  },
+  "hood_protocol_2": {
+    "push_active": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "POST /Devices/000000000001/DOP/", "POST /Devices/000000000001/DOP/"], "next_poll_in": 60},
+      {"first_at": 70, "last_at": 250, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 670, "last_at": 850, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 910, "last_at": 910, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 970, "last_at": 1150, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 1270, "last_at": 1450, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1510, "last_at": 1510, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 1570, "last_at": 1750, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1810, "last_at": 1810, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 1870, "last_at": 2050, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 2110, "last_at": 2110, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 2170, "last_at": 2350, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 2410, "last_at": 2410, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 2470, "last_at": 2650, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 2710, "last_at": 2710, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 2770, "last_at": 2950, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 3010, "last_at": 3010, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 3070, "last_at": 3250, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 3310, "last_at": 3310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 3370, "last_at": 3550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 3610, "last_at": 3610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "POST /Devices/000000000001/DOP/", "POST /Devices/000000000001/DOP/"], "next_poll_in": 60}
+    ],
+    "polling_only": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "POST /Devices/000000000001/DOP/", "POST /Devices/000000000001/DOP/"], "next_poll_in": 10},
+      {"first_at": 20, "last_at": 290, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 600, "last_at": 600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 610, "last_at": 890, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 900, "last_at": 900, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 910, "last_at": 1190, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1210, "last_at": 1490, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1500, "last_at": 1500, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1510, "last_at": 1790, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1800, "last_at": 1800, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1810, "last_at": 2090, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 2100, "last_at": 2100, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 2110, "last_at": 2390, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 2400, "last_at": 2400, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 2410, "last_at": 2690, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 2700, "last_at": 2700, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 2710, "last_at": 2990, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 3000, "last_at": 3000, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 3010, "last_at": 3290, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 3300, "last_at": 3300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 3310, "last_at": 3590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 3600, "last_at": 3600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 3610, "last_at": 3610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "POST /Devices/000000000001/DOP/", "POST /Devices/000000000001/DOP/"], "next_poll_in": 10},
+      {"first_at": 3620, "last_at": 3660, "polls": 5, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10}
+    ]
+  },
+  "oven_dop2": {
+    "push_active": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 60},
+      {"first_at": 70, "last_at": 250, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 60},
+      {"first_at": 670, "last_at": 850, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 910, "last_at": 910, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 970, "last_at": 1150, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 60}
+    ],
+    "polling_only": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 10},
+      {"first_at": 20, "last_at": 290, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 600, "last_at": 600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 10},
+      {"first_at": 620, "last_at": 890, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 900, "last_at": 900, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 910, "last_at": 1190, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119"], "next_poll_in": 10},
+      {"first_at": 1220, "last_at": 1260, "polls": 5, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10}
+    ]
+  },
+  "washer_dop2": {
+    "push_active": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 70, "last_at": 250, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 310, "last_at": 310, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 370, "last_at": 550, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 60},
+      {"first_at": 670, "last_at": 850, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 910, "last_at": 910, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 60},
+      {"first_at": 970, "last_at": 1150, "polls": 4, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 60},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 60}
+    ],
+    "polling_only": [
+      {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 20, "last_at": 290, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 300, "last_at": 300, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 310, "last_at": 590, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 600, "last_at": 600, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 610, "last_at": 610, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 620, "last_at": 890, "polls": 28, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 900, "last_at": 900, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 910, "last_at": 1190, "polls": 29, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10},
+      {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "next_poll_in": 10},
+      {"first_at": 1210, "last_at": 1210, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0"], "next_poll_in": 10},
+      {"first_at": 1220, "last_at": 1260, "polls": 5, "requests": ["GET /Devices/000000000001/State"], "next_poll_in": 10}
+    ]
+  }
+}
