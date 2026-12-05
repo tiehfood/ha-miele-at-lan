@@ -56,7 +56,7 @@ def make_coordinator(new_coordinator):
     ("", MieleAppliance.HOB_INDUCTION, False),
     ("KMDA7876", MieleAppliance.HOOD, False),
 ])
-@pytest.mark.parametrize("platform,key", [(sensor, "extractor_speed"), (fan, "extractor")])
+@pytest.mark.parametrize("platform,key", [(sensor, "extractor_speed")])
 async def test_real_entity_selection(make_coordinator, model, device_type, expected, platform, key):
     hass, coord = make_coordinator(model, device_type)
     entities = []
@@ -67,14 +67,16 @@ async def test_real_entity_selection(make_coordinator, model, device_type, expec
         entity = extractors[0]
         assert entity.unique_id == f"test-hob_{key}"
         assert entity.device_info["identifiers"] == {(DOMAIN, "test-hob")}
-        if platform is sensor:
-            assert entity.native_value == "off"
-        else:
-            assert entity.is_on is False
-            assert entity.percentage == 0
-            assert entity.speed_count == 4
-            assert entity.supported_features == 0
+        assert entity.native_value == "off"
         assert entity.should_poll is False
+
+
+@pytest.mark.asyncio
+async def test_the_extractor_gets_no_fan_entity(make_coordinator):
+    hass, coord = make_coordinator()
+    entities = []
+    await fan.async_setup_entry(hass, coord.entry, entities.extend)
+    assert entities == []
 
 
 @pytest.mark.asyncio
@@ -109,40 +111,6 @@ def test_translations_cover_sensor_options():
     for name in ("strings.json", "translations/en.json"):
         states = json.loads((root / name).read_text())["entity"]["sensor"]["extractor_speed"]["state"]
         assert set(states) == set(definition.options)
-
-
-@pytest.mark.asyncio
-async def test_fan_updates_and_listener_cleanup(make_coordinator, monkeypatch):
-    hass, coord = make_coordinator()
-    entity = fan.MieleLanExtractorFan(coord)
-    entity.hass = hass
-    write_state = Mock()
-    monkeypatch.setattr(entity, "async_write_ha_state", write_state)
-    await entity.async_added_to_hass()
-    percentages = {"off": 0, "1": 25, "2": 50, "3": 75, "boost": 100}
-    for sample in SAMPLES:
-        coord.async_set_updated_data(MieleLanData(
-            ident=coord.data.ident,
-            state={"Status": 1, "ExtendedState": sample["ExtendedState"]},
-        ))
-        expected = percentages[sample["expected"]]
-        assert entity.percentage == expected
-        assert entity.is_on == (expected > 0)
-        assert entity.extra_state_attributes == {"percentage": expected, "percentage_step": 25}
-        assert entity.supported_features == 0
-        assert entity.available
-    assert write_state.call_count == len(SAMPLES)
-    coord.async_set_update_error(RuntimeError("offline"))
-    assert not entity.available
-    unknown_speed = bytearray(66)
-    unknown_speed[62] = 255
-    for payload in (None, "bad", "00" * 65, unknown_speed.hex()):
-        coord.async_set_updated_data(MieleLanData(state={"ExtendedState": payload}))
-        assert entity.available
-        assert entity.is_on is None
-        assert entity.percentage is None
-    await entity.async_will_remove_from_hass()
-    assert list(coord.async_contexts()) == []
 
 
 @pytest.mark.asyncio

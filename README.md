@@ -73,7 +73,7 @@ Some diagnostic sensors are turned off by default. To turn one on, open the devi
 
 **Notes**
 
-1. The KMDA7876 hob with built-in extractor also shows **Extractor speed** (Off, 1–3, Boost) and a read-only **Extractor** fan. You cannot change the extractor from Home Assistant.
+1. The KMDA7876 hob with built-in extractor also shows **Extractor speed** (Off, 1–3, Boost). You cannot change the extractor from Home Assistant, nor from the Miele app.
 2. These values only exist where the appliance's firmware shares them. They show up on their own after setup, as soon as the appliance first answers, so they can take a while to appear. Lifetime energy and water totals have been seen on G7655, G7197 and G7650 dishwashers and on WEJ885 and WCI660 washing machines; a lifetime energy total on the TEL785WP tumble dryer. Per-programme energy and water use exist for older washing machines (checked on a WMV960) and the G6992 dishwasher.
 3. The **Programme** list appears only on dishwashers that share their programme list (for example a G7655). See [Choosing a dishwasher programme](#choosing-a-dishwasher-programme).
 4. Washing machines and dryers have no Power switch.
