@@ -179,7 +179,7 @@ class MielePushListener:
 
     Lifecycle:
         listener = MielePushListener(...)
-        await listener.start()         # mDNS-advertises + binds HTTP
+        await listener.start()         # binds HTTP, then mDNS-advertises
         ...
         await listener.stop()
     """
@@ -228,8 +228,15 @@ class MielePushListener:
             raise RuntimeError("zeroconf not installed — push listener cannot run")
         if self._zc is None:
             self._zc = AsyncZeroconf(ip_version=IPVersion.V4Only)
-        await self._advertise_mdns()
-        await self._start_http()
+        # Port first: an advertisement left on Home Assistant's shared
+        # zeroconf by a failed start blocks the next one with
+        # ServiceNameAlreadyRegistered until Home Assistant restarts.
+        try:
+            await self._start_http()
+            await self._advertise_mdns()
+        except BaseException:
+            await self.stop()
+            raise
         _LOGGER.info(
             "Miele push listener started: %s on %s:%d (fab=%s)",
             self._hostname,

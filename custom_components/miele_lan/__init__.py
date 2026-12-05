@@ -308,6 +308,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             await listener.start()
         except OSError as err:
+            await _safe_stop_listener(listener)
             _LOGGER.error(
                 "could not bind push listener on port %d: %s "
                 "(reconfigure the entry with a different ha_port)",
