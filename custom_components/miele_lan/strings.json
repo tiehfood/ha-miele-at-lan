@@ -91,6 +91,7 @@
     },
     "error": {
       "invalid_static_ip": "One or more entries are invalid — the fab number must be 12 digits and the address a valid IPv4 address.",
+      "listed_in_other_appliances": "An appliance in Other appliances is already listed above. Enter its address in its own field and remove its line from Other appliances.",
       "invalid_advertise_address": "The advertise address must be a valid IPv4 address, or left empty to auto-detect."
     }
   },

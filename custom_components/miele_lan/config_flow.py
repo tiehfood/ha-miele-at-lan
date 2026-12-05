@@ -416,8 +416,10 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                 **{fab: ip for fab, ip in new_static.items() if fab in names},
                 **extras,
             }
-            if invalid or bad_lines or any(fab in names for fab in extras):
+            if invalid or bad_lines:
                 errors["base"] = "invalid_static_ip"
+            elif any(fab in names for fab in extras):
+                errors["base"] = "listed_in_other_appliances"
             elif not addr_valid:
                 errors["base"] = "invalid_advertise_address"
             else:

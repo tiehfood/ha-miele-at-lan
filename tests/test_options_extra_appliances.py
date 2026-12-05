@@ -6,6 +6,7 @@ import asyncio
 
 from custom_components.miele_lan.config_flow import MieleLanOptionsFlow
 from custom_components.miele_lan.const import (
+    CONF_ADVERTISE_ADDRESS,
     CONF_DEVICES,
     CONF_STATIC_IPS,
     STATIC_IPS_TEXT_FIELD,
@@ -96,4 +97,50 @@ def test_a_line_for_a_listed_appliance_is_rejected(monkeypatch) -> None:
     ))
 
     assert result["type"] == "form"
+    assert result["errors"] == {"base": "listed_in_other_appliances"}
+
+
+def test_a_listed_line_next_to_a_valid_unlisted_one_is_rejected(monkeypatch) -> None:
+    flow = _flow(monkeypatch, {LISTED: LISTED_IP})
+
+    result = asyncio.run(flow.async_step_known_devices(
+        {LISTED: "", STATIC_IPS_TEXT_FIELD: f"{EXTRA}={EXTRA_IP}\n{LISTED}=192.0.2.11"}
+    ))
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "listed_in_other_appliances"}
+
+
+def test_a_malformed_line_wins_over_a_listed_line(monkeypatch) -> None:
+    flow = _flow(monkeypatch, {LISTED: LISTED_IP})
+
+    result = asyncio.run(flow.async_step_known_devices(
+        {LISTED: "", STATIC_IPS_TEXT_FIELD: f"{EXTRA}=not-an-ip\n{LISTED}=192.0.2.11"}
+    ))
+
+    assert result["type"] == "form"
     assert result["errors"] == {"base": "invalid_static_ip"}
+
+
+def test_an_invalid_field_wins_over_a_listed_line(monkeypatch) -> None:
+    flow = _flow(monkeypatch, {LISTED: LISTED_IP})
+
+    result = asyncio.run(flow.async_step_known_devices(
+        {LISTED: "not-an-ip", STATIC_IPS_TEXT_FIELD: f"{LISTED}=192.0.2.11"}
+    ))
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "invalid_static_ip"}
+
+
+def test_a_listed_line_wins_over_a_bad_advertise_address(monkeypatch) -> None:
+    flow = _flow(monkeypatch, {LISTED: LISTED_IP})
+
+    result = asyncio.run(flow.async_step_known_devices({
+        LISTED: "",
+        STATIC_IPS_TEXT_FIELD: f"{LISTED}=192.0.2.11",
+        CONF_ADVERTISE_ADDRESS: "not-an-ip",
+    }))
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "listed_in_other_appliances"}

@@ -91,6 +91,7 @@
     },
     "error": {
       "invalid_static_ip": "Ein oder mehrere Einträge sind ungültig — die Fabriknummer muss 12-stellig sein und die Adresse eine gültige IPv4-Adresse.",
+      "listed_in_other_appliances": "Ein Gerät unter Weitere Geräte ist oben schon aufgeführt. Seine Adresse gehört in sein eigenes Feld. Die Zeile unter Weitere Geräte löschen.",
       "invalid_advertise_address": "Die Advertise-Adresse muss eine gültige IPv4-Adresse sein oder leer bleiben für automatische Erkennung."
     }
   },
