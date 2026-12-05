@@ -202,7 +202,7 @@ Use this if you already have your household's **GroupID** (16 hexadecimal charac
 2. Paste the **GroupID** and the **GroupKey**, and select **Submit**.
 
 **What happens next:** Home Assistant looks for appliances on your network that belong to this household and adds them.
-This option needs the appliance announcements (mDNS) to reach Home Assistant during setup. If none arrive, you see "Host reachable but no devices reported." See [Appliance not found](#appliance-not-found-or-setup-fails) under Troubleshooting.
+This option needs the appliance announcements (mDNS) to reach Home Assistant during setup. If none arrive, you see "No appliance of this household found. Check the GroupID and GroupKey, and that Home Assistant is on the same network as the appliances." See [Appliance not found](#appliance-not-found-or-setup-fails) under Troubleshooting.
 
 ### After setup
 

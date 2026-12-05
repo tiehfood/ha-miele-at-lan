@@ -46,7 +46,7 @@
       "invalid_credentials": "GroupID muss 16 Hex-Zeichen lang sein, GroupKey 128 Hex-Zeichen.",
       "invalid_redirect": "Die eingefügte URL ist keine gültige `miele://oauth2-code/...` Weiterleitung.",
       "invalid_token": "Token ist leer oder ungültig.",
-      "no_devices": "Host erreichbar, aber keine Geräte gemeldet.",
+      "no_devices": "Kein Gerät dieses Haushalts gefunden. GroupID und GroupKey prüfen und ob Home Assistant im selben Netzwerk wie die Geräte ist.",
       "route_not_found": "Angegebene Route ist nicht unter den Geräterouten zu finden."
     },
     "abort": {
