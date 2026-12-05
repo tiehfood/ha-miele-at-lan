@@ -25,9 +25,10 @@ from .const import (
     STATUS_OFF,
     WINE_FAMILY,
     MieleAppliance,
+    remote_enable_slot,
 )
 from .coordinator import MieleLanCoordinator, MieleLanData
-from .entity import MieleLanEntity
+from .entity import MieleLanEntity, ReadLog
 from .extended_state import hob_zone_count, parse_hob_extended_state
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(
@@ -46,6 +47,13 @@ def _door_open(data: MieleLanData) -> bool:
     if data.state.get("SignalDoor"):
         return True
     return data.state.get("Status") != STATUS_OFF and data.door_state == DOOR_STATE_OPEN
+
+
+def _container_empty(ctx: dict[str, Any], index: int) -> bool | None:
+    containers = ctx.get("dos_containers") or []
+    if len(containers) <= index:
+        return None
+    return (containers[index] or {}).get("bitmask_empty")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,9 +89,7 @@ DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] 
             translation_key="twindos_1_empty",
             entity_category=EntityCategory.DIAGNOSTIC,
             container_index=0,
-            is_on_fn=lambda ctx: (
-                (ctx.get("dos_containers") or [None])[0] or {}
-            ).get("bitmask_empty"),
+            is_on_fn=lambda ctx: _container_empty(ctx, 0),
         ),
     ),
     MieleLanDeviceContextBinarySensorDef(
@@ -93,9 +99,7 @@ DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] 
             translation_key="twindos_2_empty",
             entity_category=EntityCategory.DIAGNOSTIC,
             container_index=1,
-            is_on_fn=lambda ctx: (
-                (ctx.get("dos_containers") or [None, None])[1] or {}
-            ).get("bitmask_empty"),
+            is_on_fn=lambda ctx: _container_empty(ctx, 1),
         ),
     ),
 )
@@ -155,7 +159,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
         description=MieleLanBinarySensorDescription(
             key="smart_grid",
             translation_key="smart_grid",
-            is_on_fn=lambda s: bool((s.get("RemoteEnable") or [0, 0, 0])[1]),  # type: ignore[index]
+            is_on_fn=lambda s: remote_enable_slot(s, 1, bool, absent=False),
         ),
     ),
     MieleLanBinarySensorDef(
@@ -163,7 +167,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
         description=MieleLanBinarySensorDescription(
             key="mobile_start",
             translation_key="mobile_start",
-            is_on_fn=lambda s: bool((s.get("RemoteEnable") or [0, 0, 0])[2]),  # type: ignore[index]
+            is_on_fn=lambda s: remote_enable_slot(s, 2, bool, absent=False),
         ),
     ),
     # SuperCool — fridges. Read-only on LAN by firmware policy on K7000
@@ -354,12 +358,10 @@ class MieleLanBinarySensor(MieleLanEntity, BinarySensorEntity):
         if not self.coordinator.data:
             return None
         description = self.entity_description
-        try:
-            if description.data_is_on_fn is not None:
-                return description.data_is_on_fn(self.coordinator.data)
-            return description.is_on_fn(self.coordinator.data.state)
-        except Exception:  # noqa: BLE001
-            return None
+        data = self.coordinator.data
+        if description.data_is_on_fn is not None:
+            return self._miele_read(description.data_is_on_fn, data, ReadLog.ERROR)
+        return self._miele_read(description.is_on_fn, data.state, ReadLog.ERROR)
 
 
 class MieleLanDeviceContextBinarySensor(MieleLanEntity, BinarySensorEntity):
@@ -377,7 +379,8 @@ class MieleLanDeviceContextBinarySensor(MieleLanEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         if not self.coordinator.data:
             return None
-        try:
-            return self.entity_description.is_on_fn(self.coordinator.data.device_context)
-        except Exception:  # noqa: BLE001
-            return None
+        return self._miele_read(
+            self.entity_description.is_on_fn,
+            self.coordinator.data.device_context,
+            ReadLog.ERROR_AND_INPUT,
+        )

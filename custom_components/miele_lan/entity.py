@@ -2,11 +2,33 @@
 
 from __future__ import annotations
 
+from enum import Enum
+import logging
+from typing import Any, Callable
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEFAULT_NAME, DOMAIN, MieleAppliance
 from .coordinator import MieleLanCoordinator
+from .state_debug_log import render_state_for_log
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class ReadLog(Enum):
+    """What a failed value read puts in its debug record.
+
+    ERROR: exception and traceback, for /State reads; the `polled /State:`
+    line already carries the input. ERROR_AND_INPUT: also the input, for DOP2
+    and device-context dicts, which nothing else logs. TYPE_ONLY: the
+    exception type alone, for /Ident and /WLAN, whose values (SSID, IP) must
+    not reach a log that gets pasted into public issues.
+    """
+
+    ERROR = "error"
+    ERROR_AND_INPUT = "error_and_input"
+    TYPE_ONLY = "type_only"
 
 
 # Human-readable model labels per device type. Used as DeviceInfo.model so
@@ -62,6 +84,41 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
     def __init__(self, coordinator: MieleLanCoordinator, key: str) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.client.route}_{key}"
+        self._miele_read_key = key
+        self._miele_read_failure_logged = False
+
+    def _miele_read[T](self, fn: Callable[[Any], T], data: Any, log: ReadLog) -> T | None:
+        """`fn(data)`, or None when it raises.
+
+        A raising value function would otherwise look like an appliance that
+        does not report the value. The failure is logged at debug level, as
+        owners are asked to enable that when reporting an issue, and only
+        once per entity so a poll every few seconds does not flood the log.
+        """
+        try:
+            return fn(data)
+        except Exception as err:  # noqa: BLE001
+            if not self._miele_read_failure_logged and _LOGGER.isEnabledFor(logging.DEBUG):
+                self._miele_read_failure_logged = True
+                self._miele_log_read_failure(err, data, log)
+            return None
+
+    def _miele_log_read_failure(self, err: Exception, data: Any, log: ReadLog) -> None:
+        fab = self.coordinator.fab
+        key = self._miele_read_key
+        prefix = "[%s] %s: value read failed, shown as unknown"
+        if log is ReadLog.TYPE_ONLY:
+            _LOGGER.debug(prefix + ": %s", fab, key, type(err).__name__)
+        elif log is ReadLog.ERROR_AND_INPUT:
+            _LOGGER.debug(
+                prefix + ": %s: %s; input: %s",
+                fab, key, type(err).__name__, err, render_state_for_log(data),
+                exc_info=err,
+            )
+        else:
+            _LOGGER.debug(
+                prefix + ": %s: %s", fab, key, type(err).__name__, err, exc_info=err
+            )
 
     @property
     def device_info(self) -> DeviceInfo:

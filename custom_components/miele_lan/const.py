@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import IntEnum
-from typing import Any
+from typing import Any, Callable
 
 DOMAIN = "miele_lan"
 # hass.data key: entry_id -> {fab: host} of the appliances enrolled in this run.
@@ -59,6 +59,23 @@ def parse_minutes_field(field: Any) -> int | None:
     if isinstance(field, int) and not isinstance(field, bool) and field >= 0:
         return field
     return None
+
+
+def remote_enable_slot[T](
+    state: dict[str, Any], slot: int, convert: Callable[[Any], T], absent: T | None
+) -> T | None:
+    """`convert` of one slot of /State RemoteEnable.
+
+    RemoteEnable is [fullRemoteControl, smartGrid, mobileStart]. `absent`
+    when the field is missing or empty. None when it is not a list or is too
+    short to hold the slot, so a shape nobody has seen is not shown as off.
+    """
+    value = state.get("RemoteEnable")
+    if not value:
+        return absent
+    if not isinstance(value, list) or len(value) <= slot:
+        return None
+    return convert(value[slot])
 
 
 CONF_GROUP_ID = "group_id"
