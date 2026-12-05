@@ -16,7 +16,7 @@ bits 6-7 = 01 = Boost I):
        3    u8    TimerHours
        4    u8    Type
        5    u8    CommonError
-       6    u8    CommonInformation
+       6    u8    CommonInformation             — bitfield (see below)
        7    u8    Kochfeldinformationen         — bitfield (see below)
      8+3n   u8    PowerLevelZone<n+1>           (n = 0..5)
      9+3n   u8    InfoZone<n+1>                 — bitfield (see below)
@@ -44,8 +44,29 @@ The app gates `Cooktop1..6` purely on this count, no model lookup. We mirror
 that — see `_station_count`. A KM8684 capture confirms it (byte 7 = 0x0B,
 five zones); a decoded 0 or >6 still falls back to 6 zones as a guard.
 
-The trailing 6 bytes (offsets 56–61) hold reserved / vendor-specific data
-not covered by the public APK struct; we ignore them.
+The CommonInformation byte (offset 6) is the `Allg_Kochfeldinformationen`
+bitfield:
+
+    bit 2   STOP_Zustand                — Stop&Go active
+    bit 3   Kochfeld_verriegelt         — hob locked
+    bit 4   Leistungsstufenverdopplung  — power-level doubling
+
+Bits 0 Second_Control, 1 Local_Control, 5 Messebetrieb and 6
+Anzahl_Leistungsstufen_pro_Kochzone complete it. The app reads only bits 2
+and 4; the parser keeps the byte raw and reads none of its bits.
+
+Offset 56+n is the `TempControl` byte for zone n+1 (n = 0..5):
+
+    bits 0-3  Benutzereinstellung     — TempControl setting
+    bit 4     Zieltemperatur          — target temperature reached
+    bit 5     Konflikt
+    bit 6     Bestaetigung_notwendig  — confirmation needed
+    bit 7     Spulenkonflikt
+
+The app puts 22 bytes in front of the blob and reads it as the DOP1
+DeviceState, so offsets 0-55 map to `Geraetespezifische_Informationen` and
+56-61 to `TempControl`. The byte-6 bits and the 56-61 layout come from that
+app struct, not from a capture, and the parser does not decode 56-61.
 """
 
 from __future__ import annotations
