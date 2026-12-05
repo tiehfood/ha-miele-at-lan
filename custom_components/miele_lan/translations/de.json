@@ -3339,6 +3339,9 @@
       }
     },
     "switch": {
+      "drycare_40": {
+        "name": "DryCare 40"
+      },
       "power_switch": {
         "name": "Ein/Aus"
       }
@@ -3428,6 +3431,15 @@
       }
     },
     "select": {
+      "drying_step": {
+        "name": "Trockenstufe",
+        "state": {
+          "extra_dry": "Extra trocken",
+          "hand_iron_1": "Bügelfeucht 1",
+          "hygiene_dry": "Hygienetrocken",
+          "normal": "Schranktrocken"
+        }
+      },
       "fan_run_on_time": {
         "name": "Lüfter-Nachlaufzeit",
         "state": {

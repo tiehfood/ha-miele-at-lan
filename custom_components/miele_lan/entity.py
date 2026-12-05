@@ -128,6 +128,19 @@ def late_entity_adder(
     return _add
 
 
+def dryer_options_adder(
+    coord: MieleLanCoordinator,
+    async_add_entities: AddEntitiesCallback,
+    entity_class: Callable[[MieleLanCoordinator], Entity],
+) -> Callable[[], None]:
+    """Add a dryer option entity once 2/1574 has been read after setup."""
+    return late_entity_adder(
+        async_add_entities,
+        lambda: coord.data.dryer_options is not None,
+        lambda: [entity_class(coord)],
+    )
+
+
 def check_laundry_selection_status(coordinator: MieleLanCoordinator) -> None:
     """Refuse a programme or option write unless the washer or dryer is on
     and not running."""

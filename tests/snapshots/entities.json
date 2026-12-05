@@ -1185,6 +1185,7 @@
     {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "button", "translation_key": "start_process", "unique_id": "000000000001_start_process", "value": null},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "button", "translation_key": "stop_process", "unique_id": "000000000001_stop_process", "value": null},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "button", "translation_key": "wake", "unique_id": "000000000001_wake", "value": null},
+    {"added": "late", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "select", "translation_key": "drying_step", "unique_id": "000000000001_drying_step", "value": "hand_iron_1"},
     {"added": "late", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "select", "translation_key": "program", "unique_id": "000000000001_program", "value": null},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "device_action", "unique_id": "000000000001_device_action", "value": "no_action"},
     {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "dns_server", "unique_id": "000000000001_dns_server", "value": "203.0.113.1"},
@@ -1217,7 +1218,8 @@
     {"added": "setup", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": null, "platform": "sensor", "translation_key": "status", "unique_id": "000000000001_status", "value": "in_use"},
     {"added": "setup", "available": true, "device_class": "temperature", "enabled_default": true, "entity_category": null, "platform": "sensor", "translation_key": "target_temperature", "unique_id": "000000000001_target_temperature", "value": 40.0},
     {"added": "late", "available": true, "device_class": "enum", "enabled_default": true, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wash2dry_state", "unique_id": "000000000001_wash2dry_state", "value": "active"},
-    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wifi_module", "unique_id": "000000000001_wifi_module", "value": "EK057"}
+    {"added": "setup", "available": true, "device_class": null, "enabled_default": false, "entity_category": "diagnostic", "platform": "sensor", "translation_key": "wifi_module", "unique_id": "000000000001_wifi_module", "value": "EK057"},
+    {"added": "late", "available": true, "device_class": null, "enabled_default": true, "entity_category": null, "platform": "switch", "translation_key": "drycare_40", "unique_id": "000000000001_drycare_40", "value": false}
   ],
   "tumble_dryer_semi_professional.pv4": [
     {"added": "setup", "available": true, "device_class": "door", "enabled_default": true, "entity_category": null, "platform": "binary_sensor", "translation_key": "door_open", "unique_id": "000000000001_door_open", "value": true},

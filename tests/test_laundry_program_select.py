@@ -17,16 +17,21 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 
 import custom_components.miele_lan.coordinator as coordinator_mod
-from custom_components.miele_lan import select as select_mod, sensor
+from custom_components.miele_lan import select as select_mod, sensor, switch as switch_mod
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.const import (
     DISHWASHER_FAMILY,
+    DRYING_STEP_BITS,
     MieleAppliance,
 )
 from custom_components.miele_lan.coordinator import PROGRAM_LIST_MAX_MISSES
 from custom_components.miele_lan.dop2 import parse_program_list
 from custom_components.miele_lan.program_names import program_id_table
-from custom_components.miele_lan.select import MieleLanProgramSelect
+from custom_components.miele_lan.select import (
+    MieleLanDryingStepSelect,
+    MieleLanProgramSelect,
+)
+from custom_components.miele_lan.switch import MieleLanDryCareSwitch
 from custom_components.miele_lan.transport import NetworkTimeoutError, ResponseError
 from tests.support import ScriptedTransport, fake_entry, fixture_bytes, run_unloads
 
@@ -34,6 +39,7 @@ FAB = "000000000001"
 DEVICE = f"/Devices/{FAB}"
 LIST_URL = f"{DEVICE}/DOP2/2/1584?idx1=0&idx2=0"
 CONTEXT_URL = f"{DEVICE}/DOP2/2/1585?idx1=0&idx2=0"
+OPTIONS_URL = f"{DEVICE}/DOP2/2/1574?idx1=0&idx2=0"
 TWH780WP_LIST = fixture_bytes("twh780wp_dop2_1584.hex")
 TWH780WP_IDS = [2, 3, 4, 5, 6, 8, 12, 14, 31, 66]
 LAUNDRY = (
@@ -114,6 +120,7 @@ def test_washers_with_an_ek037_still_read_the_list(device_type) -> None:
 def test_dryers_with_an_ek037_or_unknown_module_are_left_out(module: str) -> None:
     coord = _coordinator([], MieleAppliance.TUMBLE_DRYER, module=module)
     assert not coord.program_select_supported
+    assert not coord.dryer_options_supported
     asyncio.run(coord._maybe_fetch_program_list())
     assert coord.client.transport.calls == []
 
@@ -180,6 +187,7 @@ class _Appliance:
         self.leaves = {
             CONTEXT_URL: fixture_bytes("tel785wp_dop2_1585.hex"),
             LIST_URL: TWH780WP_LIST,
+            OPTIONS_URL: fixture_bytes("twh780wp_dop2_1574_cottons_hand_iron.hex"),
         }
 
     async def get_state(self) -> dict[str, Any]:
@@ -225,7 +233,7 @@ async def _run(new_coordinator, monkeypatch, appliance: _Appliance, span: int = 
 
 async def _platform_entities(coord, entry) -> list[Any]:
     added: list[Any] = []
-    for module in (select_mod,):
+    for module in (select_mod, switch_mod):
         await module.async_setup_entry(coord.hass, entry, added.extend)
     coord.async_update_listeners()
     return added
@@ -240,24 +248,49 @@ async def test_ek037_or_unknown_dryer_never_reads_selection_leaves(
     coord, entry, unloads, polls = await _run(new_coordinator, monkeypatch, appliance)
     sent = [r for _, rs in polls for r in rs]
     assert sent.count(f"GET {CONTEXT_URL}") == 3
-    assert not [r for r in sent if "/2/1584" in r or "/2/1577" in r]
+    assert not [r for r in sent if "/2/1584" in r or "/2/1574" in r or "/2/1577" in r]
     entities = await _platform_entities(coord, entry)
     assert not [
         e for e in entities
-        if isinstance(e, MieleLanProgramSelect)
+        if isinstance(e, (MieleLanProgramSelect, MieleLanDryingStepSelect, MieleLanDryCareSwitch))
     ]
     run_unloads(unloads)
 
 
 @pytest.mark.asyncio
-async def test_washer_dryer_with_ek037_gets_the_select(
+async def test_dryer_reads_2_1574_only_on_its_triggers(new_coordinator, monkeypatch) -> None:
+    def change(elapsed: int, state: dict[str, Any]) -> None:
+        if elapsed == 300:
+            state["ProgramID"] = 3
+
+    appliance = _Appliance(
+        MieleAppliance.TUMBLE_DRYER, "EK057S", {"Status": 2, "ProgramID": 2, "DryingStep": 4}
+    )
+    coord, entry, unloads, polls = await _run(new_coordinator, monkeypatch, appliance, change=change)
+    with_options = [at for at, rs in polls if f"GET {OPTIONS_URL}" in rs]
+    with_context = [at for at, rs in polls if f"GET {CONTEXT_URL}" in rs]
+    with_list = [at for at, rs in polls if f"GET {LIST_URL}" in rs]
+    assert with_context == [60, 660, 1260]
+    assert with_list == [60]
+    assert with_options == [60, 300, 660, 1260]
+    assert all(r.count(f"GET {OPTIONS_URL}") <= 1 for _, r in polls)
+    assert not [r for _, rs in polls for r in rs if "/2/1577" in r or r.startswith("PUT")]
+
+    entities = await _platform_entities(coord, entry)
+    kinds = sorted(type(e).__name__ for e in entities)
+    assert kinds == ["MieleLanDryCareSwitch", "MieleLanDryingStepSelect", "MieleLanProgramSelect"]
+    run_unloads(unloads)
+
+
+@pytest.mark.asyncio
+async def test_washer_dryer_with_ek037_gets_the_select_but_no_dryer_options(
     new_coordinator, monkeypatch
 ) -> None:
     appliance = _Appliance(MieleAppliance.WASHER_DRYER, "EK037", {"Status": 2, "ProgramID": 1})
     coord, entry, unloads, polls = await _run(new_coordinator, monkeypatch, appliance)
     sent = [r for _, rs in polls for r in rs]
     assert sent.count(f"GET {LIST_URL}") == 1
-    assert not [r for r in sent if "/2/1577" in r]
+    assert not [r for r in sent if "/2/1574" in r or "/2/1577" in r]
     entities = await _platform_entities(coord, entry)
     assert [type(e).__name__ for e in entities] == ["MieleLanProgramSelect"]
     run_unloads(unloads)
@@ -414,10 +447,30 @@ def test_other_500s_keep_their_messages(code, expected: str) -> None:
 
 # --- late adding ----------------------------------------------------------------
 
-def test_programme_select_adder_uses_the_shared_helper() -> None:
+def test_dryer_option_entities_are_added_once_through_the_shared_helper() -> None:
+    from custom_components.miele_lan.entity import dryer_options_adder
+
+    coord = _named(MieleAppliance.TUMBLE_DRYER)
+    coord.data.dryer_options = None
+    added: list[list] = []
+    adder = dryer_options_adder(coord, added.append, MieleLanDryingStepSelect)
+    adder()
+    assert added == []
+    coord.data.dryer_options = object()
+    adder()
+    adder()
+    assert len(added) == 1 and isinstance(added[0][0], MieleLanDryingStepSelect)
+
+
+def test_both_late_adders_use_one_helper() -> None:
     import inspect
 
+    from custom_components.miele_lan import entity
+
     assert "late_entity_adder" in inspect.getsource(select_mod._program_select_adder)
+    assert "late_entity_adder" in inspect.getsource(entity.dryer_options_adder)
+    assert "dryer_options_adder" in inspect.getsource(switch_mod.async_setup_entry)
+    assert "dryer_options_adder" in inspect.getsource(select_mod.async_setup_entry)
 
 
 # --- translations ---------------------------------------------------------------
@@ -438,3 +491,16 @@ def test_every_laundry_programme_name_is_a_select_state(language: str) -> None:
     entity = json.loads((ROOT / "translations" / f"{language}.json").read_text())["entity"]
     states = set(entity["select"]["program"]["state"])
     assert _laundry_names() - states == set()
+    assert set(DRYING_STEP_BITS.values()) == set(entity["select"]["drying_step"]["state"])
+    assert entity["switch"]["drycare_40"]["name"] == "DryCare 40"
+
+
+def test_drying_step_select_is_a_texts_only_alias() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "sync_translations", ROOT.parents[1] / "tools" / "sync_translations.py"
+    )
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    assert (("select", "drying_step"), ("sensor", "drying_step"), tool.TEXTS_ONLY) in tool.ALIASES

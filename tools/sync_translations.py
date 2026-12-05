@@ -41,6 +41,7 @@ ALIASES: tuple[tuple[tuple[str, str], tuple[str, str], str], ...] = (
         for zone in range(2, 7)
     ),
     (("select", "program"), ("sensor", "program_id"), TEXTS_ONLY),
+    (("select", "drying_step"), ("sensor", "drying_step"), TEXTS_ONLY),
     (("sensor", "program_type_raw"), ("sensor", "program_type"), TEXTS_ONLY),
 )
 

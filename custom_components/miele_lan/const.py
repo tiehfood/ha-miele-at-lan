@@ -147,6 +147,20 @@ PROGRAM_SELECT_UNIT = 2
 PROGRAM_SELECT_LEAF = 1577
 # DOP2 GLOBAL_ProgramList leaf — the programmes the appliance offers.
 PROGRAM_LIST_LEAF = 1584
+# DOP2 leaf with what a dryer's selected programme allows and uses: its
+# drying steps and extras (see dop2.parse_dryer_options).
+PROGRAM_OPTIONS_LEAF = 1574
+
+# Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep a
+# TWH780WP reported for each (64 -> 0, 16 -> 2, 4 -> 4, 512 -> 7).
+DRYING_STEP_BITS: dict[int, str] = {
+    4: "hand_iron_1",
+    16: "normal",
+    64: "extra_dry",
+    512: "hygiene_dry",
+}
+# The 2/1577 and 2/1574 slot of a dryer's DryCare 40 extra (TWH780WP).
+DRYCARE_40_SLOT = 10
 
 # DOP2 GLOBAL_NTFCTN_Show leaf — what the appliance is telling the user (#15).
 NOTIFICATIONS_LEAF = 131

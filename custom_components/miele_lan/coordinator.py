@@ -48,13 +48,20 @@ from .const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
     PF_DA_KOHLEFILTER_GRENZE_AKTUELL,
     PROGRAM_LIST_LEAF,
+    PROGRAM_OPTIONS_LEAF,
+    PROGRAM_SELECTABLE_STATUSES,
+    STATUS_IN_USE,
     STATUS_OFF,
+    STATUS_PAUSE,
+    STATUS_WAITING_TO_START,
     MieleAppliance,
     is_idle_state,
     usable_status,
 )
 from .dop2 import (
+    DryerOptions,
     Notifications,
+    parse_dryer_options,
     parse_global_device_context,
     parse_hours_of_operation,
     parse_notifications,
@@ -90,6 +97,7 @@ IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
 PROGRAM_LIST_MAX_MISSES = 3  # 2/1584 reads without a list before giving up
 NOTIFICATIONS_MAX_MISSES = 3  # 2/131 reads without an answer before giving up
+DRYER_OPTIONS_MAX_MISSES = 3  # 2/1574 reads without an answer before giving up
 # After a programme or option write a TWH780WP still served the old
 # ProgramID on an immediate /State read; two seconds later it had the new one.
 WRITE_SETTLE_SECONDS = 2
@@ -155,6 +163,9 @@ class MieleLanData:
     program_list: list[int] | None = None
     # Active notifications from DOP2 2/131; None until the leaf has answered.
     notifications: Notifications | None = None
+    # A dryer's drying steps and extras from DOP2 2/1574; None until read,
+    # and again once the dryer is off or without a programme to choose.
+    dryer_options: DryerOptions | None = None
 
 
 class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
@@ -200,6 +211,12 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_fresh = False
         self._device_context_tried = False
         self._program_list_misses = 0
+        self._dryer_options_misses = 0
+        self._dryer_options_answered = False
+        # (ProgramID, DryingStep) of the last 2/1574 attempt; None when there
+        # was none since the options were last cleared.
+        self._dryer_options_tried_for: tuple[Any, Any] | None = None
+        self._dryer_options_forced = False
         self._notifications_last_try: float = float("-inf")
         self._notifications_misses = 0
         self._hood_filters_last_fetch: float = float("-inf")
@@ -314,6 +331,17 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return True
         module = "".join(str(self._data.ident.get("xkm_tech_type") or "").upper().split())
         return bool(module) and not module.startswith("EK037")
+
+    @property
+    def dryer_options_supported(self) -> bool:
+        """Whether a tumble dryer's drying steps and extras (DOP2 2/1574)
+        are read and offered: decoded on a TWH780WP, never on the old
+        protocol, which has no DOP2."""
+        return (
+            self.device_type is MieleAppliance.TUMBLE_DRYER
+            and self.program_select_supported
+            and self.protocol_version != 2
+        )
 
     @property
     def power_dop1_supported(self) -> bool:
@@ -467,6 +495,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 await self._maybe_refresh_hours_of_operation()
                 await self._maybe_refresh_device_context()
                 await self._maybe_fetch_program_list()
+                await self._maybe_refresh_dryer_options()
                 await self._maybe_refresh_notifications()
                 await self._maybe_refresh_hood_filters()
         except Exception as err:  # noqa: BLE001
@@ -807,9 +836,83 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._data.program_list = ids
 
+    async def _maybe_refresh_dryer_options(self) -> None:
+        """Read a dryer's drying steps and extras (DOP2 2/1574) when they can
+        have changed.
+
+        Only once 2/1585 has answered, for the EK037 reason of the programme
+        list, and only while a programme can be chosen (Status 2 or 3). Each
+        read needs a trigger: 2/1585 answered in this poll (the 10-minute
+        cadence, which a sleeping dryer never meets, #65 #69), ProgramID or
+        DryingStep differ from the last attempt or there was none since the
+        options were cleared, or one of our own writes asked for it. Every
+        attempt uses up its trigger, so a failed read is not repeated on the
+        next poll. While the dryer waits to start, runs or is paused the last
+        options stay; otherwise they are cleared. Never wakes the dryer. A
+        403/404, which also clears the options, or DRYER_OPTIONS_MAX_MISSES
+        failed reads before the first answer, stop the reads for this run.
+        """
+        forced = self._dryer_options_forced
+        self._dryer_options_forced = False
+        if (
+            not self.dryer_options_supported
+            or not self._device_context_answered
+            or self._dryer_options_misses >= DRYER_OPTIONS_MAX_MISSES
+        ):
+            return
+        state = self._data.state
+        status = usable_status(state)
+        if status in (STATUS_WAITING_TO_START, STATUS_IN_USE, STATUS_PAUSE):
+            return
+        if status not in PROGRAM_SELECTABLE_STATUSES:
+            self._data.dryer_options = None
+            self._dryer_options_tried_for = None
+            return
+        selection = (state.get("ProgramID"), state.get("DryingStep"))
+        triggers = []
+        if self._device_context_fresh:
+            triggers.append("2/1585 answered")
+        if self._dryer_options_tried_for is None:
+            triggers.append("first read")
+        elif selection != self._dryer_options_tried_for:
+            triggers.append("selection changed")
+        if forced:
+            triggers.append("after a write")
+        if not triggers:
+            return
+        self._dryer_options_tried_for = selection
+        trigger = ", ".join(triggers)
+        try:
+            st, body = await self.client.request(
+                "GET",
+                f"/Devices/{self.fab}/DOP2/2/{PROGRAM_OPTIONS_LEAF}?idx1=0&idx2=0",
+                allowed_status=(200, 403, 404, 500),
+            )
+        except Exception as err:  # noqa: BLE001
+            self._dryer_options_miss(trigger, f"read failed: {err}")
+            return
+        options = parse_dryer_options(body) if st == 200 else None
+        if options is None:
+            if st in (403, 404):
+                self._dryer_options_misses = DRYER_OPTIONS_MAX_MISSES
+                self._data.dryer_options = None
+            self._dryer_options_miss(trigger, f"HTTP {st}, {len(body)} bytes, no options")
+            return
+        self._dryer_options_answered = True
+        self._data.dryer_options = options
+        _LOGGER.debug("[%s] DOP2 2/1574 read (%s): %s", self.fab, trigger, options)
+
+    def _dryer_options_miss(self, trigger: str, outcome: str) -> None:
+        """Count a failed 2/1574 read until the leaf has answered once."""
+        if not self._dryer_options_answered:
+            self._dryer_options_misses += 1
+        _LOGGER.debug("[%s] DOP2 2/1574 read (%s): %s", self.fab, trigger, outcome)
+
     async def async_refresh_after_laundry_write(self) -> None:
-        """Refresh once a washer or dryer has taken a programme write over."""
+        """Refresh once a washer or dryer has taken a programme or option
+        write over, and have a dryer read its options again."""
         await asyncio.sleep(WRITE_SETTLE_SECONDS)
+        self._dryer_options_forced = self.dryer_options_supported
         await self.async_request_refresh()
 
     async def _maybe_refresh_notifications(self) -> None:

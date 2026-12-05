@@ -2,7 +2,7 @@
 
 For each scenario a data-only coordinator is built and every platform in
 `PLATFORMS` runs its `async_setup_entry`. The data the coordinator reads on a
-slow cadence (DOP2 2/119, 2/1585, 2/1584, 2/131 and the Dop1 hood
+slow cadence (DOP2 2/119, 2/1585, 2/1584, 2/1574, 2/131 and the Dop1 hood
 filter grades) arrives afterwards and the coordinator listeners fire, so entities
 added late are part of the snapshot too. Each entity is recorded with its
 platform, unique_id, translation_key, device_class, entity_category, whether
@@ -52,6 +52,7 @@ from custom_components.miele_lan.const import (
 )
 from custom_components.miele_lan.dop2 import (
     Notifications,
+    parse_dryer_options,
     parse_global_device_context,
     parse_program_list,
 )
@@ -233,9 +234,13 @@ def late_data(device_type: MieleAppliance, protocol_version: int) -> dict[str, A
     if "device_context" in data:
         data["door_state"] = data["device_context"].get("door_state")
     # The module in ident() is an EK057, so a tumble dryer passes the
-    # coordinator's EK037 gate for the programme list.
+    # coordinator's EK037 gate for the programme list and its options.
     if device_type in LAUNDRY_PROGRAM_SELECT:
         data["program_list"] = parse_program_list(fixture_bytes("twh780wp_dop2_1584.hex"))
+    if device_type is MieleAppliance.TUMBLE_DRYER:
+        data["dryer_options"] = parse_dryer_options(
+            fixture_bytes("twh780wp_dop2_1574_cottons_hand_iron.hex")
+        )
     return data
 
 

@@ -1,6 +1,6 @@
 """Characterisation snapshot of the requests each coordinator sends.
 
-For a DOP2 dishwasher, a DOP2 washer, an oven, a hood and a dish warmer on
+For a DOP2 dishwasher, a DOP2 washer, a DOP2 tumble dryer, an oven, a hood and a dish warmer on
 ProtocolVersion 2, a real MieleLanCoordinator drives a real MieleLanClient
 whose aiohttp session is a FakeSession, so the trace is what goes on the
 wire. The coordinator's clock (`time.monotonic` for the read throttles,
@@ -10,7 +10,9 @@ has passed, long enough for every throttle to expire at least twice: 21
 minutes (WLAN 5 min, DOP2 10 min), an hour and a minute for the hood (filter
 grades 1 h).
 
-Each appliance runs a programme the whole time and is traced twice:
+Each appliance runs a programme the whole time, except the tumble dryer,
+which is switched on with Cottons chosen, the state in which it reads its
+drying steps and extras (2/1574). Each is traced twice:
   * push active: enrolled with SuperVision and subscriptions, and a /State
     push arrives halfway through every poll interval;
   * polling only: enrolled with push switched off, nothing arrives.
@@ -78,6 +80,21 @@ SCENARIOS: dict[str, dict[str, Any]] = {
             ),
         },
     },
+    "tumble_dryer_dop2": {
+        "device_type": MieleAppliance.TUMBLE_DRYER,
+        "protocol_version": 4,
+        "tech_type": "TWH780WP",
+        "xkm_tech_type": "EK057S",
+        "state": {"Status": 2, "ProgramID": 2, "DryingStep": 4},
+        "leaves": {
+            f"{DEVICE}/DOP2/2/119": WCR890_BEFORE,
+            f"{DEVICE}/DOP2/2/1585?idx1=0&idx2=0": fixture_bytes("tel785wp_dop2_1585.hex"),
+            f"{DEVICE}/DOP2/2/1584?idx1=0&idx2=0": fixture_bytes("twh780wp_dop2_1584.hex"),
+            f"{DEVICE}/DOP2/2/1574?idx1=0&idx2=0": fixture_bytes(
+                "twh780wp_dop2_1574_cottons_hand_iron.hex"
+            ),
+        },
+    },
     "oven_dop2": {
         "device_type": MieleAppliance.OVEN,
         "protocol_version": 4,
@@ -129,8 +146,10 @@ def _responder(scenario: dict[str, Any]):
         "ProtocolVersion": scenario["protocol_version"],
         "DeviceIdentLabel": {"TechType": scenario["tech_type"], "FabNumber": FAB},
     }
+    if "xkm_tech_type" in scenario:
+        ident["XKMIdentLabel"] = {"TechType": scenario["xkm_tech_type"]}
     answers = {
-        f"{DEVICE}/State": json.dumps(RUNNING).encode(),
+        f"{DEVICE}/State": json.dumps(scenario.get("state", RUNNING)).encode(),
         f"{DEVICE}/Ident": json.dumps(ident).encode(),
         "/WLAN/": json.dumps({"RSSI": -60}).encode(),
         **scenario["leaves"],
@@ -150,9 +169,9 @@ def _responder(scenario: dict[str, Any]):
     return respond
 
 
-def _push() -> PushEvent:
+def _push(state: dict[str, Any]) -> PushEvent:
     return PushEvent(
-        peer_fab=FAB, resource=f"{DEVICE}/State/", content=RUNNING,
+        peer_fab=FAB, resource=f"{DEVICE}/State/", content=state,
         host_name=None, raw_plain="",
     )
 
@@ -208,7 +227,7 @@ async def _trace(new_coordinator, monkeypatch, name: str, push: bool) -> list[di
         ))
         if push:
             clock.advance(next_in / 2)
-            coord.apply_push(_push())
+            coord.apply_push(_push(scenario.get("state", RUNNING)))
             clock.advance(next_in / 2)
         else:
             clock.advance(next_in)

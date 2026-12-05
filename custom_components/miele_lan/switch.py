@@ -6,6 +6,9 @@
   the GLOBAL_USER_REQ SWITCH_ON / SWITCH_OFF opcodes. Dop1-capable hoods
   are excluded — see `const.wants_power_switch`.
 
+* **DryCare 40** (tumble dryer): the extra in slot 10 of DOP2 2/1574,
+  available while the selected programme offers it, set through 2/1577.
+
 Cooling-family SuperCool/SuperFreeze are NOT switches — see binary_sensor.py.
 Confirmed 2026-05-22: the K7000 / EK057* fridge firmware blocks LAN writes
 unconditionally (RE'd against KF 7772 B; cross-checked against Miele's own
@@ -33,13 +36,20 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import MieleLanConfigEntry
 from .api import MieleLanClient
 from .const import (
+    DRYCARE_40_SLOT,
     POWERABLE_FAMILY,
     MieleAppliance,
     usable_status,
     wants_power_switch,
 )
 from .coordinator import MieleLanCoordinator
-from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
+from .entity import (
+    MieleLanEntity,
+    ReadLog,
+    async_setup_appliance_entities,
+    check_laundry_selection_status,
+    dryer_options_adder,
+)
 
 
 # Off as in the app's SwitchOnAction.IsApplianceOnObservable: Status 1 (off),
@@ -91,6 +101,12 @@ async def async_setup_entry(
 ) -> None:
     def _entities(coord: MieleLanCoordinator) -> list[MieleLanSwitch]:
         dt = coord.device_type
+        if coord.dryer_options_supported:
+            entry.async_on_unload(
+                coord.async_add_listener(
+                    dryer_options_adder(coord, async_add_entities, MieleLanDryCareSwitch)
+                )
+            )
         return [
             MieleLanSwitch(coord, d.description)
             for d in SWITCH_TYPES
@@ -135,3 +151,42 @@ class MieleLanSwitch(MieleLanEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._switch(False)
+
+
+class MieleLanDryCareSwitch(MieleLanEntity, SwitchEntity):
+    """DryCare 40 of a dryer's selected programme.
+
+    Available only while DOP2 2/1574 lists its slot as offered for the
+    selected programme; switching writes the slot's Bool in 2/1577.
+    """
+
+    entity_description = SwitchEntityDescription(
+        key="drycare_40",
+        translation_key="drycare_40",
+    )
+
+    def __init__(self, coordinator: MieleLanCoordinator) -> None:
+        super().__init__(coordinator, "drycare_40")
+
+    def _extras(self) -> dict[int, bool]:
+        options = self.coordinator.data.dryer_options
+        return options.extras if options else {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and DRYCARE_40_SLOT in self._extras()
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._extras().get(DRYCARE_40_SLOT)
+
+    async def _set(self, on: bool) -> None:
+        check_laundry_selection_status(self.coordinator)
+        await self.coordinator.client.set_dryer_option(extra=(DRYCARE_40_SLOT, on))
+        await self.coordinator.async_refresh_after_laundry_write()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)

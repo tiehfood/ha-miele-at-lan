@@ -3339,6 +3339,9 @@
       }
     },
     "switch": {
+      "drycare_40": {
+        "name": "DryCare 40"
+      },
       "power_switch": {
         "name": "Power"
       }
@@ -3428,6 +3431,15 @@
       }
     },
     "select": {
+      "drying_step": {
+        "name": "Drying step",
+        "state": {
+          "extra_dry": "Extra dry",
+          "hand_iron_1": "Hand iron 1",
+          "hygiene_dry": "Hygiene dry",
+          "normal": "Normal"
+        }
+      },
       "fan_run_on_time": {
         "name": "Fan run-on time",
         "state": {

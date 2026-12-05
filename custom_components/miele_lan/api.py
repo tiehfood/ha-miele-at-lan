@@ -163,6 +163,75 @@ def build_program_select_payload(current: bytes, program_id: int) -> bytes:
     return bytes(body)
 
 
+def _value_offset(body: bytes, path: tuple[int, ...], dtype: int) -> int:
+    """Offset of the value at `path` (attribute ids through nested MStructs)
+    in a DOP2 object, checking it has DataType `dtype`."""
+    off = 12
+    count = struct.unpack_from(">H", body, 10)[0]
+    for depth, wanted in enumerate(path):
+        for _ in range(count):
+            if off + 3 > len(body):
+                raise ValueError("DOP2 object ends before its last attribute")
+            attr, kind = struct.unpack_from(">HB", body, off)
+            if attr != wanted:
+                _, off = _walk_fields(body, off, 1)
+                continue
+            if depth == len(path) - 1:
+                if kind != dtype:
+                    raise ValueError(f"attribute {path} has DataType {kind:#x}")
+                return off + 3
+            if kind != 0x10:
+                raise ValueError(f"attribute {path[: depth + 1]} is not a struct")
+            count = struct.unpack_from(">H", body, off + 3)[0]
+            off += 5
+            break
+        else:
+            raise ValueError(f"attribute {path[: depth + 1]} not found")
+    raise ValueError(f"attribute {path} not found")
+
+
+# A dryer's GLOBAL_PS_Select keeps its options in attr 5: sub-attr 3 the
+# drying step (U16, one bit of dop2.parse_dryer_options' mask) and sub-attr 6
+# one Bool per extra slot.
+_DRYING_STEP_PATH = (5, 3)
+_EXTRAS_PATH = (5, 6)
+
+
+def build_dryer_option_payload(
+    current: bytes, *, drying_step: int | None = None, extra: tuple[int, bool] | None = None
+) -> bytes:
+    """Build the DOP2 2/1577 write that sets a dryer's drying step or one extra.
+
+    Read-modify-write, the way the app leaves 2/1577 after a change: attr 3
+    SelectionType 2 (parameter), and the drying step bit or the extra's Bool
+    in attr 5. Every other byte stays as read. On a TWH780WP, hand iron to
+    extra dry and DryCare 40 (slot 10) on and off were each answered 204
+    and taken over by the dryer.
+    """
+    if len(current) < 12:
+        raise ValueError("2/1577 read is shorter than a DOP2 header")
+    length, unit, leaf = struct.unpack_from(">HHH", current)
+    if (unit, leaf) != (PROGRAM_SELECT_UNIT, PROGRAM_SELECT_LEAF):
+        raise ValueError(f"not a 2/1577 read: {unit}/{leaf}")
+    if len(current) < length + 2:
+        raise ValueError("2/1577 read is shorter than its declared length")
+    body = bytearray(current[: length + 2])
+    body[_value_offset(body, (3,), 0x04)] = SELECTION_TYPE_PARAMETER
+    if drying_step is not None:
+        if not 0 < drying_step <= 0xFFFF or drying_step & (drying_step - 1):
+            raise ValueError(f"drying step must be one bit: {drying_step}")
+        struct.pack_into(">H", body, _value_offset(body, _DRYING_STEP_PATH, _DOP2_U16), drying_step)
+    if extra is not None:
+        slot, on = extra
+        body[_value_offset(body, (*_EXTRAS_PATH, slot), 0x01)] = int(on)
+    return bytes(body)
+
+
+def selected_program_id(selection: bytes) -> int:
+    """Attr 1 ProgId of a 2/1577 read; 0 when no programme is selected."""
+    return struct.unpack_from(">H", selection, _value_offset(selection, (1,), 0x07))[0]
+
+
 _DOP2_U16 = 0x05
 _DOP2_U32 = 0x08
 _PARAMETER_FORMATS = {_DOP2_U16: ">H", _DOP2_U32: ">I"}
@@ -798,6 +867,28 @@ class MieleLanClient:
             raise HomeAssistantError(
                 f"Unexpected programme selection data from the appliance ({exc})."
             ) from exc
+        await self._put_dop2(resource, payload)
+
+    async def set_dryer_option(
+        self, *, drying_step: int | None = None, extra: tuple[int, bool] | None = None
+    ) -> None:
+        """Set a dryer's drying step (one bit) or switch one extra slot.
+
+        Read-modify-write of GLOBAL_PS_Select (`build_dryer_option_payload`).
+        The programme stays selected and nothing starts.
+        """
+        resource, current = await self._read_program_selection()
+        try:
+            payload = build_dryer_option_payload(current, drying_step=drying_step, extra=extra)
+            program_id = selected_program_id(payload)
+        except ValueError as exc:
+            raise HomeAssistantError(
+                f"Unexpected programme selection data from the appliance ({exc})."
+            ) from exc
+        if program_id == 0:
+            raise HomeAssistantError(
+                "The dryer reports no selected programme. Choose a programme first."
+            )
         await self._put_dop2(resource, payload)
 
     async def set_target_temperature(self, program_id: int, celsius: int) -> None:
