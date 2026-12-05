@@ -14,12 +14,6 @@ from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
-from asyncmiele.exceptions.api import ParseError
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.miele_lan.api import MieleLanClient
@@ -28,6 +22,12 @@ from custom_components.miele_lan.enrollment import EnrolledDevice
 from custom_components.miele_lan.polling import POLL_ACTIVE_INTERVAL, POLL_FALLBACK_INTERVAL
 from custom_components.miele_lan.push_listener import PushEvent
 from custom_components.miele_lan.sensor import SENSOR_TYPES
+from custom_components.miele_lan.transport import (
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ParseError,
+    ResponseError,
+)
 from tests.support import FakeSession, attach_wire
 
 FAB = "000000000001"

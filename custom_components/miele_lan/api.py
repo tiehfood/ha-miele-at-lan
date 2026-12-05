@@ -1,48 +1,25 @@
-"""Thin facade over asyncmiele — fixes the bugs that broke writes on real devices.
+"""Local client for one provisioned appliance, on top of the signed transport.
 
 What this module owns
 ---------------------
-1. The MieleH256 PUT signing: device computes HMAC over the **padded** body, but
-   upstream asyncmiele <=0.2.6 signs over the unpadded body and only pads at
-   encrypt time → 403. We sign the padded body.
-2. Action responses come back as JSON lists (e.g. ``[{"Success":{"DeviceAction":0}}]``).
-   asyncmiele expects dicts → pydantic error. We unwrap when possible.
-3. GLOBAL_USER_REQ is **not** the /State ``UserRequest`` field (washer-only,
+1. Action responses come back as JSON lists (e.g. ``[{"Success":{"DeviceAction":0}}]``).
+   We unwrap them when possible.
+2. GLOBAL_USER_REQ is **not** the /State ``UserRequest`` field (washer-only,
    12141/12142). It's a binary write to DOP2 leaf ``2/1583``. We provide it here.
 
-Everything else (crypto helpers, MieleClient class, response decryption) is
-reused from asyncmiele.
+Signing, encryption and padding live in transport.py.
 """
 
 from __future__ import annotations
 
 import asyncio
-import binascii
 import json
 import logging
 import re
 import struct
 from typing import Any
 
-import aiohttp
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
 from homeassistant.exceptions import HomeAssistantError
-
-from asyncmiele import MieleClient
-from asyncmiele.api import client as _client_mod
-from asyncmiele.exceptions.api import ParseError
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
-from asyncmiele.utils import crypto as _crypto
-from asyncmiele.utils.http_consts import (
-    ACCEPT_HEADER,
-    CONTENT_TYPE_JSON,
-    USER_AGENT,
-)
 
 from .const import (
     APPLIANCE_STATE_LEAF,
@@ -89,6 +66,14 @@ from .const import (
     parse_minutes_field,
 )
 from .dop2 import _walk_fields
+from .transport import (
+    MieleTransport,
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ParseError,
+    ResponseError,
+    json_object,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,29 +93,6 @@ _LOGGER = logging.getLogger(__name__)
 # is. Do not rebuild it from that rule.
 _OVEN_REQ_PREFIX = bytes.fromhex("00100001062f00000000000100010700")
 _OVEN_REQ_SUFFIX = b"\x20" * 15  # padding
-
-
-def _pad_request_body(raw: bytes, blocksize: int = 16, json_min: int = 64) -> bytes:
-    """Padding that satisfies both the MieleRESTServer convention and AES-CBC.
-
-    asyncmiele's ``pad_payload`` returns JSON bodies >= 64 chars unchanged,
-    which then blow up AES-CBC for non-16-aligned lengths. We always pad to
-    the next 16-byte boundary, and additionally keep the ``>= 64-byte``
-    minimum for JSON so the device behaves identically to the reference.
-    """
-    if not raw:
-        return raw
-    target = max(json_min if raw[:1] == b"{" and raw[-1:] == b"}" else 0, len(raw))
-    if target % blocksize:
-        target = target + (blocksize - (target % blocksize))
-    if raw[:1] == b"{" and raw[-1:] == b"}":
-        spaces = target - len(raw)
-        if spaces > 0:
-            return raw[:-1] + b" " * spaces + b"}"
-        return raw
-    if target == len(raw):
-        return raw
-    return raw + b"\x20" * (target - len(raw))
 
 
 def build_user_request_payload(opcode: int) -> bytes:
@@ -459,151 +421,6 @@ def parse_dop1_setting_pf_value(response_hex: str, pf_id: int) -> int | None:
     return None
 
 
-def _decrypt_body(raw: bytes, signature: bytes, group_key: bytes, resource: str) -> bytes:
-    """Decrypt a response and drop its 0x20 padding.
-
-    asyncmiele strips every trailing 0x20, which also eats the end of a
-    binary DOP2 leaf whose last byte is 32. A DOP2 leaf declares its length
-    (excluding the 2-byte length field), so it is cut there instead; JSON
-    bodies, DOP2 error bodies included, keep the plain strip.
-    """
-    key = group_key[: len(group_key) // 2]
-    iv = signature[: len(signature) // 2]
-    decryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
-    plain = decryptor.update(raw) + decryptor.finalize()
-    if "/DOP2/" in resource and len(plain) >= 2:
-        end = int.from_bytes(plain[:2], "big") + 2
-        if end <= len(plain):
-            return plain[:end]
-    return plain.rstrip(b"\x20")
-
-
-def _plain_body(raw: bytes, sig_header: str | None, group_key: bytes, resource: str) -> bytes:
-    """A response body as sent, or decrypted when it came with a signature."""
-    if not sig_header:
-        return raw  # unencrypted error/text body
-    sig_hex = sig_header.split(":", 1)[1]
-    if len(sig_hex) % 2:
-        sig_hex = "0" + sig_hex
-    return _decrypt_body(raw, binascii.a2b_hex(sig_hex), group_key, resource)
-
-
-def _error_code(
-    raw: bytes, sig_header: str | None, group_key: bytes, resource: str
-) -> int | None:
-    """The code of a refused request, if its body is `{"Error": n}`.
-
-    The appliance says there why it refused, which the HTTP status alone
-    does not: an oven answers 500 both to a command it cannot run now and
-    to a value outside the programme's range.
-    """
-    try:
-        body = json.loads(_plain_body(raw, sig_header, group_key, resource))
-    except (ValueError, IndexError):
-        return None
-    code = body.get("Error") if isinstance(body, dict) else None
-    return code if isinstance(code, int) and not isinstance(code, bool) else None
-
-
-async def _patched_request_bytes(
-    self: MieleClient,
-    method: str,
-    resource: str,
-    *,
-    body: bytes | str | dict[str, Any] | None = None,
-    allowed_status: tuple[int, ...] = (200,),
-) -> tuple[int, bytes]:
-    """Drop-in replacement for MieleClient._request_bytes that signs the padded body.
-
-    Returns (status_code, decrypted_bytes_or_raw).
-    """
-    method = method.upper()
-
-    if body is None:
-        raw_body: bytes = b""
-    elif isinstance(body, bytes):
-        raw_body = body
-    elif isinstance(body, str):
-        raw_body = body.encode("utf-8")
-    else:
-        raw_body = json.dumps(body).encode("utf-8")
-
-    date_str = self._get_date_str()
-    # Methods that carry a request body: PUT and POST. The official Miele cloud
-    # uses POST with the same Content-Type + encrypted-body protocol as PUT
-    # (verified via APK decompile of ISubscriptionApi).
-    body_method = method in ("PUT", "POST")
-    content_type_header = CONTENT_TYPE_JSON if body_method else ""
-
-    if body_method and raw_body:
-        signed_body = _pad_request_body(raw_body)
-    else:
-        signed_body = raw_body
-
-    auth_header, iv = _crypto.build_auth_header(
-        method=method,
-        host=self.host,
-        resource=resource,
-        date=date_str,
-        group_id=self.group_id,
-        group_key=self.group_key,
-        content_type_header=content_type_header,
-        body=signed_body,
-    )
-
-    if body_method and signed_body:
-        aes_key = self.group_key[: len(self.group_key) // 2]
-        data_to_send: bytes | None = _crypto.encrypt_payload(signed_body, aes_key, iv)
-    else:
-        data_to_send = None
-
-    headers = {
-        "Accept": ACCEPT_HEADER,
-        "User-Agent": USER_AGENT,
-        "Host": self.host,
-        "Date": date_str,
-        "Authorization": auth_header,
-    }
-    if content_type_header:
-        headers["Content-Type"] = content_type_header
-
-    url = f"http://{self.host}{resource}"
-    session = await self._get_session()
-
-    try:
-        async with session.request(
-            method, url, data=data_to_send, headers=headers, timeout=self.timeout
-        ) as resp:
-            raw = await resp.read()
-            status = resp.status
-
-            sig_header = resp.headers.get("X-Signature")
-            if status not in allowed_status:
-                err = ResponseError(status, f"API error for {resource}")
-                err.error_code = _error_code(raw, sig_header, self.group_key, resource)
-                raise err
-            if status == 204 or not raw:
-                return status, b""
-            return status, _plain_body(raw, sig_header, self.group_key, resource)
-    except asyncio.TimeoutError as exc:
-        raise NetworkTimeoutError(str(exc)) from exc
-    except aiohttp.ClientError as exc:
-        # Dropped keep-alive, reset or truncated body: every caller maps
-        # NetworkConnectionError to a readable error and set_power falls back.
-        raise NetworkConnectionError(str(exc)) from exc
-
-
-def _install_patches() -> None:
-    """Monkey-patch asyncmiele's MieleClient with our PUT-signing fix.
-
-    Idempotent — safe to call repeatedly.
-    """
-    if getattr(_client_mod.MieleClient._request_bytes, "_miele_lan_patched", False):
-        return
-    _patched_request_bytes._miele_lan_patched = True  # type: ignore[attr-defined]
-    _client_mod.MieleClient._request_bytes = _patched_request_bytes  # type: ignore[assignment]
-
-
 class DopWritesBlockedError(HomeAssistantError):
     """The appliance answered HTTP 404 to a DOP2 write.
 
@@ -652,14 +469,13 @@ def _raise_on_failure(raw: bytes) -> None:
 class MieleLanClient:
     """High-level local client for one provisioned Miele appliance.
 
-    Wraps :class:`asyncmiele.MieleClient`. Use as an async context manager.
+    Wraps a :class:`MieleTransport`. Use as an async context manager.
 
     >>> async with MieleLanClient.from_hex(host, group_id_hex, group_key_hex, route) as c:
     ...     state = await c.get_state()
     """
 
-    def __init__(self, client: MieleClient, route: str) -> None:
-        _install_patches()
+    def __init__(self, client: MieleTransport, route: str) -> None:
         self._client = client
         self._route = route
 
@@ -674,8 +490,7 @@ class MieleLanClient:
         timeout: float = 10.0,
     ) -> "MieleLanClient":
         """Build a client from hex credentials and a known device route."""
-        _install_patches()
-        client = MieleClient.from_hex(host, group_id_hex, group_key_hex, timeout=timeout)
+        client = MieleTransport.from_hex(host, group_id_hex, group_key_hex, timeout=timeout)
         return cls(client, route)
 
     async def __aenter__(self) -> "MieleLanClient":
@@ -702,7 +517,7 @@ class MieleLanClient:
         allowed_status: tuple[int, ...] = (200,),
     ) -> tuple[int, bytes]:
         """One signed request; returns (status, decrypted body)."""
-        return await self._client._request_bytes(
+        return await self._client.request(
             method, resource, body=body, allowed_status=allowed_status
         )
 
@@ -711,16 +526,14 @@ class MieleLanClient:
     async def get_devices(self) -> dict[str, Any]:
         return await self._client.get_devices()
 
-    async def get_ident(self) -> Any:
-        return await self._client.get_device_ident(self._route)
+    async def get_ident(self) -> dict[str, Any]:
+        """/Ident of this appliance as sent; the provisioning tool reads it."""
+        resource = f"/Devices/{self._route}/Ident"
+        _, raw = await self.request("GET", resource)
+        return json_object(raw, resource)
 
     async def get_state(self) -> dict[str, Any]:
-        """/State as the appliance sent it, the same shape a push carries.
-
-        Not asyncmiele's get_device_state: its model turns the [h, m] time
-        fields into minutes and fails the whole read on a list of another
-        length.
-        """
+        """/State as the appliance sent it, the same shape a push carries."""
         _, raw = await self.request("GET", f"/Devices/{self._route}/State")
         text = raw.decode("utf-8").strip()
         if not text:
@@ -733,7 +546,7 @@ class MieleLanClient:
     async def read_dop2(self, unit: int, attr: int, idx1: int = 0, idx2: int = 0) -> bytes:
         """Raw DOP2 leaf read. Returns the decrypted body verbatim."""
         resource = f"/Devices/{self._route}/DOP2/{unit}/{attr}?idx1={idx1}&idx2={idx2}"
-        status, raw = await self._client._request_bytes("GET", resource, allowed_status=(200,))
+        status, raw = await self._client.request("GET", resource, allowed_status=(200,))
         if status != 200:
             raise ResponseError(status, f"DOP2 read {unit}/{attr} returned {status}")
         return raw
@@ -754,7 +567,7 @@ class MieleLanClient:
         command, so each caller maps its own.
         """
         try:
-            return await self._client._request_bytes(
+            return await self._client.request(
                 method, resource, body=body, allowed_status=allowed_status
             )
         except NetworkTimeoutError as exc:
@@ -1048,7 +861,7 @@ class MieleLanClient:
         max_rounds = 2
 
         async def _write() -> int:
-            status, _ = await self._client._request_bytes(
+            status, _ = await self._client.request(
                 "PUT", resource, body=payload, allowed_status=(200, 204)
             )
             return status

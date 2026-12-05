@@ -46,7 +46,7 @@ def test_rejects_out_of_range_opcode() -> None:
 
 def test_state_pad_alignment_round_trip() -> None:
     """Padding must round to 16-byte AES boundary; JSON keeps closing brace."""
-    from custom_components.miele_lan.api import _pad_request_body
+    from custom_components.miele_lan.transport import _pad_request_body
 
     for raw in (b'{"Light":1}', b'{"DeviceAction":2}',
                 b'{"Resource":"/Devices/000000000000/State/","Callback":"http://192.0.2.1:8765/event"}'):

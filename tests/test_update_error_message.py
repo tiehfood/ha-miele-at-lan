@@ -33,7 +33,7 @@ def test_os_error_code_from_the_cause_chain_is_named() -> None:
     import errno
 
     import aiohttp
-    from asyncmiele.exceptions.network import NetworkConnectionError
+    from custom_components.miele_lan.transport import NetworkConnectionError
 
     os_error = OSError(errno.EHOSTUNREACH, "Connect call failed ('192.0.2.10', 80)")
     connector_error = aiohttp.ClientConnectorError(

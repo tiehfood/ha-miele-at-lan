@@ -9,10 +9,10 @@ import logging
 from types import MappingProxyType, SimpleNamespace
 
 import pytest
-from asyncmiele.exceptions.network import NetworkTimeoutError
 
 import custom_components.miele_lan as miele_lan
 from custom_components.miele_lan.const import DATA_ENROLLED_HOSTS
+from custom_components.miele_lan.transport import NetworkTimeoutError
 
 HA_FAB = "000999123456"
 FAB = "000000000001"

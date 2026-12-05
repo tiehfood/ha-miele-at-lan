@@ -4,10 +4,10 @@ import datetime as dt
 from email.utils import format_datetime
 
 import pytest
-from asyncmiele.exceptions.network import ResponseError
 
 from custom_components.miele_lan import enrollment
 from custom_components.miele_lan.enrollment_report import FailedDevice
+from custom_components.miele_lan.transport import ResponseError
 
 
 class _Response:

@@ -25,15 +25,18 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 
 import aiohttp
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
 
 from .api import MieleLanClient
 from .const import MIELE_SERVICE_TYPES
 from .enrollment_report import FailedDevice
+from .transport import (
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ResponseError,
+    _miele_pad,
+    encrypt,
+    sign_request,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,7 +56,7 @@ class EnrolledDevice:
 
     fab: str
     host_ip: str
-    route: str  # asyncmiele's "route" is just the device's fab number here
+    route: str  # the device's fab number
     supervision_ok: bool        # PUT /SuperVision/{ha_fab} {Show,Signal} accepted
     subscriptions_ok: list[str]  # resources for which /Subscriptions/ returned 2xx
     enrolled_at: float           # epoch seconds when enrollment completed
@@ -67,18 +70,6 @@ class EnrollmentResult:
     failed: list[FailedDevice]
 
 
-def _miele_pad(body: bytes) -> bytes:
-    if not body:
-        return body
-    if body[:1] == b"{" and body[-1:] == b"}" and len(body) < 64:
-        return body[:-1] + b" " * (64 - len(body)) + b"}"
-    rem = len(body) % 16
-    if rem == 0 and len(body) >= 64:
-        return body
-    needed = max(64 - len(body), 0) or (16 - rem)
-    return body + b" " * needed
-
-
 async def _signed_subscription_post(
     session: aiohttp.ClientSession,
     *,
@@ -89,8 +80,6 @@ async def _signed_subscription_post(
     group_key_hex: str,
 ) -> tuple[int, str]:
     """POST /Subscriptions to a peer — MieleH256-signed, padded body."""
-    from asyncmiele.utils import crypto as _crypto  # type: ignore
-
     gid = bytes.fromhex(group_id_hex)
     gk = bytes.fromhex(group_key_hex)
     body = (
@@ -101,17 +90,17 @@ async def _signed_subscription_post(
     ).encode("utf-8")
     padded = _miele_pad(body)
     date = dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
-    auth, iv = _crypto.build_auth_header(
-        method="POST",
-        host=host_ip,
-        resource="/Subscriptions",
-        date=date,
-        group_id=gid,
-        group_key=gk,
-        content_type_header="application/vnd.miele.v1+json; charset=utf-8",
+    auth, iv = sign_request(
+        "POST",
+        host_ip,
+        "/Subscriptions",
+        date,
+        gid,
+        gk,
+        content_type="application/vnd.miele.v1+json; charset=utf-8",
         body=padded,
     )
-    encrypted = _crypto.encrypt_payload(padded, gk[:32], iv)
+    encrypted = encrypt(padded, gk[:32], iv)
     headers = {
         "Accept": "application/vnd.miele.v1+json",
         "Date": date,

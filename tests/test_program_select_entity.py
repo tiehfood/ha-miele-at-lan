@@ -13,7 +13,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from asyncmiele.exceptions.network import NetworkTimeoutError, ResponseError
 from homeassistant.exceptions import HomeAssistantError
 
 import custom_components.miele_lan.coordinator as coordinator_mod
@@ -22,6 +21,7 @@ from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.coordinator import PROGRAM_LIST_MAX_MISSES
 from custom_components.miele_lan.dop2 import _walk_fields, parse_program_list
 from custom_components.miele_lan.select import MieleLanProgramSelect, program_option
+from custom_components.miele_lan.transport import NetworkTimeoutError, ResponseError
 from tests.support import ScriptedTransport
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -145,9 +145,9 @@ def test_select_writes_the_patched_read_back() -> None:
     calls: list[tuple] = []
 
     class _Recorder(ScriptedTransport):
-        async def _request_bytes(self, method, resource, **kwargs):
+        async def request(self, method, resource, **kwargs):
             calls.append((method, resource, kwargs.get("body")))
-            return await super()._request_bytes(method, resource, **kwargs)
+            return await super().request(method, resource, **kwargs)
 
     client = MieleLanClient(_Recorder([(200, SELECT_READ), (204, b"")]), route=FAB)
     asyncio.run(client.select_program(200))

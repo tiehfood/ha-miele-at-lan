@@ -10,11 +10,6 @@ import asyncio
 
 import pytest
 
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import (
@@ -26,6 +21,11 @@ from custom_components.miele_lan.const import (
     PROCESS_ACTION_START,
     PROCESS_ACTION_STOP,
     MieleAppliance,
+)
+from custom_components.miele_lan.transport import (
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ResponseError,
 )
 from tests.support import ScriptedTransport
 

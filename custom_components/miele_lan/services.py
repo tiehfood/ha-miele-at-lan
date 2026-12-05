@@ -13,7 +13,6 @@ from typing import Any
 
 import voluptuous as vol
 
-from asyncmiele.exceptions.network import NetworkConnectionError, NetworkTimeoutError
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
@@ -33,6 +32,7 @@ from .dop2_dump import (
     rest_resource_name,
 )
 from .dop2 import _walk_fields
+from .transport import NetworkConnectionError, NetworkTimeoutError
 
 _LOGGER = logging.getLogger(__name__)
 

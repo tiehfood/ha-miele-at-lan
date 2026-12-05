@@ -105,3 +105,34 @@ def test_invalid_supplied_key_stops_before_network(
     assert asyncio.run(args.func(args)) == 1
     assert calls == []
     assert not (tmp_path / "keys.yaml").exists()
+
+
+def test_verify_prints_routes_and_tech_type(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    from custom_components.miele_lan.api import MieleLanClient
+    from tests.support import FakeSession, attach_wire
+
+    route = "000000000001"
+    answers = {
+        "/Devices/": b'{"000000000001": {}}',
+        f"/Devices/{route}/Ident": b'{"DeviceIdentLabel": {"TechType": "H7264B"}}',
+    }
+    wire = FakeSession(lambda request: (200, answers[request.path]))
+    real_from_hex = MieleLanClient.from_hex.__func__
+    monkeypatch.setattr(
+        MieleLanClient, "from_hex",
+        classmethod(lambda cls, *a, **kw: attach_wire(real_from_hex(cls, *a, **kw), wire)),
+    )
+    keys = tmp_path / "keys.yaml"
+    keys.write_text(
+        "endpoints:\n  oven:\n    host: 192.0.2.1\n"
+        f"    groupId: '{GROUP_ID}'\n    groupKey: '{GROUP_KEY}'\n    route: '{route}'\n"
+    )
+    args = prov.build_parser().parse_args(["verify", "--keys", str(keys)])
+
+    assert asyncio.run(args.func(args)) == 0
+    out = capsys.readouterr().out
+    assert f"routes: ['{route}']" in out
+    assert f"Ident: H7264B  route={route}" in out
+    assert [r.path for r in wire.requests] == ["/Devices/", f"/Devices/{route}/Ident"]

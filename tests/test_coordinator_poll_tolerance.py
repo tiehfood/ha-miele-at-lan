@@ -2,13 +2,13 @@
 import logging
 
 import pytest
-from asyncmiele.exceptions.network import NetworkConnectionError, NetworkTimeoutError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.miele_lan.coordinator import (
     POLL_FAILURE_TOLERANCE,
     UpdateFailedUnreachable,
 )
+from custom_components.miele_lan.transport import NetworkConnectionError, NetworkTimeoutError
 
 
 class _ScriptedClient:

@@ -11,10 +11,6 @@ from typing import Any
 
 import pytest
 
-from asyncmiele.exceptions.network import (
-    NetworkTimeoutError,
-    ResponseError,
-)
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import (
@@ -22,6 +18,7 @@ from custom_components.miele_lan.api import (
     build_appliance_state_payload,
 )
 from custom_components.miele_lan.switch import SWITCH_TYPES
+from custom_components.miele_lan.transport import NetworkTimeoutError, ResponseError
 
 DOP2_1586_RESOURCE = "/Devices/000000000000/DOP2/2/1586?idx1=0&idx2=0"
 DOP2_1583_RESOURCE = "/Devices/000000000000/DOP2/2/1583?idx1=0&idx2=0"
@@ -52,7 +49,7 @@ def test_appliance_state_off_matches_hardware_capture() -> None:
 
 
 class _QueuedRawClient:
-    """Stub replacing the asyncmiele MieleClient underneath MieleLanClient.
+    """Stub replacing the MieleTransport underneath MieleLanClient.
 
     Each queued entry is either a status code to succeed with, or an
     exception instance to raise, consumed in call order regardless of
@@ -63,7 +60,7 @@ class _QueuedRawClient:
         self.calls: list[tuple[str, str, object]] = []
         self._responses = list(responses)
 
-    async def _request_bytes(self, method, resource, *, body=None, allowed_status=(200,)):
+    async def request(self, method, resource, *, body=None, allowed_status=(200,)):
         self.calls.append((method, resource, body))
         outcome = self._responses.pop(0)
         if isinstance(outcome, Exception):

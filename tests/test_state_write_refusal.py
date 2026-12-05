@@ -8,7 +8,6 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from asyncmiele.exceptions.network import ResponseError
 from homeassistant.exceptions import HomeAssistantError
 
 import custom_components.miele_lan.coordinator as coordinator_mod
@@ -18,6 +17,7 @@ from custom_components.miele_lan.api import (
     MieleLanClient,
 )
 from custom_components.miele_lan.const import MieleAppliance
+from custom_components.miele_lan.transport import ResponseError
 from tests.support import ScriptedTransport
 
 FAB = "000000000000"

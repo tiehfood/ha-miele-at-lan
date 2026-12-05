@@ -58,7 +58,7 @@ def parse_minutes_field(field: Any) -> int | None:
     Appliances send [hours, minutes], both in a polled and in a pushed
     /State. A plain int of minutes is accepted too, kept for safety: no
     appliance is known to send one. The int shape earlier reports showed came
-    from asyncmiele's /State model, which no longer sits on the poll path.
+    out of asyncmiele's /State model, which no longer sits on the poll path.
     Negative values (e.g. the -32768 sentinel used elsewhere in /State) are
     not a meaningful duration and are treated as unsupported.
 

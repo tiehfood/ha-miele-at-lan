@@ -7,15 +7,15 @@ import asyncio
 
 import pytest
 
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.const import OPCODE_SWITCH_OFF
+from custom_components.miele_lan.transport import (
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ResponseError,
+)
 from tests.support import ScriptedTransport
 
 

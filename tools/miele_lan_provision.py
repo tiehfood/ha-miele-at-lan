@@ -12,7 +12,7 @@ normally drives:
      down `/Security/*` and `/Subscriptions` to read-only at our auth tier.
   5. (optional) POST /Subscriptions  — register an HA callback URL while we
      still have elevated rights. Skipped if --no-subscribe.
-  6. Verify by signing `GET /Devices` with the new keys (asyncmiele path).
+  6. Verify by signing `GET /Devices` with the new keys (the integration's client).
   7. Emit a paste-into-HA setup blob (base64 JSON) and save the keys to a keys.yaml
      file (default: keys.yaml in the repository root, which git ignores).
 
@@ -313,7 +313,7 @@ async def cmd_commission(args: argparse.Namespace) -> int:
             print("  Signed request accepted: the appliance already holds these keys.")
     print("\n✓ Commissioning accepted (or already in place). Saving keys.")
 
-    # Detect device route by signed GET /Devices (best-effort — needs asyncmiele installed)
+    # Detect device route by signed GET /Devices (best-effort)
     route = await _detect_route(args.device, group_id, group_key) if not args.no_verify else None
     if route:
         print(f"✓ Detected device route: {route}")
@@ -479,7 +479,8 @@ async def cmd_verify(args: argparse.Namespace) -> int:
             print(f"✓ GET /Devices succeeded — routes: {list(devices)}")
             if cfg.get("route") and cfg["route"] in devices:
                 ident = await c.get_ident()
-                print(f"✓ Ident: {getattr(ident, 'tech_type', '?')}  route={cfg['route']}")
+                tech_type = ident.get("DeviceIdentLabel", {}).get("TechType", "")
+                print(f"✓ Ident: {tech_type}  route={cfg['route']}")
             return 0
     except Exception as e:
         print(f"✗ Verification failed: {type(e).__name__}: {e}")

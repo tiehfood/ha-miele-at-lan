@@ -19,7 +19,6 @@ from types import MappingProxyType, SimpleNamespace
 
 import pytest
 import pytest_asyncio
-from asyncmiele import MieleClient
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -36,6 +35,7 @@ from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLa
 from custom_components.miele_lan.entity import appliance_added_signal
 from custom_components.miele_lan.push_listener import PushEvent
 from custom_components.miele_lan.recovery import MissedApplianceWatcher
+from custom_components.miele_lan import transport
 from tests import test_entity_snapshot as snapshot
 from tests.support import FakeSession, WireRequest, attach_wire, fake_entry, run_unloads
 
@@ -217,7 +217,7 @@ class _Harness:
                 )
 
         self.zc = _Zeroconf()
-        monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
+        monkeypatch.setattr(transport, "http_date", lambda: DATE)
         monkeypatch.setattr("zeroconf.asyncio.AsyncServiceBrowser", _Browser)
         monkeypatch.setattr(MieleLanClient, "from_hex", classmethod(_from_hex))
         monkeypatch.setattr(miele_lan, "detect_lan_ip", lambda target: "203.0.113.226")

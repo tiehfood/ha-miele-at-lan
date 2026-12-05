@@ -9,13 +9,13 @@ import json
 
 import pytest
 
-from asyncmiele.exceptions.network import ResponseError
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
 )
+from custom_components.miele_lan.transport import ResponseError
 from tests.support import ScriptedTransport
 
 FAB = "000000000000"

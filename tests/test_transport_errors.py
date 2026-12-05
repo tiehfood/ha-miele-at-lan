@@ -1,4 +1,4 @@
-"""aiohttp errors in the patched MieleClient._request_bytes. No network.
+"""aiohttp errors in the transport's signed request. No network.
 
 A stub aiohttp session raises what a dropped keep-alive or a reset socket
 raises; callers must see NetworkConnectionError, which they already map.
@@ -7,10 +7,10 @@ import asyncio
 
 import aiohttp
 import pytest
-from asyncmiele.exceptions.network import NetworkConnectionError
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import MieleLanClient
+from custom_components.miele_lan.transport import NetworkConnectionError
 from tests.support import attach_wire
 
 ROUTE = "000000000000"

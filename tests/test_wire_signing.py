@@ -1,7 +1,7 @@
 """What goes on the wire for signed requests, byte for byte.
 
 Characterisation tests ahead of consolidating the transport: the request
-MieleLanClient builds (api.py's replacement for MieleClient._request_bytes),
+MieleLanClient builds (transport.py's MieleTransport.request),
 enrollment's /Subscriptions POST and the push listener's signed answer, all
 with a frozen Date and dummy credentials. A change to any pinned value
 changes what an appliance receives and has to be deliberate.
@@ -14,11 +14,10 @@ import datetime as dt
 from types import SimpleNamespace
 
 import pytest
-from asyncmiele import MieleClient
-from asyncmiele.utils import crypto
 
-from custom_components.miele_lan import enrollment, push_listener
-from custom_components.miele_lan.api import MieleLanClient, _pad_request_body
+from custom_components.miele_lan import enrollment, push_listener, transport
+from custom_components.miele_lan.api import MieleLanClient
+from custom_components.miele_lan.transport import _pad_request_body
 from tests.support import FakeSession, attach_wire, decrypt_request
 
 GROUP_ID = "00" * 8
@@ -47,9 +46,9 @@ class _FrozenDatetime(dt.datetime):
 
 @pytest.fixture
 def frozen_date(monkeypatch):
-    """Every signer reads the same Date: asyncmiele's MieleClient._get_date_str
-    for api.py, `dt.datetime.now` for enrollment.py and push_listener.py."""
-    monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
+    """Every signer reads the same Date: transport.http_date for api.py,
+    `dt.datetime.now` for enrollment.py and push_listener.py."""
+    monkeypatch.setattr(transport, "http_date", lambda: DATE)
     frozen_dt = SimpleNamespace(datetime=_FrozenDatetime, timezone=dt.timezone, UTC=dt.UTC)
     monkeypatch.setattr(enrollment, "dt", frozen_dt)
     monkeypatch.setattr(push_listener, "dt", frozen_dt)
@@ -343,35 +342,36 @@ def test_decrypt_push_reverses_sign_and_encrypt() -> None:
 def test_decrypt_push_of_a_request_signed_body() -> None:
     """A body encrypted the way a signed request carries it: IV from the
     signature of the canonical request."""
-    body = enrollment._miele_pad(
-        b'{"Resource":"/Devices/000000000001/State/","Content":{"Status":5}}'
+    # The 80-byte body {"Resource":"/Devices/000000000001/State/","Content":
+    # {"Status":5}} plus 14 spaces, signed as a POST to
+    # /Devices/{HA_FAB}/SuperVision/{FAB}/State/ from 203.0.113.20 at DATE;
+    # captured from asyncmiele 0.2.6.
+    signature = "C19682C680A144EA00CCB9098AA1F8476F6AE0756A0252B70417116DF1DD4182"
+    ciphertext = bytes.fromhex(
+        "efd14b9826fd7959215fcb911522e5c458bc4e6d3ea2b23bf35d85b9c27765f7"
+        "f9e023209fbe533b910cd336927be92635f4d13b5ae3c13ec9d7d93eafb60844"
+        "cf5b17f73cc79e88cd93bb4d506124a0"
     )
-    auth, iv = crypto.build_auth_header(
-        method="POST", host="203.0.113.20",
-        resource=f"/Devices/{HA_FAB}/SuperVision/{FAB}/State/", date=DATE,
-        group_id=bytes.fromhex(GROUP_ID), group_key=bytes.fromhex(GROUP_KEY),
-        content_type_header=PEER_CONTENT_TYPE, body=body,
-    )
-    ciphertext = crypto.encrypt_payload(body, bytes.fromhex(GROUP_KEY)[:32], iv)
 
-    plain = push_listener._decrypt_push(GROUP_KEY, auth.split(":", 1)[1], ciphertext)
+    plain = push_listener._decrypt_push(GROUP_KEY, signature, ciphertext)
 
-    # asyncmiele's decrypt_response strips the trailing 0x20 padding; padding
-    # inside the braces of a short JSON body stays.
-    assert len(body) == 80
-    assert plain == body.rstrip(b" ").decode()
+    # decrypt_response strips the trailing 0x20 padding; padding inside the
+    # braces of a short JSON body stays.
+    assert plain == '{"Resource":"/Devices/000000000001/State/","Content":{"Status":5}}'
 
 
 def test_decrypt_push_restores_a_leading_zero_the_signature_lost() -> None:
     signature = "0" + "1" * 63
-    body = enrollment._miele_pad(b'{"Status":5}')
-    ciphertext = crypto.encrypt_payload(
-        body, bytes.fromhex(GROUP_KEY)[:32], bytes.fromhex(signature)[:16]
+    # '{"Status":5' + 52 spaces + '}' under the IV signature[:16]; captured
+    # from asyncmiele 0.2.6.
+    ciphertext = bytes.fromhex(
+        "030d2b74abe8610e57593c0e4c37561f764455b0728ba3499165794384c1e122"
+        "b692c2e7d930f935a4bdc31cf2ecb2474507761056500b6b89896d354eaeaeda"
     )
 
     plain = push_listener._decrypt_push(GROUP_KEY, signature[1:], ciphertext)
 
-    assert plain == body.decode()
+    assert plain == '{"Status":5' + " " * 52 + "}"
 
 
 def test_decrypt_push_gives_none_for_a_body_off_the_block_size() -> None:

@@ -16,12 +16,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from asyncmiele.exceptions.network import ResponseError
 
 from custom_components.miele_lan.const import LAUNDRY_FAMILY, OVEN_FAMILY, MieleAppliance
 from custom_components.miele_lan.coordinator import MieleLanCoordinator
 from custom_components.miele_lan.dop2 import parse_hours_of_operation
 from custom_components.miele_lan.sensor import DOP2_SENSORS
+from custom_components.miele_lan.transport import ResponseError
 
 WCR890_BEFORE = bytes.fromhex(
     "002d000200770000000000050001080001710500020800000000000308000000000004080000000000050800000000"

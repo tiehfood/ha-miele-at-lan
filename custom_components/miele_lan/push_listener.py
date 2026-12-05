@@ -35,6 +35,7 @@ from typing import Any
 from aiohttp import web
 
 from .const import MIELE_SERVICE_TYPES
+from .transport import _miele_pad, decrypt_response
 
 try:
     from zeroconf import IPVersion, ServiceInfo
@@ -117,18 +118,6 @@ def resolve_advertise_ip(*, configured: str | None, detected: str) -> tuple[str,
     return detected, False
 
 
-def _miele_pad(body: bytes) -> bytes:
-    if not body:
-        return body
-    if body[:1] == b"{" and body[-1:] == b"}" and len(body) < 64:
-        return body[:-1] + b" " * (64 - len(body)) + b"}"
-    rem = len(body) % 16
-    if rem == 0 and len(body) >= 64:
-        return body
-    needed = max(64 - len(body), 0) or (16 - rem)
-    return body + b" " * needed
-
-
 def _sign_and_encrypt(
     *,
     status: int,
@@ -159,15 +148,10 @@ def _sign_and_encrypt(
 def _decrypt_push(group_key: str, sig_hex: str, body: bytes) -> str | None:
     """Decrypt an incoming push body. Returns plaintext or None on failure."""
     try:
-        from asyncmiele.utils import crypto as _crypto  # type: ignore
-    except ImportError:
-        _LOGGER.warning("asyncmiele not installed — cannot decrypt push body")
-        return None
-    try:
         if len(sig_hex) % 2:
             sig_hex = "0" + sig_hex
         sig = binascii.a2b_hex(sig_hex)
-        plain = _crypto.decrypt_response(body, sig, bytes.fromhex(group_key))
+        plain = decrypt_response(body, sig, bytes.fromhex(group_key))
         return plain.decode("utf-8", errors="replace")
     except Exception as err:
         _LOGGER.debug("push decrypt failed: %s", err)

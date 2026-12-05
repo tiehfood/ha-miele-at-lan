@@ -34,7 +34,7 @@ class Call(NamedTuple):
 
 
 class ScriptedTransport:
-    """Stands in for asyncmiele's MieleClient underneath MieleLanClient, or for
+    """Stands in for the MieleTransport underneath MieleLanClient, or for
     a coordinator's client where only `request` is used.
 
     `script` decides each answer, an answer being a `(status, body)` tuple or
@@ -71,8 +71,6 @@ class ScriptedTransport:
             raise answer
         return answer
 
-    _request_bytes = request
-
 
 class WireRequest(NamedTuple):
     method: str
@@ -102,7 +100,7 @@ class _WireResponse:
 
 
 class FakeSession:
-    """Stands in for the aiohttp session underneath asyncmiele's MieleClient
+    """Stands in for the aiohttp session underneath a MieleTransport
     (attach it with `attach_wire`) or the one enrollment POSTs with.
 
     Records every request as it would go on the wire. `respond(request)`

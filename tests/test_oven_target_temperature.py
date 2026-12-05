@@ -11,7 +11,6 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from asyncmiele.exceptions.network import ResponseError
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from homeassistant.exceptions import HomeAssistantError
 
@@ -23,6 +22,7 @@ from custom_components.miele_lan.api import (
 )
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.number import MieleLanTargetTemperatureNumber
+from custom_components.miele_lan.transport import ResponseError
 from tests.support import ScriptedTransport, attach_wire
 
 FAB = "000000000000"

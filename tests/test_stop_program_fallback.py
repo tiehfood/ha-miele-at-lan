@@ -9,11 +9,11 @@ answered HTTP 200 with [{"Failure":{"DeviceAction":null}}] and did nothing.
 import asyncio
 
 import pytest
-from asyncmiele.exceptions.network import ResponseError
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.miele_lan.api import ActionRejectedError, DopWritesBlockedError, MieleLanClient
 from custom_components.miele_lan.const import PROCESS_ACTION_STOP
+from custom_components.miele_lan.transport import ResponseError
 from tests.support import ScriptedTransport
 
 FAB = "000000000000"

@@ -30,7 +30,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from asyncmiele import MieleClient
 
 from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan.api import MieleLanClient, build_dop1_setting_pf_read_request
@@ -41,6 +40,7 @@ from custom_components.miele_lan.const import (
 )
 from custom_components.miele_lan.enrollment import PUSH_RESOURCES, EnrolledDevice
 from custom_components.miele_lan.push_listener import PushEvent
+from custom_components.miele_lan import transport
 from tests.support import FakeSession, WireRequest, attach_wire, decrypt_request, fixture_bytes
 from tests.test_dishwasher_notifications import G7655_EMPTY
 from tests.test_hours_of_operation_laundry import WCR890_BEFORE
@@ -178,7 +178,7 @@ async def _trace(new_coordinator, monkeypatch, name: str, push: bool) -> list[di
     scenario = SCENARIOS[name]
     clock = _Clock()
     monkeypatch.setattr(coordinator_mod, "time", clock)
-    monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
+    monkeypatch.setattr(transport, "http_date", lambda: DATE)
     session = FakeSession(_responder(scenario))
     client = attach_wire(MieleLanClient.from_hex(HOST, GROUP_ID, GROUP_KEY, FAB), session)
     coord = new_coordinator(client, FAB)

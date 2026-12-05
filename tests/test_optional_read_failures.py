@@ -43,7 +43,6 @@ from typing import Any, Callable
 
 import aiohttp
 import pytest
-from asyncmiele import MieleClient
 
 from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan.api import MieleLanClient, build_dop1_setting_pf_read_request
@@ -53,6 +52,7 @@ from custom_components.miele_lan.const import (
     MieleAppliance,
 )
 from custom_components.miele_lan.coordinator import MieleLanData
+from custom_components.miele_lan import transport
 from tests.support import FakeSession, WireRequest, attach_wire, decrypt_request, fixture_bytes
 from tests.test_dishwasher_notifications import G7310_LID_OPEN_AND_DISK_CHANGE, G7655_EMPTY
 from tests.test_hours_of_operation_laundry import WCR890_BEFORE
@@ -374,7 +374,7 @@ def _fold(polls: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def _run(new_coordinator, monkeypatch, scenario: dict[str, Any]) -> list[dict[str, Any]]:
     clock = _Clock()
     monkeypatch.setattr(coordinator_mod, "time", clock)
-    monkeypatch.setattr(MieleClient, "_get_date_str", lambda self: DATE)
+    monkeypatch.setattr(transport, "http_date", lambda: DATE)
     sleeps: list[float] = []
 
     async def _record_sleep(seconds: float, *args: Any, **kwargs: Any) -> None:

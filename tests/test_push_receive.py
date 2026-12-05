@@ -16,7 +16,6 @@ from types import SimpleNamespace
 import aiohttp
 import pytest
 from aiohttp import web
-from asyncmiele.utils import crypto
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from custom_components.miele_lan import enrollment, push_listener
@@ -25,6 +24,7 @@ from custom_components.miele_lan.push_listener import (
     MielePushListener,
     synthetic_mac_hostname,
 )
+from custom_components.miele_lan.transport import encrypt, sign_request
 from tests.support import _RecordingZeroconf
 
 GROUP_ID = "00" * 8
@@ -62,10 +62,9 @@ def appliance_push(
     appliance signs a request: HMAC over the canonical request, AES-CBC under
     the first half of the group key with the signature's first 16 bytes as IV."""
     body = enrollment._miele_pad(json.dumps(document).encode())
-    auth, iv = crypto.build_auth_header(
-        method="POST", host=host, resource=path, date=DATE,
-        group_id=bytes.fromhex(group_id), group_key=bytes.fromhex(GROUP_KEY),
-        content_type_header=PEER_CONTENT_TYPE, body=body,
+    auth, iv = sign_request(
+        "POST", host, path, DATE, bytes.fromhex(group_id), bytes.fromhex(GROUP_KEY),
+        content_type=PEER_CONTENT_TYPE, body=body,
     )
     headers = {
         "Authorization": auth,
@@ -73,7 +72,7 @@ def appliance_push(
         "Content-Type": PEER_CONTENT_TYPE,
         "Host": host,
     }
-    return headers, crypto.encrypt_payload(body, bytes.fromhex(GROUP_KEY)[:32], iv)
+    return headers, encrypt(body, bytes.fromhex(GROUP_KEY)[:32], iv)
 
 
 def push_path(suffix: str = "State/", peer: str = FAB) -> str:

@@ -189,7 +189,7 @@ def test_cleanup_scans_slot_numbers_when_the_listing_fails(monkeypatch) -> None:
 
 
 def test_cleanup_does_not_scan_an_appliance_that_does_not_answer(monkeypatch) -> None:
-    from asyncmiele.exceptions.network import NetworkTimeoutError
+    from custom_components.miele_lan.transport import NetworkTimeoutError
 
     class _SilentRaw(_FakeRaw):
         async def request(self, method, resource, allowed_status=(200,), body=None):

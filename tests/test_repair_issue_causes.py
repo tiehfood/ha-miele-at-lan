@@ -8,17 +8,17 @@ import asyncio
 
 import aiohttp
 import pytest
-from asyncmiele.exceptions.api import DecryptionError
-from asyncmiele.exceptions.network import (
-    NetworkConnectionError,
-    NetworkTimeoutError,
-    ResponseError,
-)
 
 from custom_components.miele_lan.enrollment import (
     DeviceIpResolver,
     enroll_all,
     is_transient_failure,
+)
+from custom_components.miele_lan.transport import (
+    NetworkConnectionError,
+    NetworkTimeoutError,
+    ParseError,
+    ResponseError,
 )
 
 
@@ -39,7 +39,7 @@ def test_no_answer_or_busy_is_transient(err) -> None:
 
 @pytest.mark.parametrize(
     "err",
-    [ResponseError(403), ResponseError(404), DecryptionError("bad key"), ValueError("parse")],
+    [ResponseError(403), ResponseError(404), ParseError("bad key"), ValueError("parse")],
 )
 def test_an_answer_that_refuses_is_not_transient(err) -> None:
     assert not is_transient_failure(err)
