@@ -40,10 +40,6 @@
           "group_id": "GroupID (16 hex chars)",
           "group_key": "GroupKey (128 hex chars)"
         }
-      },
-      "zeroconf_confirm": {
-        "title": "Miele@LAN — new device",
-        "description": "A new Miele device `{fab}` was found in your household (`{group_id}`). Confirm to reload the integration and pick it up."
       }
     },
     "error": {
@@ -60,8 +56,7 @@
       "groupkey_failed": "Could not fetch your household GroupKey from Miele cloud — your account may have no paired devices, or the API rejected our request.",
       "not_miele": "Not a Miele appliance — ignoring.",
       "no_integration": "Miele@LAN is not set up yet. Use 'Add Integration → Miele@LAN' first.",
-      "different_household": "Device belongs to a different Miele household.",
-      "reloaded": "Reloading the integration — the new device will be picked up automatically."
+      "different_household": "Device belongs to a different Miele household."
     }
   },
   "options": {

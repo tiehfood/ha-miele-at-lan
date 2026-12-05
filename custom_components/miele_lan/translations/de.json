@@ -40,10 +40,6 @@
           "group_id": "GroupID (16 Hex-Zeichen)",
           "group_key": "GroupKey (128 Hex-Zeichen)"
         }
-      },
-      "zeroconf_confirm": {
-        "title": "Miele@LAN — Neues Gerät",
-        "description": "Ein neues Miele-Gerät `{fab}` in deinem Haushalt (`{group_id}`) wurde im LAN gefunden. Bestätigen, um die Integration neu zu laden und das Gerät zu übernehmen."
       }
     },
     "error": {
@@ -60,8 +56,7 @@
       "groupkey_failed": "Household GroupKey konnte nicht aus der Miele-Cloud abgerufen werden — Account ohne gepaarte Geräte oder API hat die Anfrage abgelehnt.",
       "not_miele": "Kein Miele-Gerät — ignoriert.",
       "no_integration": "Miele@LAN ist noch nicht eingerichtet. Bitte über „Integration hinzufügen → Miele@LAN“ starten.",
-      "different_household": "Gerät gehört zu einem anderen Miele-Haushalt.",
-      "reloaded": "Konfiguration wird neu geladen, neues Geraet wird automatisch erkannt."
+      "different_household": "Gerät gehört zu einem anderen Miele-Haushalt."
     }
   },
   "options": {

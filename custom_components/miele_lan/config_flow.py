@@ -91,11 +91,6 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 2
 
     def __init__(self) -> None:
-        # Manual / zeroconf path
-        self._discovered_host: str | None = None
-        self._discovered_route: str | None = None
-        self._discovered_name: str | None = None
-        # Cloud path
         self._challenge: PKCEChallenge | None = None
         self._authorize_url: str | None = None
 
@@ -340,19 +335,12 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_zeroconf(
         self, discovery_info: zeroconf.ZeroconfServiceInfo
     ) -> FlowResult:
-        """Zeroconf is gated on "integration already configured".
+        """Never offers anything: every announcement aborts.
 
-        Before any Miele@LAN entry exists, mDNS discoveries are dropped
-        silently. The user installs and configures the integration via the
-        menu first (no auto-prompts, no race on first install).
-
-        After at least one entry exists, mDNS discoveries are processed:
-
-          * Same household, known device → silent (runtime mDNS handles it).
-          * Same household, NEW device   → discovery card so the user can
-            reload the entry and pick the new appliance up.
-          * Different household          → silent for now (rare case; user
-            adds another household manually if needed).
+        Without an entry: `no_integration`; setup starts from the menu. A Home
+        Assistant push listener, or an announcement without a household:
+        `not_miele`. Another household: `different_household`. Anything in a
+        configured household: `already_configured`.
         """
         entries = self._async_current_entries(include_ignore=False)
         if not entries:
@@ -361,88 +349,17 @@ class MieleLanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         props = discovery_info.properties or {}
         # A Home Assistant push listener (ours, or another install in the same
         # household) announces itself like an appliance, with a sentinel
-        # device type no real appliance uses. Recognising it by that, rather
-        # than by parsing a fab out of the instance name, also holds when
-        # zeroconf has renamed the instance (`HomeAssistant <fab>-2`), which
-        # turned our own listener into a "new" appliance with a bogus fab.
+        # device type no real appliance uses, also when zeroconf has renamed
+        # the instance (`HomeAssistant <fab>-2`).
         if str(props.get("devicetype") or "") == str(DEFAULT_DEVICE_TYPE):
             return self.async_abort(reason="not_miele")
         group = (props.get("group") or props.get("Group") or "").upper()
         if not group:
             return self.async_abort(reason="not_miele")
 
-        matching_entry = next(
-            (e for e in entries if (e.data.get(CONF_GROUP_ID) or "").upper() == group),
-            None,
-        )
-        if matching_entry is None:
+        if not any((e.data.get(CONF_GROUP_ID) or "").upper() == group for e in entries):
             return self.async_abort(reason="different_household")
-
-        # Try to extract fab from service-instance name. Our own listener uses
-        # "HomeAssistant <fab>" so it works there. Real Miele appliances use
-        # "Miele <model>.<service type>" with NO fab in the name —
-        # we'd need a signed GET /Devices to learn it.
-        fab = ""
-        bare = discovery_info.name.removesuffix(f".{discovery_info.type}")
-        for tok in reversed(bare.split()):
-            digits = "".join(c for c in tok if c.isdigit())
-            if len(digits) >= 10:
-                fab = digits[-12:]
-                break
-
-        # Suppress self-discovery — our own listener has a known synthetic fab.
-        ha_fabs = {(e.data.get(CONF_HA_FAB) or "") for e in entries}
-        if fab and fab in ha_fabs:
-            return self.async_abort(reason="already_configured")
-
-        known_fabs = {
-            (d.get("fabNr") or "")
-            for d in (matching_entry.data.get(CONF_DEVICES) or [])
-        }
-        if fab and fab in known_fabs:
-            return self.async_abort(reason="already_configured")
-
-        # If we can't parse a fab from the service name, suppress the card.
-        # The `group=` already matched a configured household, so by definition
-        # the device is one of the appliances we set up — there's no new
-        # device to add. (Real Miele service names don't embed the fab, so
-        # this is the common case for any real appliance re-advertising.)
-        if not fab:
-            return self.async_abort(reason="already_configured")
-
-        # New device in an already-configured household. Per-device unique_id
-        # so multiple newcomers don't block each other.
-        await self.async_set_unique_id(f"{group}:{fab or 'unknown'}")
-        self._abort_if_unique_id_configured()
-        self._discovered_group_id = group
-        self._discovered_fab = fab
-        self._discovered_entry_id = matching_entry.entry_id
-        self.context["title_placeholders"] = {
-            "name": f"Miele device {fab or '(unknown fab)'}",
-            "host": str(discovery_info.host or ""),
-        }
-        return await self.async_step_zeroconf_confirm()
-
-    async def async_step_zeroconf_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Confirm card for a new device in an existing household. On confirm,
-        reload the matching config entry so its mDNS browser picks the device
-        up and runs enrollment for it."""
-        if user_input is not None:
-            entry_id = getattr(self, "_discovered_entry_id", None)
-            if entry_id:
-                self.hass.async_create_task(
-                    self.hass.config_entries.async_reload(entry_id)
-                )
-            return self.async_abort(reason="reloaded")
-        return self.async_show_form(
-            step_id="zeroconf_confirm",
-            description_placeholders={
-                "group_id": getattr(self, "_discovered_group_id", "") or "?",
-                "fab": getattr(self, "_discovered_fab", "") or "(unknown)",
-            },
-        )
+        return self.async_abort(reason="already_configured")
 
 
 class MieleLanOptionsFlow(config_entries.OptionsFlow):
