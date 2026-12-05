@@ -23,11 +23,11 @@ from homeassistant.components.light import (
     LightEntity,
     LightEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, LIGHTABLE_FAMILY, MieleAppliance
+from . import MieleLanConfigEntry
+from .const import LIGHTABLE_FAMILY, MieleAppliance
 from .coordinator import MieleLanCoordinator, model_name
 from .entity import MieleLanEntity
 from .extended_state import (
@@ -53,11 +53,10 @@ def _light_is_dead(data: Any) -> bool:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     entities: list[Any] = []
     for coord in coordinators.values():
         if coord.device_type in LIGHTABLE_FAMILY and "Light" in coord.data.state:

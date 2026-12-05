@@ -9,22 +9,21 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from homeassistant.components.event import EventEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, NOTIFICATION_KEYS, notification_key
+from . import MieleLanConfigEntry
+from .const import NOTIFICATION_KEYS, notification_key
 from .coordinator import MieleLanCoordinator
 from .entity import MieleLanEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     for coord in coordinators.values():
         add = _late_entity_adder(coord, async_add_entities)
         add()

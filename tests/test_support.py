@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from custom_components.miele_lan.const import DOMAIN
 from tests.support import (
     ScriptedTransport,
     fixture_bytes,
@@ -88,7 +87,7 @@ async def test_new_coordinator_fills_publishes_and_registers(new_coordinator) ->
     assert coord.data is coord._data
     assert coord._data.state == {"Status": 5}
     assert coord._data.ident == {}
-    assert coord.hass.data[DOMAIN] == {"e": {"coordinators": {"dev": coord}}}
+    assert entry.runtime_data.coordinators == {"dev": coord}
 
 
 @pytest.mark.asyncio
@@ -97,4 +96,4 @@ async def test_new_coordinator_defaults(new_coordinator) -> None:
     assert coord.fab == "000000000001"
     assert coord.entry.entry_id == "test"
     assert coord.data is None
-    assert DOMAIN not in coord.hass.data
+    assert not hasattr(coord.entry, "runtime_data")

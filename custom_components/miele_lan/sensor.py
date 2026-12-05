@@ -19,7 +19,6 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
@@ -32,6 +31,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import MieleLanConfigEntry
 from . import enums
 from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
@@ -50,7 +50,6 @@ from .const import (
     COOLING_FAMILY,
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
-    DOMAIN,
     DRYER_TYPES,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
@@ -1261,11 +1260,10 @@ def _present_temperature_zones(coord: MieleLanCoordinator) -> set[int]:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     entities: list[Any] = []
     for coord in coordinators.values():
         dt = coord.device_type

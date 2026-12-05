@@ -13,12 +13,12 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from custom_components.miele_lan import MieleLanRuntimeData
 from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan import event as event_mod
 from custom_components.miele_lan import sensor as sensor_mod
 from custom_components.miele_lan.const import (
     DISHWASHER_NOTIFICATION_LABELS,
-    DOMAIN,
     NOTIFICATION_KEYS,
     MieleAppliance,
     notification_key,
@@ -291,9 +291,11 @@ def test_sensor_shows_none_without_a_notification() -> None:
 async def test_entities_appear_once_the_leaf_has_answered(make_coordinator) -> None:
     coord = make_coordinator([])
     hass = coord.hass
-    hass.data[DOMAIN] = {"e": {"coordinators": {FAB: coord}}}
     unloads: list = []
-    entry = SimpleNamespace(entry_id="e", async_on_unload=unloads.append)
+    entry = SimpleNamespace(
+        entry_id="e", async_on_unload=unloads.append,
+        runtime_data=MieleLanRuntimeData(coordinators={FAB: coord}),
+    )
     added: list = []
     await sensor_mod.async_setup_entry(hass, entry, added.extend)
     await event_mod.async_setup_entry(hass, entry, added.extend)

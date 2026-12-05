@@ -152,17 +152,17 @@ def test_first_refresh_waits_for_the_slowest_appliance_not_the_sum(monkeypatch) 
 
     events = _patch_setup(monkeypatch, refresh=_refresh)
     hass = _Hass()
+    entry = _Entry()
 
     async def _main() -> bool:
         nonlocal barrier
         barrier = asyncio.Barrier(2)
-        return await miele_lan._setup_cloud(hass, _Entry())
+        return await miele_lan._setup_cloud(hass, entry)
 
     assert asyncio.run(_main()) is True
     assert events == [f"refreshed {DRYER}", f"refreshed {WASHER}"]
-    bundle = hass.data[miele_lan.DOMAIN]["entry1"]
     # Enrollment order, not the order the refreshes finished in.
-    assert list(bundle["coordinators"]) == [WASHER, DRYER]
+    assert list(entry.runtime_data.coordinators) == [WASHER, DRYER]
 
 
 def test_a_failed_first_refresh_lets_the_others_finish_before_closing_its_client(
@@ -183,13 +183,14 @@ def test_a_failed_first_refresh_lets_the_others_finish_before_closing_its_client
     events = _patch_setup(monkeypatch, refresh=_refresh)
     monkeypatch.setattr(miele_lan, "MissedApplianceWatcher", _Watcher)
     hass = _Hass()
+    entry = _Entry()
 
-    assert asyncio.run(miele_lan._setup_cloud(hass, _Entry())) is True
+    assert asyncio.run(miele_lan._setup_cloud(hass, entry)) is True
 
     # The washer is left out (see test_setup_partial_failure.py), but only
     # once every other refresh has finished; the dryer keeps its client.
     assert events == [f"refreshed {DRYER}", "closed 203.0.113.1"]
-    assert list(hass.data[miele_lan.DOMAIN]["entry1"]["coordinators"]) == [DRYER]
+    assert list(entry.runtime_data.coordinators) == [DRYER]
 
 
 def test_setup_does_not_wait_for_the_stale_subscription_sweep(monkeypatch) -> None:

@@ -23,9 +23,11 @@ WTW870 = fixture_bytes("wtw870_dop2_1585.hex")
 def setup(new_coordinator):
     async def run(device_context: dict | None = None):
         client = SimpleNamespace(wake=AsyncMock(return_value={}), route=FAB)
+        unloads = []
+        entry = SimpleNamespace(entry_id="e", async_on_unload=unloads.append)
         coord = new_coordinator(
             client, FAB,
-            entry=SimpleNamespace(entry_id="e"),
+            entry=entry,
             ident={"device_type": int(MieleAppliance.WASHING_MACHINE)},
             state={"Status": 1},
             device_context=device_context or {},
@@ -33,8 +35,6 @@ def setup(new_coordinator):
             register=FAB,
         )
         hass = coord.hass
-        unloads = []
-        entry = SimpleNamespace(entry_id="e", async_on_unload=unloads.append)
         added = []
         await sensor_mod.async_setup_entry(hass, entry, added.extend)
         await binary_sensor_mod.async_setup_entry(hass, entry, added.extend)

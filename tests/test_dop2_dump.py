@@ -185,26 +185,46 @@ def test_rest_resource_schema_accepts_resource(resource: str) -> None:
 
 
 # ------------------------------------------------------ coordinator lookup
-def test_resolve_coordinator_finds_fab_across_loaded_entries() -> None:
+def _hass_with_loaded_entries(*coordinators: dict):
     from types import SimpleNamespace
 
+    from custom_components.miele_lan import MieleLanRuntimeData
     from custom_components.miele_lan.const import DOMAIN
+
+    entries = [
+        SimpleNamespace(runtime_data=MieleLanRuntimeData(coordinators=coords))
+        for coords in coordinators
+    ]
+
+    def async_loaded_entries(domain: str) -> list:
+        assert domain == DOMAIN
+        return entries
+
+    return SimpleNamespace(
+        data={}, config_entries=SimpleNamespace(async_loaded_entries=async_loaded_entries)
+    )
+
+
+def test_resolve_coordinator_finds_fab_across_loaded_entries() -> None:
     from custom_components.miele_lan.services import _resolve_coordinator
 
     coord = object()
-    hass = SimpleNamespace(data={DOMAIN: {
-        "entry_a": {"coordinators": {"000000000001": object()}},
-        "entry_b": {"coordinators": {"000000000002": coord}},
-    }})
+    hass = _hass_with_loaded_entries(
+        {"000000000001": object()},
+        {"000000000002": coord},
+    )
     assert _resolve_coordinator(hass, "000000000002") is coord
 
 
-def test_resolve_coordinator_raises_when_fab_not_loaded() -> None:
-    from types import SimpleNamespace
-
+@pytest.mark.parametrize("loaded", [(), ({"000000000001": object()},)], ids=["none", "other"])
+def test_resolve_coordinator_raises_when_fab_not_loaded(loaded) -> None:
     from homeassistant.exceptions import HomeAssistantError
 
     from custom_components.miele_lan.services import _resolve_coordinator
 
-    with pytest.raises(HomeAssistantError):
-        _resolve_coordinator(SimpleNamespace(data={}), "000000000002")
+    with pytest.raises(HomeAssistantError) as raised:
+        _resolve_coordinator(_hass_with_loaded_entries(*loaded), "000000000002")
+    assert str(raised.value) == (
+        "This device has no active Miele@LAN connection right now — is the "
+        "integration entry loaded and the appliance reachable on the LAN?"
+    )

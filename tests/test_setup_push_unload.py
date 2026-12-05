@@ -258,7 +258,7 @@ async def test_setup_browses_then_binds_then_enrolls_with_the_listener_hostname(
 
     assert await miele_lan.async_setup_entry(h.hass, entry) is True
     await _settle(entry)
-    listener = h.hass.data[DOMAIN]["entry1"]["listener"]
+    listener = entry.runtime_data.listener
     try:
         assert h.events == [
             ("browse", 0, False),
@@ -281,7 +281,7 @@ async def test_push_for_an_enrolled_appliance_reaches_its_coordinator(monkeypatc
 
         assert h.coordinators[FAB].pushes == [sent]
     finally:
-        await h.hass.data[DOMAIN]["entry1"]["listener"].stop()
+        await entry.runtime_data.listener.stop()
 
 
 @pytest.mark.asyncio
@@ -308,7 +308,7 @@ async def test_push_for_a_missed_appliance_goes_to_the_watcher_and_a_stranger_wa
         ]
         assert warnings == [f"push for unknown fab {STRANGER} — no coordinator (known: ['{FAB}'])"]
     finally:
-        await h.hass.data[DOMAIN]["entry1"]["listener"].stop()
+        await entry.runtime_data.listener.stop()
 
 
 @pytest.mark.asyncio
@@ -341,7 +341,7 @@ async def test_push_during_the_first_refresh_is_dropped_at_debug(monkeypatch, ca
 
         assert h.coordinators[FAB].pushes == [sent]
     finally:
-        await h.hass.data[DOMAIN]["entry1"]["listener"].stop()
+        await entry.runtime_data.listener.stop()
 
 
 # --- unload ------------------------------------------------------------------------
@@ -367,7 +367,6 @@ async def test_unload_takes_down_everything_setup_started(monkeypatch) -> None:
     assert [c.exited for c in h.clients] == [True]
     assert len(entry.unsubscribed) == 1
     assert [w.stopped for w in h.watchers] == [True]
-    assert "entry1" not in h.hass.data[DOMAIN]
     assert h.hass.services.registered == set()
 
 
@@ -378,13 +377,12 @@ async def test_unload_with_push_switched_off(monkeypatch) -> None:
     assert await miele_lan.async_setup_entry(h.hass, entry) is True
     await _settle(entry)
     assert h.events == [("browse", 0, False), ("enroll", 0, False, "", False)]
-    assert h.hass.data[DOMAIN]["entry1"]["listener"] is None
+    assert entry.runtime_data.listener is None
 
     assert await miele_lan.async_unload_entry(h.hass, entry) is True
 
     assert h.zc.live == []
     assert [c.exited for c in h.clients] == [True]
-    assert "entry1" not in h.hass.data[DOMAIN]
 
 
 @pytest.mark.asyncio
@@ -399,7 +397,7 @@ async def test_unload_stops_nothing_when_the_platforms_refuse(monkeypatch) -> No
 
         assert await _accepts(h.port)
         assert len(h.zc.live) == len(MIELE_SERVICE_TYPES)
-        assert "entry1" in h.hass.data[DOMAIN]
+        assert entry.runtime_data.listener is not None
         assert [c.exited for c in h.clients] == [False]
     finally:
-        await h.hass.data[DOMAIN]["entry1"]["listener"].stop()
+        await entry.runtime_data.listener.stop()

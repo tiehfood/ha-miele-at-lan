@@ -23,13 +23,12 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import MieleLanConfigEntry
 from .const import (
     DISHWASHER_FAMILY,
-    DOMAIN,
     OVEN_FAMILY,
     PROCESS_ACTION_PAUSE,
     PROCESS_ACTION_START,
@@ -117,11 +116,10 @@ BUTTONS: tuple[MieleLanButtonDef, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     entities = []
     for coord in coordinators.values():
         dt = coord.device_type

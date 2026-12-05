@@ -90,7 +90,7 @@ async def test_real_entity_selection(
 ):
     hass, coord = make_coordinator(model, device_type, protocol_version)
     entities = []
-    await sensor.async_setup_entry(hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None), entities.extend)
+    await sensor.async_setup_entry(hass, coord.entry, entities.extend)
     by_id = {e.unique_id: e for e in entities}
     energy = by_id.get("test-washer_energy_consumption")
     water = by_id.get("test-washer_water_consumption")

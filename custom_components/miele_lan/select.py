@@ -12,14 +12,13 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import MieleLanConfigEntry
 from .const import (
     DISHWASHER_FAMILY,
-    DOMAIN,
     PROGRAM_SELECTABLE_STATUSES,
     RUN_ON_TIME_MINUTES,
 )
@@ -35,11 +34,10 @@ RUN_ON_OPTIONS: dict[str, int] = {
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     entities: list[Any] = []
     for coord in coordinators.values():
         if coord.hood_dop1_supported:

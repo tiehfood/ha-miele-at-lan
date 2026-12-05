@@ -36,6 +36,7 @@ def make_coordinator(new_coordinator):
     def make(model="KMDA7876", device_type=MieleAppliance.HOB_INDUCTION):
         coord = new_coordinator(
             SimpleNamespace(route="test-hob", host="192.0.2.1"), "test-hob",
+            entry=SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None),
             ident={"tech_type": model, "device_type": device_type},
             state={"Status": 1, "ExtendedState": SAMPLES[0]["ExtendedState"]},
             publish=True,
@@ -59,7 +60,7 @@ def make_coordinator(new_coordinator):
 async def test_real_entity_selection(make_coordinator, model, device_type, expected, platform, key):
     hass, coord = make_coordinator(model, device_type)
     entities = []
-    await platform.async_setup_entry(hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None), entities.extend)
+    await platform.async_setup_entry(hass, coord.entry, entities.extend)
     extractors = [e for e in entities if e.unique_id == f"test-hob_{key}"]
     assert len(extractors) == int(expected)
     if expected:
@@ -150,7 +151,7 @@ async def test_hood_keeps_existing_controllable_fan(make_coordinator):
     coord._data.ident["protocol_version"] = 2
     coord.data.state["VentilationStep"] = 2
     entities = []
-    await fan.async_setup_entry(hass, SimpleNamespace(entry_id="test"), entities.extend)
+    await fan.async_setup_entry(hass, coord.entry, entities.extend)
     assert len(entities) == 1
     assert isinstance(entities[0], fan.MieleLanFan)
     assert entities[0].preset_mode == "2"

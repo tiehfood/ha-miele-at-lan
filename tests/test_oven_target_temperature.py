@@ -15,12 +15,13 @@ from asyncmiele.exceptions.network import ResponseError
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.miele_lan import MieleLanRuntimeData
 from custom_components.miele_lan import number as number_mod
 from custom_components.miele_lan.api import (
     MieleLanClient,
     build_program_parameter_payload,
 )
-from custom_components.miele_lan.const import DOMAIN, MieleAppliance
+from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.number import MieleLanTargetTemperatureNumber
 from tests.support import ScriptedTransport, attach_wire
 
@@ -240,12 +241,16 @@ def test_only_ovens_that_heat_to_a_temperature_get_the_number() -> None:
         )
         for i, device_type in enumerate(types)
     }
-    hass = SimpleNamespace(data={DOMAIN: {"entry1": {"coordinators": coordinators}}})
+    hass = SimpleNamespace(data={})
     added: list[Any] = []
 
     asyncio.run(
         number_mod.async_setup_entry(
-            hass, SimpleNamespace(entry_id="entry1"), lambda entities: added.extend(entities)
+            hass,
+            SimpleNamespace(
+                entry_id="entry1", runtime_data=MieleLanRuntimeData(coordinators=coordinators)
+            ),
+            lambda entities: added.extend(entities),
         )
     )
 

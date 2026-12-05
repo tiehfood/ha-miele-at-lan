@@ -32,7 +32,7 @@ def make_entities(new_coordinator):
 
         async def build():
             out = []
-            await sensor.async_setup_entry(hass, SimpleNamespace(entry_id="test", async_on_unload=lambda unsub: None), out.extend)
+            await sensor.async_setup_entry(hass, coord.entry, out.extend)
             return {e.unique_id: e for e in out}
 
         return coord, build

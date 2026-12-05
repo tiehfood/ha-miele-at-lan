@@ -12,23 +12,22 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, TARGET_TEMPERATURE_FAMILY, is_idle_state
+from . import MieleLanConfigEntry
+from .const import TARGET_TEMPERATURE_FAMILY, is_idle_state
 from .coordinator import MieleLanCoordinator
 from .entity import MieleLanEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MieleLanConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    bundle = hass.data[DOMAIN][entry.entry_id]
-    coordinators: dict[str, MieleLanCoordinator] = bundle["coordinators"]
+    coordinators = entry.runtime_data.coordinators
     async_add_entities(
         [
             MieleLanTargetTemperatureNumber(coord)

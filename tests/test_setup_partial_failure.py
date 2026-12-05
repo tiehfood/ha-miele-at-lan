@@ -159,17 +159,18 @@ def _patch_setup(monkeypatch, *, failed=(), watcher=_Watcher) -> list[dict]:
 def test_flaky_first_refresh_leaves_only_that_appliance_out(monkeypatch) -> None:
     issues = _patch_setup(monkeypatch)
     hass = _Hass()
+    entry = _Entry()
 
     async def _main():
-        ok = await miele_lan._setup_cloud(hass, _Entry())
+        ok = await miele_lan._setup_cloud(hass, entry)
         await asyncio.sleep(0)  # let the background cleanup run
         return ok
 
     assert asyncio.run(_main()) is True
 
-    bundle = hass.data[miele_lan.DOMAIN]["entry1"]
-    assert list(bundle["coordinators"]) == [GOOD]
-    assert [c.host for c in bundle["clients"]] == ["203.0.113.1"]
+    runtime = entry.runtime_data
+    assert list(runtime.coordinators) == [GOOD]
+    assert [c.host for c in runtime.clients] == ["203.0.113.1"]
     assert _Client.closed == ["203.0.113.2"]
     assert _Watcher.created == [{FLAKY}]
     assert [i["issue_id"] for i in issues] == [f"unenrolled_entry1_{FLAKY}"]

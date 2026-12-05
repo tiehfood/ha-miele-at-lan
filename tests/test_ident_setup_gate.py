@@ -40,7 +40,7 @@ async def test_ident_present_first_try_does_no_extra_work(make_coordinator):
 
     coord._fetch_full_ident.assert_not_called()
     entities: list = []
-    await fan.async_setup_entry(hass, SimpleNamespace(entry_id="test"), entities.extend)
+    await fan.async_setup_entry(hass, coord.entry, entities.extend)
     assert len(entities) == 1
     assert isinstance(entities[0], fan.MieleLanFan)
 
@@ -60,7 +60,7 @@ async def test_ident_empty_then_populated_creates_gated_entities(make_coordinato
     assert any("setup retry" in r.message for r in caplog.records)
 
     entities: list = []
-    await fan.async_setup_entry(hass, SimpleNamespace(entry_id="test"), entities.extend)
+    await fan.async_setup_entry(hass, coord.entry, entities.extend)
     assert len(entities) == 1
     assert isinstance(entities[0], fan.MieleLanFan)
 
@@ -79,7 +79,7 @@ async def test_ident_never_populated_setup_completes_without_looping(make_coordi
     assert any("still empty after 3 setup retries" in r.message for r in caplog.records)
 
     entities: list = []
-    await fan.async_setup_entry(hass, SimpleNamespace(entry_id="test"), entities.extend)
+    await fan.async_setup_entry(hass, coord.entry, entities.extend)
     assert entities == []
 
 

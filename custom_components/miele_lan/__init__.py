@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components import zeroconf as ha_zeroconf
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
@@ -84,7 +85,23 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+@dataclass
+class MieleLanRuntimeData:
+    """What a cloud entry runs: setup fills it, pushes and the platforms
+    read it, unload releases it."""
+
+    coordinators: dict[str, MieleLanCoordinator] = field(default_factory=dict)
+    listener: MielePushListener | None = None
+    clients: list[MieleLanClient] = field(default_factory=list)
+    setup_complete: bool = False
+    recovery: MissedApplianceWatcher | None = None
+    options_unsub: CALLBACK_TYPE | None = None
+
+
+type MieleLanConfigEntry = ConfigEntry[MieleLanRuntimeData]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
     """Set up Miele@LAN from a config entry. Both flow kinds (cloud OAuth and
     direct-keys with mDNS discovery) share the same runtime — one household
     entry, multi-device, push-first."""
@@ -139,7 +156,7 @@ def _push_unmatched_fab_action(
     return "unknown", logging.WARNING
 
 
-async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
     """Cloud-pair path: household key already extracted, enrol every device,
     start the push listener, spawn one coordinator per device."""
     group_id: str = entry.data[CONF_GROUP_ID]
@@ -167,14 +184,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         configured=entry.options.get(CONF_ADVERTISE_ADDRESS), detected=detected_ip,
     )
 
-    bundle: dict[str, Any] = {
-        "kind": "cloud",
-        "coordinators": {},
-        "listener": None,
-        "ha_fab": ha_fab,
-        "clients": [],
-        "setup_complete": False,
-    }
+    runtime = entry.runtime_data = MieleLanRuntimeData()
 
     # Grab HA's shared zeroconf so we don't create competing instances.
     shared_zc = await ha_zeroconf.async_get_async_instance(hass)
@@ -266,11 +276,11 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     expected_fabs.discard(None)
 
     async def _on_push(event: PushEvent) -> None:
-        coords = bundle["coordinators"]
+        coords = runtime.coordinators
         coord = coords.get(event.peer_fab)
         if coord is None:
             action, level = _push_unmatched_fab_action(
-                expected_fabs, bundle["setup_complete"], event.peer_fab,
+                expected_fabs, runtime.setup_complete, event.peer_fab,
             )
             if action == "setup_in_progress":
                 _LOGGER.log(
@@ -280,7 +290,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     event.peer_fab, sorted(expected_fabs),
                 )
             else:
-                watcher = bundle.get("recovery")
+                watcher = runtime.recovery
                 if watcher is not None and watcher.notify_push(event.peer_fab):
                     return  # a missed appliance is back; the watcher reloads
                 _LOGGER.log(
@@ -327,7 +337,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "HA's shared zeroconf is not running yet — retrying setup"
                 ) from err
             raise
-        bundle["listener"] = listener
+        runtime.listener = listener
     else:
         _LOGGER.info("push updates are switched off in the options: appliances are polled only")
 
@@ -349,7 +359,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise
     enrolled = enrollment_result.enrolled
 
-    # Kept outside the entry's bundle on purpose: removing the entry unloads
+    # Kept outside the entry's runtime data on purpose: removing the entry unloads
     # it first, and async_remove_entry still needs to know where the
     # appliances are. mDNS households have no stored address otherwise.
     # Merged, not replaced: an appliance that is asleep during a reload still
@@ -386,7 +396,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 route=ed.fab,
             )
             await client.__aenter__()
-            bundle["clients"].append(client)
+            runtime.clients.append(client)
             coords[ed.fab] = (
                 MieleLanCoordinator(hass, entry, client, fab=ed.fab, enrollment=ed),
                 client,
@@ -395,7 +405,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async def _first_refresh(fab: str, coord: MieleLanCoordinator) -> None:
             await coord.async_config_entry_first_refresh()
             # Registered as soon as it has data, so pushes reach it right away.
-            bundle["coordinators"][fab] = coord
+            runtime.coordinators[fab] = coord
 
         # One appliance failing its first refresh (a flaky dryer answering
         # 404 or timing out) used to fail the whole entry, taking every other
@@ -416,7 +426,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             refresh_failed.append(
                 FailedDevice(fab=fab, reason=f"first refresh failed: {result}", transient=True)
             )
-            bundle["clients"].remove(client)
+            runtime.clients.remove(client)
             try:
                 await client.__aexit__(None, None, None)
             except Exception as err:  # noqa: BLE001
@@ -425,21 +435,21 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if isinstance(result, BaseException) and not isinstance(result, Exception):
                 raise result  # cancellation and the like are not appliance faults
         # Keep the enrollment order, whatever order the refreshes finished in.
-        bundle["coordinators"] = {
-            fab: bundle["coordinators"][fab] for fab in coords if fab in bundle["coordinators"]
+        runtime.coordinators = {
+            fab: runtime.coordinators[fab] for fab in coords if fab in runtime.coordinators
         }
     except Exception:
         # Any failure here would otherwise leak the listener and all
         # already-opened clients — see issue #2's NotRunningException loop.
         await _safe_stop_listener(listener)
-        for client in bundle.get("clients", []):
+        for client in runtime.clients:
             try: await client.__aexit__(None, None, None)
             except Exception: pass
         raise
 
-    bundle["setup_complete"] = True
+    runtime.setup_complete = True
 
-    if not bundle["coordinators"]:
+    if not runtime.coordinators:
         # No device reachable on the LAN yet. This is recoverable: an
         # appliance might be powered off, mDNS might be slow to populate,
         # multicast might be temporarily broken. Tear down what we started
@@ -448,7 +458,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # backoff schedule. Users with permanently broken multicast can
         # configure static IPs via the options flow.
         await _safe_stop_listener(listener)
-        for client in bundle.get("clients", []):
+        for client in runtime.clients:
             try: await client.__aexit__(None, None, None)
             except Exception: pass
         raise ConfigEntryNotReady(
@@ -458,7 +468,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     failed = enrollment_result.failed + refresh_failed
-    line = summary_line(len(bundle["coordinators"]), failed)
+    line = summary_line(len(runtime.coordinators), failed)
     _LOGGER.log(logging.WARNING if failed else logging.INFO, line)
     # Earlier versions listed every appliance in one issue, which was deleted
     # and created again whenever that list changed.
@@ -484,16 +494,15 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ),
         )
     # Only an appliance that set up is known to be fine again.
-    for fab in bundle["coordinators"]:
+    for fab in runtime.coordinators:
         ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
 
-    bundle["options_unsub"] = entry.add_update_listener(_async_options_updated)
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = bundle
+    runtime.options_unsub = entry.add_update_listener(_async_options_updated)
     # Entities gated on ident fields (hood fan, hood filters, extractor speed)
     # are created once below and won't reappear until a reload — give a
     # transient first-refresh /Ident failure a bounded chance to heal first.
     await asyncio.gather(
-        *(coord.async_ensure_ident_ready() for coord in bundle["coordinators"].values())
+        *(coord.async_ensure_ident_ready() for coord in runtime.coordinators.values())
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -504,7 +513,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # skipped: they just failed to answer, and the next setup sweeps them.
     async def _cleanup_all() -> None:
         await asyncio.gather(
-            *(_cleanup(ed) for ed in enrolled if ed.fab in bundle["coordinators"])
+            *(_cleanup(ed) for ed in enrolled if ed.fab in runtime.coordinators)
         )
 
     entry.async_create_background_task(
@@ -529,7 +538,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Appliances setup could not enrol (off, asleep, flaky Wi-Fi) come back
     # through a reload once they are reachable, instead of staying unavailable
     # until the user reloads by hand.
-    missing = expected_fabs - set(bundle["coordinators"])
+    missing = expected_fabs - set(runtime.coordinators)
     note_setup_result(hass, entry.entry_id, missing)
     if missing:
         # Where each missed appliance was last seen: configured statically,
@@ -545,7 +554,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             missing_fabs=missing,
             # Only working appliances: a missed one's announcements must count.
             enrolled_ips={
-                ed.host_ip for ed in enrolled if ed.fab in bundle["coordinators"]
+                ed.host_ip for ed in enrolled if ed.fab in runtime.coordinators
             },
             known_addresses={
                 fab: ip for fab, ip in known_addresses.items() if fab in missing
@@ -563,7 +572,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass, coro, name
             ),
         )
-        bundle["recovery"] = watcher
+        runtime.recovery = watcher
         await watcher.async_start()
     return True
 
@@ -641,25 +650,20 @@ async def _safe_stop_listener(listener: MielePushListener | None) -> None:
         _LOGGER.debug("listener stop on abort failed (ignored): %s", err)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
         return False
     async_remove_services(hass)
-    bundle = hass.data[DOMAIN].pop(entry.entry_id, None)
-    if bundle is None:
-        return True
-    options_unsub = bundle.get("options_unsub")
-    if options_unsub is not None:
-        options_unsub()
-    watcher = bundle.get("recovery")
-    if watcher is not None:
-        await watcher.async_stop()
-    listener = bundle.get("listener")
-    if listener is not None:
-        await listener.stop()
-    for client in bundle.get("clients", []):
+    runtime = entry.runtime_data
+    if runtime.options_unsub is not None:
+        runtime.options_unsub()
+    if runtime.recovery is not None:
+        await runtime.recovery.async_stop()
+    if runtime.listener is not None:
+        await runtime.listener.stop()
+    for client in runtime.clients:
         try:
             await client.__aexit__(None, None, None)
         except Exception:

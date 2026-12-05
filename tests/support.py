@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.miele_lan.const import DOMAIN
+from custom_components.miele_lan import MieleLanRuntimeData
 from custom_components.miele_lan.coordinator import MieleLanCoordinator, MieleLanData
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -180,8 +180,8 @@ def make_coordinator(
     tests build it. Needs the `report_usage_ignored` fixture.
 
     `data` fields go into the coordinator's MieleLanData, `publish` also sets
-    `coord.data`, and `register` puts the coordinator under that key into
-    `hass.data[DOMAIN]` so platform setup finds it.
+    `coord.data`, and `register` puts the coordinator under that key into the
+    entry's runtime data so platform setup finds it.
     """
     entry = entry or SimpleNamespace(entry_id="test")
     coord = MieleLanCoordinator(HomeAssistant(str(config_dir)), entry, client, fab)
@@ -190,5 +190,5 @@ def make_coordinator(
     if publish:
         coord.data = coord._data
     if register is not None:
-        coord.hass.data[DOMAIN] = {entry.entry_id: {"coordinators": {register: coord}}}
+        entry.runtime_data = MieleLanRuntimeData(coordinators={register: coord})
     return coord
