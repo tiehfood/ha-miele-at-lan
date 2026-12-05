@@ -379,12 +379,18 @@ async def cleanup_stale_subscriptions(
     group_key_hex: str,
     our_ha_fab: str,
     remove_ours: bool = False,
+    only_ours: bool = False,
 ) -> int:
     """Walk an appliance's `/Subscriptions/` and delete orphan HA-listener slots.
 
     With `remove_ours` (push updates switched off) our own slots go too, and
     our SuperVision entry is withdrawn first, so the appliance has nothing
     left to send us.
+
+    With `only_ours` (the entry is being removed) our SuperVision entry is
+    withdrawn and only the slots whose entry names our HA fab are deleted;
+    other installs' slots are left to their own setup sweep. A refused
+    withdrawal does not stop the slot deletion.
 
     A slot is "stale" when:
       - Callback is an `http://Miele-…local.:18082/Devices/000999XXXXXX/…` URL, and
@@ -404,12 +410,19 @@ async def cleanup_stale_subscriptions(
         client = MieleLanClient.from_hex(host_ip, group_id_hex, group_key_hex, fab,
                                           timeout=6.0)
         async with client as c:
-            if remove_ours:
-                await c.raw._request_bytes(
-                    "PUT", f"/Devices/{fab}/SuperVision/{our_ha_fab}",
-                    body=json.dumps({"Show": False, "Signal": False}).encode(),
-                    allowed_status=(200, 201, 202, 204, 400, 404),
-                )
+            if remove_ours or only_ours:
+                try:
+                    await c.raw._request_bytes(
+                        "PUT", f"/Devices/{fab}/SuperVision/{our_ha_fab}",
+                        body=json.dumps({"Show": False, "Signal": False}).encode(),
+                        allowed_status=(200, 201, 202, 204, 400, 404),
+                    )
+                except Exception as err:
+                    if not only_ours or isinstance(
+                        err, (NetworkTimeoutError, NetworkConnectionError)
+                    ):
+                        raise
+                    _LOGGER.debug("[%s] SuperVision withdrawal refused: %s", fab, err)
             listed = await _list_subscription_slots(c)
             # `GET /Subscriptions/` names every live slot in one request. Only
             # if an appliance does not answer it, fall back to probing slot
@@ -442,7 +455,12 @@ async def cleanup_stale_subscriptions(
                 import re
                 ha_fabs = set(re.findall(r"Devices/(000999\d{6})/", txt))
                 ours += our_ha_fab in ha_fabs
-                stale = bool(ha_fabs) if remove_ours else any(f != our_ha_fab for f in ha_fabs)
+                if only_ours:
+                    stale = our_ha_fab in txt
+                elif remove_ours:
+                    stale = bool(ha_fabs)
+                else:
+                    stale = any(f != our_ha_fab for f in ha_fabs)
                 if not stale:
                     continue
                 try:
@@ -460,9 +478,10 @@ async def cleanup_stale_subscriptions(
                         "[%s] couldn't delete stale slot %d: %s", fab, n, err,
                     )
             _LOGGER.debug(
-                "[%s] subscription slots found after setup: %d, %d with our "
+                "[%s] subscription slots found %s: %d, %d with our "
                 "callback, %d deleted",
-                fab, slots, ours, deleted,
+                fab, "on entry removal" if only_ours else "after setup",
+                slots, ours, deleted,
             )
     except (NetworkTimeoutError, NetworkConnectionError) as err:
         # The sweep runs in the background and is retried on the next setup;

@@ -696,50 +696,13 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     }
     if not (group_id and group_key and ha_fab and hosts):
         return
-    import json as _json
-
-    for fab, ip in hosts.items():
-        try:
-            async with MieleLanClient.from_hex(
-                ip, group_id, group_key, fab, timeout=6.0
-            ) as c:
-                # 1. Disable our SuperVision peer entry (idempotent on basic devices).
-                try:
-                    await c.raw._request_bytes(
-                        "PUT", f"/Devices/{fab}/SuperVision/{ha_fab}",
-                        body=_json.dumps({"Show": False, "Signal": False}).encode(),
-                        allowed_status=(200, 201, 202, 204, 400, 404),
-                    )
-                except Exception:
-                    pass
-                # 2. Walk /Subscriptions/ and DELETE every slot whose Callback
-                #    contains our ha_fab. We don't have to know slot numbers up
-                #    front — the device assigns them.
-                for n in range(1, 64):
-                    try:
-                        st, body = await c.raw._request_bytes(
-                            "GET", f"/Subscriptions/{n}/",
-                            allowed_status=(200, 404),
-                        )
-                    except Exception:
-                        continue
-                    if st != 200:
-                        continue
-                    txt = body.decode("utf-8", errors="replace")
-                    if ha_fab in txt:
-                        try:
-                            await c.raw._request_bytes(
-                                "DELETE", f"/Subscriptions/{n}/",
-                                allowed_status=(200, 204, 404),
-                            )
-                            _LOGGER.info(
-                                "[%s] removed subscription slot %d on entry removal",
-                                fab, n,
-                            )
-                        except Exception:
-                            pass
-        except Exception as err:
-            _LOGGER.warning(
-                "[%s @ %s] subscription cleanup failed on entry removal: %s",
-                fab, ip, err,
+    await asyncio.gather(
+        *(
+            cleanup_stale_subscriptions(
+                host_ip=ip, fab=fab,
+                group_id_hex=group_id, group_key_hex=group_key,
+                our_ha_fab=ha_fab, only_ours=True,
             )
+            for fab, ip in hosts.items()
+        )
+    )
