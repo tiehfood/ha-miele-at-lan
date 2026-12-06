@@ -42,10 +42,10 @@ from .extended_state import (
     parse_dop1_dishwasher_water_litres,
     parse_dop1_hood_charcoal_filter_percent,
     parse_dop1_hood_grease_filter_percent,
+    parse_dop1_oven_cavity_temperature,
+    parse_dop1_oven_core_temperature,
     parse_dop1_washer_energy_kwh,
     parse_dop1_washer_water_litres,
-    parse_h6800bmx_cavity_temperature,
-    parse_h6800bmx_core_temperature,
     parse_hob_extended_state,
     parse_kmda7876_extractor_speed,
 )
@@ -297,17 +297,18 @@ def _temp_or_none(temps: Any, idx: int, *, divisor: int = 100) -> int | float | 
 
 
 def _oven_cavity_temperature(data: MieleLanData) -> int | float | None:
-    """/State.Temperature first, then the H6800BMX ExtendedState layout.
+    """/State.Temperature first, then the protocol-2 oven ExtendedState layout.
 
-    The H6800BMX reports the -32768 sentinel in /State.Temperature while the
-    cavity temperature is in its ExtendedState, so only that model falls back.
+    A protocol-2 oven can report the -32768 sentinel in /State.Temperature
+    while the cavity temperature is in its ExtendedState, where the app reads
+    it. Newer protocols do not use that layout, so they do not fall back.
     """
     value = _temp_or_none(data.state.get("Temperature"), 0)
     if value is not None:
         return value
-    if model_name(data.ident) != "H6800BMX":
+    if str((data.ident or {}).get("protocol_version")) != "2":
         return None
-    return parse_h6800bmx_cavity_temperature(data.state.get("ExtendedState"))
+    return parse_dop1_oven_cavity_temperature(data.state.get("ExtendedState"))
 
 
 def _utcnow() -> _dt.datetime:
@@ -353,17 +354,16 @@ def _water_consumption(data: MieleLanData) -> float | None:
 
 
 def _oven_core_temperature(data: MieleLanData) -> int | float | None:
-    """/State.Temperature[1] first, then the H6800BMX food probe in ExtendedState.
+    """/State.Temperature[1] first, then the protocol-2 oven food probe in ExtendedState.
 
-    Same model gate as the cavity temperature, the probe is empty in /State on
-    that oven.
+    Same protocol gate as the cavity temperature.
     """
     value = _temp_or_none(data.state.get("Temperature"), 1)
     if value is not None:
         return value
-    if model_name(data.ident) != "H6800BMX":
+    if str((data.ident or {}).get("protocol_version")) != "2":
         return None
-    return parse_h6800bmx_core_temperature(data.state.get("ExtendedState"))
+    return parse_dop1_oven_core_temperature(data.state.get("ExtendedState"))
 
 
 FINISH_TIME_WOBBLE = _dt.timedelta(minutes=1)
