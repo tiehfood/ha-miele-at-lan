@@ -15,7 +15,9 @@ import datetime as dt
 import hashlib
 import hmac
 import json
-from email.utils import format_datetime
+import logging
+import time
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any
 
 import aiohttp
@@ -25,6 +27,15 @@ ACCEPT = "application/vnd.miele.v1+json"
 USER_AGENT = "Miele@mobile 2.3.3 iOS"
 # The spaces are part of what appliances have always been sent and signed with.
 CONTENT_TYPE = "application / vnd.miele.v1 + json; charset = utf - 8"
+
+# From this deviation on, an appliance's clock counts as off. One that keeps
+# time is within a few seconds; an EK039W module refuses a Date some 5 to 10
+# minutes behind its own clock with HTTP 403 (#105).
+CLOCK_DEVIATION_SECONDS = 120
+# How long a reading of the appliance's clock is reused.
+_CLOCK_READING_SECONDS = 60
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class MieleTransportError(Exception):
@@ -63,6 +74,18 @@ def http_date() -> str:
     which another integration may have changed.
     """
     return format_datetime(dt.datetime.now(dt.UTC), usegmt=True)
+
+
+def seconds_ahead(date: str | None) -> float | None:
+    """Seconds an HTTP Date header is ahead of the local clock; None when it
+    is not a date."""
+    try:
+        theirs = parsedate_to_datetime(date)
+    except (TypeError, ValueError):
+        return None
+    if theirs.tzinfo is None:
+        theirs = theirs.replace(tzinfo=dt.UTC)
+    return (theirs - dt.datetime.now(dt.UTC)).total_seconds()
 
 
 def sign_request(
@@ -198,6 +221,12 @@ class MieleTransport:
     """Signed requests to one appliance address over its own aiohttp session.
 
     The session is opened on enter or on the first request and closed on exit.
+
+    `clock_offset` is how far ahead of the local clock the Date of every
+    signed request is set, so that an appliance whose clock runs ahead still
+    accepts it. `clock_reading` is the last reading of the appliance's clock
+    (seconds ahead), None when it could not be read. Neither is kept beyond
+    this instance.
     """
 
     def __init__(self, host: str, group_id: bytes, group_key: bytes, timeout: float) -> None:
@@ -205,6 +234,10 @@ class MieleTransport:
         self.group_id = group_id
         self.group_key = group_key
         self.timeout = timeout
+        self.clock_offset: float = 0
+        self.clock_reading: float | None = None
+        self._clock_read_at: float | None = None
+        self._clock_lock = asyncio.Lock()
         self._session: aiohttp.ClientSession | None = None
 
     @classmethod
@@ -239,7 +272,12 @@ class MieleTransport:
         allowed_status: tuple[int, ...] = (200,),
     ) -> tuple[int, bytes]:
         """One signed request; returns (status, decrypted body, or the raw
-        body when the answer carries no signature)."""
+        body when the answer carries no signature).
+
+        A refusal with HTTP 403 is retried once, signed with the appliance's
+        own time, when its clock turns out to run ahead: an EK039W module
+        refuses a Date too far behind its clock (#105).
+        """
         method = method.upper()
 
         if body is None:
@@ -251,7 +289,63 @@ class MieleTransport:
         else:
             raw_body = json.dumps(body).encode("utf-8")
 
-        date_str = http_date()
+        offset = self.clock_offset
+        try:
+            return await self._send(method, resource, raw_body, allowed_status, offset)
+        except ResponseError as err:
+            if err.status_code != 403 or not await self._clock_runs_ahead_of(offset):
+                raise
+        return await self._send(method, resource, raw_body, allowed_status, self.clock_offset)
+
+    async def _clock_runs_ahead_of(self, offset: float) -> bool:
+        """Whether the appliance's clock is ahead of a request signed with
+        `offset` by enough to have refused it; sets the offset if so."""
+        ahead = await self._read_clock()
+        if (
+            ahead is None
+            or ahead < CLOCK_DEVIATION_SECONDS
+            or abs(ahead - offset) < CLOCK_DEVIATION_SECONDS
+        ):
+            return False
+        if abs(ahead - self.clock_offset) >= CLOCK_DEVIATION_SECONDS:
+            self.clock_offset = ahead
+            _LOGGER.debug(
+                "%s: clock is %.0f s ahead, signing with its time from now on", self.host, ahead
+            )
+        return True
+
+    async def _read_clock(self) -> float | None:
+        """Seconds the appliance's clock is ahead, from the Date header of an
+        unsigned GET /; a reading is reused for a minute."""
+        async with self._clock_lock:
+            now = time.monotonic()
+            if self._clock_read_at is None or now - self._clock_read_at >= _CLOCK_READING_SECONDS:
+                self.clock_reading = await self._fetch_clock()
+                self._clock_read_at = now
+            return self.clock_reading
+
+    async def _fetch_clock(self) -> float | None:
+        session = await self._get_session()
+        try:
+            async with session.request("GET", f"http://{self.host}/", timeout=5) as resp:
+                return seconds_ahead(resp.headers.get("Date"))
+        except (aiohttp.ClientError, TimeoutError):
+            return None
+
+    async def _send(
+        self,
+        method: str,
+        resource: str,
+        raw_body: bytes,
+        allowed_status: tuple[int, ...],
+        offset: float,
+    ) -> tuple[int, bytes]:
+        if offset:
+            date_str = format_datetime(
+                dt.datetime.now(dt.UTC) + dt.timedelta(seconds=offset), usegmt=True
+            )
+        else:
+            date_str = http_date()
         # Methods that carry a request body: PUT and POST. The official Miele cloud
         # uses POST with the same Content-Type + encrypted-body protocol as PUT
         # (verified via APK decompile of ISubscriptionApi).

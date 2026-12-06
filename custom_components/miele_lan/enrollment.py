@@ -21,7 +21,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from email.utils import format_datetime, parsedate_to_datetime
+from email.utils import format_datetime
 from typing import Any
 
 import aiohttp
@@ -30,6 +30,7 @@ from .api import MieleLanClient
 from .const import MIELE_SERVICE_TYPES
 from .enrollment_report import FailedDevice
 from .transport import (
+    CLOCK_DEVIATION_SECONDS,
     NetworkConnectionError,
     NetworkTimeoutError,
     ResponseError,
@@ -78,8 +79,10 @@ async def _signed_subscription_post(
     callback_url: str,
     group_id_hex: str,
     group_key_hex: str,
+    clock_offset: float = 0,
 ) -> tuple[int, str]:
-    """POST /Subscriptions to a peer — MieleH256-signed, padded body."""
+    """POST /Subscriptions to a peer — MieleH256-signed, padded body, its
+    Date set `clock_offset` seconds ahead like the verify that preceded it."""
     gid = bytes.fromhex(group_id_hex)
     gk = bytes.fromhex(group_key_hex)
     body = (
@@ -89,7 +92,10 @@ async def _signed_subscription_post(
         "}"
     ).encode("utf-8")
     padded = _miele_pad(body)
-    date = format_datetime(dt.datetime.now(dt.timezone.utc), usegmt=True)
+    now = dt.datetime.now(dt.timezone.utc)
+    if clock_offset:
+        now += dt.timedelta(seconds=clock_offset)
+    date = format_datetime(now, usegmt=True)
     auth, iv = sign_request(
         "POST",
         host_ip,
@@ -133,32 +139,6 @@ def is_transient_failure(err: BaseException) -> bool:
     return isinstance(status, int) and status >= 500
 
 
-# From this deviation on, a clock is named as the likely cause of a refused
-# signed request. An appliance that keeps time is within a few seconds.
-CLOCK_DEVIATION_SECONDS = 120
-
-
-async def appliance_clock_offset(
-    session: aiohttp.ClientSession, host_ip: str
-) -> float | None:
-    """Seconds the appliance's clock is ahead of Home Assistant's, from the
-    Date header it puts on any answer. None when that cannot be read."""
-    try:
-        async with session.get(
-            f"http://{host_ip}/", timeout=aiohttp.ClientTimeout(total=5)
-        ) as r:
-            date = r.headers.get("Date")
-    except (aiohttp.ClientError, TimeoutError):
-        return None
-    try:
-        theirs = parsedate_to_datetime(date)
-    except (TypeError, ValueError):
-        return None
-    if theirs.tzinfo is None:
-        theirs = theirs.replace(tzinfo=dt.UTC)
-    return (theirs - dt.datetime.now(dt.UTC)).total_seconds()
-
-
 def _span(seconds: float) -> str:
     seconds = abs(seconds)
     if seconds < 2 * 3600:
@@ -168,13 +148,13 @@ def _span(seconds: float) -> str:
     return f"{round(seconds / 86400)} days"
 
 
-def clock_deviation_reason(offset: float) -> str:
-    """The failure reason for a signed request refused with HTTP 403 while
-    the appliance's clock is off. The request carries the time it was
-    signed at, and three appliances refused it this way until a power
-    cycle had set their clock again (#105)."""
+def clock_deviation_reason(ahead: float) -> str:
+    """The failure reason for a signed request still refused with HTTP 403
+    after it was signed with the appliance's own time, whose clock runs
+    ahead. Three appliances refused it this way until a power cycle had set
+    their clock again (#105)."""
     return (
-        f"its clock is {_span(offset)} {'ahead of' if offset > 0 else 'behind'} "
+        f"its clock is {_span(ahead)} ahead of "
         "Home Assistant's, which is the likely reason it refused the signed "
         "request (HTTP 403). Switch the appliance off at the mains for a "
         "minute and give it a few minutes to set its clock"
@@ -208,12 +188,15 @@ async def enroll_device(
             try:
                 devices = await client.get_devices()
             except Exception as err:
-                if getattr(err, "status_code", None) == 403:
-                    offset = await appliance_clock_offset(session, host_ip)
-                    if offset is not None and abs(offset) >= CLOCK_DEVIATION_SECONDS:
-                        reason = clock_deviation_reason(offset)
-                        _LOGGER.warning("[%s @ %s] signed verify failed: %s", fab, host_ip, reason)
-                        return FailedDevice(fab=fab, reason=reason)
+                ahead = client.clock_reading
+                if (
+                    getattr(err, "status_code", None) == 403
+                    and ahead is not None
+                    and ahead >= CLOCK_DEVIATION_SECONDS
+                ):
+                    reason = clock_deviation_reason(ahead)
+                    _LOGGER.warning("[%s @ %s] signed verify failed: %s", fab, host_ip, reason)
+                    return FailedDevice(fab=fab, reason=reason)
                 _LOGGER.warning(
                     "[%s @ %s] signed verify failed — key wrong, device offline, "
                     "or not cloud-paired: %s",
@@ -278,6 +261,7 @@ async def enroll_device(
                     )
             except Exception as err:
                 _LOGGER.warning("[%s] SuperVision PUT raised: %s", fab, err)
+            clock_offset = client.clock_offset
     except Exception as err:
         _LOGGER.warning("[%s @ %s] enrollment dance failed: %s", fab, host_ip, err)
         return FailedDevice(
@@ -300,6 +284,7 @@ async def enroll_device(
                 callback_url=callback,
                 group_id_hex=group_id_hex,
                 group_key_hex=group_key_hex,
+                clock_offset=clock_offset,
             )
         except Exception as err:
             _LOGGER.warning("[%s] subscription POST for %s failed: %s", fab, res, err)

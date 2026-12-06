@@ -616,6 +616,16 @@ class MieleLanClient:
     def host(self) -> str:
         return self._client.host
 
+    @property
+    def clock_offset(self) -> float:
+        """Seconds the Date of a signed request is set ahead (see MieleTransport)."""
+        return self._client.clock_offset
+
+    @property
+    def clock_reading(self) -> float | None:
+        """Seconds the appliance's clock was last read ahead, if it was read."""
+        return self._client.clock_reading
+
     async def request(
         self,
         method: str,
