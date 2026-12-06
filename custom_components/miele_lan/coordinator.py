@@ -39,6 +39,7 @@ from .api import ActionRejectedError, MieleLanClient
 from .const import (
     DOMAIN,
     DISHWASHER_FAMILY,
+    DOP1_DISHWASHER_TYPES,
     DOP1_POWER_FAMILY,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
@@ -68,7 +69,6 @@ from .dop2 import (
     parse_program_list,
 )
 from .enrollment import EnrolledDevice
-from .extended_state import G6992_LAYOUT_MODELS
 from .polling import POLL_FALLBACK_INTERVAL, PUSH_STALE_AFTER, decide_poll_interval
 from .push_listener import PushEvent
 from .state_debug_log import render_state_for_log
@@ -113,6 +113,22 @@ _LAUNDRY_PROGRAM_SELECT_TYPES = (
 def model_name(ident: dict[str, Any]) -> str:
     """Upper-case TechType of the appliance without whitespace, "" when unknown."""
     return "".join(str(ident.get("tech_type") or "").upper().split())
+
+
+def appliance_type(ident: dict[str, Any]) -> MieleAppliance:
+    """MieleAppliance from /Ident's DeviceType, an int or a digit string."""
+    raw = ident.get("device_type")
+    if isinstance(raw, int):
+        try:
+            return MieleAppliance(raw)
+        except ValueError:
+            return MieleAppliance.UNKNOWN
+    if isinstance(raw, str) and raw.isdigit():
+        try:
+            return MieleAppliance(int(raw))
+        except ValueError:
+            return MieleAppliance.UNKNOWN
+    return MieleAppliance.UNKNOWN
 
 
 def _describe_update_error(err: Exception) -> str:
@@ -237,19 +253,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         Sources, in order: cached value from ident, raw `DeviceType` string,
         or UNKNOWN as fallback. Stable across refreshes once ident loads.
         """
-        ident = self._data.ident or {}
-        raw = ident.get("device_type")
-        if isinstance(raw, int):
-            try:
-                return MieleAppliance(raw)
-            except ValueError:
-                return MieleAppliance.UNKNOWN
-        if isinstance(raw, str) and raw.isdigit():
-            try:
-                return MieleAppliance(int(raw))
-            except ValueError:
-                return MieleAppliance.UNKNOWN
-        return MieleAppliance.UNKNOWN
+        return appliance_type(self._data.ident or {})
 
     @property
     def protocol_version(self) -> int | None:
@@ -290,16 +294,15 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
 
     @property
     def dishwasher_consumption_supported(self) -> bool:
-        """Whether this model has a verified energy/water ExtendedState layout.
+        """Whether this dishwasher sends the energy/water ExtendedState layout.
 
-        Only G6992 has been captured, see `G6992_LAYOUT_MODELS`. Other
-        dishwashers can use a different payload, so do not enable this for
-        unverified models.
+        The Miele app reads one layout for every household and
+        semi-professional dishwasher on the old protocol (ProtocolVersion 2).
+        Dishwashers on DOP2 are read through 2/1585 instead.
         """
-        model = model_name(self._data.ident)
         return (
-            self.device_type is MieleAppliance.DISHWASHER
-            and model in G6992_LAYOUT_MODELS
+            self.device_type in DOP1_DISHWASHER_TYPES
+            and self.protocol_version == 2
         )
 
     @property

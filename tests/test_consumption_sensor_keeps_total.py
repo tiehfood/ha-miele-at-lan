@@ -23,7 +23,7 @@ def make_entities(new_coordinator):
         coord = new_coordinator(
             SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
             entry=fake_entry(),
-            ident={"tech_type": "G6992", "device_type": MieleAppliance.DISHWASHER},
+            ident={"tech_type": "G6992", "device_type": MieleAppliance.DISHWASHER, "protocol_version": 2},
             state={"Status": 5, "ExtendedState": RUNNING},
             publish=True,
             register="dish",

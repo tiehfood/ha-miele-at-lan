@@ -424,6 +424,13 @@ DISHWASHER_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.DISHWASHER_PROFESSIONAL,
 )
 
+# Dishwashers whose ExtendedState on the old protocol carries the cycle's
+# energy and water (the app's DeviceState_Redesign layout, extended_state.py).
+DOP1_DISHWASHER_TYPES: tuple[MieleAppliance, ...] = (
+    MieleAppliance.DISHWASHER,
+    MieleAppliance.DISHWASHER_SEMI_PROFESSIONAL,
+)
+
 # Cycle devices = devices that run a "program" with phases, remaining time, etc.
 CYCLE_FAMILY: tuple[MieleAppliance, ...] = (
     *OVEN_FAMILY, *LAUNDRY_FAMILY, *DISHWASHER_FAMILY,

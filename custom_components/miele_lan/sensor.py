@@ -35,15 +35,14 @@ from . import MieleLanConfigEntry
 from . import enums
 from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
-    G6992_LAYOUT_MODELS,
     hob_zone_count,
     is_dop1_hood_extended_state,
+    parse_dop1_dishwasher_energy_kwh,
+    parse_dop1_dishwasher_water_litres,
     parse_dop1_hood_charcoal_filter_percent,
     parse_dop1_hood_grease_filter_percent,
     parse_dop1_washer_energy_kwh,
     parse_dop1_washer_water_litres,
-    parse_g6992_energy_kwh,
-    parse_g6992_water_litres,
     parse_h6800bmx_cavity_temperature,
     parse_h6800bmx_core_temperature,
     parse_hob_extended_state,
@@ -53,6 +52,7 @@ from .const import (
     COOLING_FAMILY,
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
+    DOP1_DISHWASHER_TYPES,
     DRYER_TYPES,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
@@ -73,7 +73,7 @@ from .const import (
     parse_minutes_field as _minutes,
     remote_enable_slot,
 )
-from .coordinator import MieleLanCoordinator, MieleLanData, model_name
+from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
 from .program_names import program_id_table
 
@@ -333,20 +333,20 @@ def _progress_percent(state: dict[str, Any]) -> int | None:
 def _energy_consumption(data: MieleLanData) -> float | None:
     """Cycle energy in kWh from the appliance's ExtendedState layout.
 
-    The sensor only exists for a G6992 dishwasher or a washing machine on the
-    old protocol, see the two consumption gates on the coordinator.
+    The sensor only exists for a dishwasher or a washing machine on the old
+    protocol, see the two consumption gates on the coordinator.
     """
     extended = data.state.get("ExtendedState")
-    if model_name(data.ident) in G6992_LAYOUT_MODELS:
-        return parse_g6992_energy_kwh(extended)
+    if appliance_type(data.ident) in DOP1_DISHWASHER_TYPES:
+        return parse_dop1_dishwasher_energy_kwh(extended)
     return parse_dop1_washer_energy_kwh(extended)
 
 
 def _water_consumption(data: MieleLanData) -> float | None:
     """Cycle water in litres, picked like `_energy_consumption`."""
     extended = data.state.get("ExtendedState")
-    if model_name(data.ident) in G6992_LAYOUT_MODELS:
-        return parse_g6992_water_litres(extended)
+    if appliance_type(data.ident) in DOP1_DISHWASHER_TYPES:
+        return parse_dop1_dishwasher_water_litres(extended)
     return parse_dop1_washer_water_litres(extended)
 
 
@@ -698,15 +698,15 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
     ),
     # Cycle energy and water consumption from the ExtendedState of a washer or
     # a dishwasher. Gated (see washer_consumption_supported and
-    # dishwasher_consumption_supported): washing machines on the old protocol
-    # and the G6992. Not status-gated on purpose: while the machine is
+    # dishwasher_consumption_supported): washing machines and dishwashers on
+    # the old protocol. Not status-gated on purpose: while the machine is
     # on, the firmware keeps the finished cycle's totals until the next
     # programme is selected, which is what a total_increasing sensor needs (a
     # drop to a smaller value on the next cycle is read as a reset). Once the
     # machine is switched off the blob is empty, MieleLanConsumptionSensor
     # then keeps the last total so the Energy dashboard sees no unknown state.
     MieleLanSensorDef(
-        types=(MieleAppliance.WASHING_MACHINE, MieleAppliance.DISHWASHER),
+        types=(MieleAppliance.WASHING_MACHINE, *DOP1_DISHWASHER_TYPES),
         description=MieleLanSensorDescription(
             key="energy_consumption",
             translation_key="energy_consumption",
@@ -714,7 +714,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
             required_state_key="ExtendedState",
-            value_fn=lambda s: None,  # replaced by data_value_fn, which picks the model layout
+            value_fn=lambda s: None,  # replaced by data_value_fn, which picks the layout
             data_value_fn=_energy_consumption,
         ),
         supported_fn=lambda coord: (
@@ -722,7 +722,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
         ),
     ),
     MieleLanSensorDef(
-        types=(MieleAppliance.WASHING_MACHINE, MieleAppliance.DISHWASHER),
+        types=(MieleAppliance.WASHING_MACHINE, *DOP1_DISHWASHER_TYPES),
         description=MieleLanSensorDescription(
             key="water_consumption",
             translation_key="water_consumption",
@@ -730,7 +730,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             native_unit_of_measurement=UnitOfVolume.LITERS,
             state_class=SensorStateClass.TOTAL_INCREASING,
             required_state_key="ExtendedState",
-            value_fn=lambda s: None,  # replaced by data_value_fn, which picks the model layout
+            value_fn=lambda s: None,  # replaced by data_value_fn, which picks the layout
             data_value_fn=_water_consumption,
         ),
         supported_fn=lambda coord: (

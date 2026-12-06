@@ -353,51 +353,53 @@ def parse_dop1_hood_charcoal_filter_percent(hex_str: str | None) -> int | None:
     return _dop1_hood_filter_percent(hex_str, DOP1_HOOD_CHARCOAL_FILTER_OFFSET)
 
 
-# Observed on a G6992 dishwasher (EK039W, firmware 02.72, protocol 2) through
-# a Quick PowerWash and an Automatic cycle, 2026-11-03. The blob is 24 bytes
-# while the machine is on and empty once it is switched off. Energy is a u8
-# in tenths of a kWh at byte 16 and water is a big-endian u16 in tenths of a
-# litre at bytes 17-18. Both were compared with the Miele app during the
-# cycles (water 3.7, 5.3 and 10.7 l, energy 0.4 and 0.5 kWh). They reset to
-# zero when a new programme starts and keep the finished cycle's totals
-# until then. Keep the exact length restriction until other dishwashers have
-# been captured and verified.
-G6992_LAYOUT_MODELS = frozenset({"G6992"})
-G6992_EXTENDED_STATE_LENGTH = 24
-G6992_ENERGY_OFFSET = 16
-G6992_WATER_OFFSET = 17
+# The Miele app reads one 24 byte DeviceState_Redesign layout for every
+# dishwasher on the old protocol (ProtocolVersion 2): a big-endian u16
+# appliance type of 7 or 8 at bytes 0-1, then energy in tenths of a kWh at
+# bytes 15-16 and water in tenths of a litre at bytes 17-18, both big-endian
+# u16. Checked on a G6992 (EK039W, firmware 02.72) through a Quick PowerWash
+# and an Automatic cycle, 2026-11-03: water matched the app at 3.7, 5.3 and
+# 10.7 l, energy at 0.4 and 0.5 kWh. The counters reset when a new programme
+# starts and keep the finished cycle's totals until then; the blob is empty
+# once the machine is switched off. The older 53 byte dishwasher DeviceState
+# shares the same object id with a different layout, so only the exact
+# length is accepted.
+DOP1_DISHWASHER_EXTENDED_STATE_LENGTH = 24
+DOP1_DISHWASHER_APPLIANCE_TYPES = frozenset({7, 8})
+DOP1_DISHWASHER_ENERGY_OFFSET = 15
+DOP1_DISHWASHER_WATER_OFFSET = 17
 
 
-def _g6992_payload(hex_str: str | None) -> bytes | None:
+def _dop1_dishwasher_u16(hex_str: str | None, offset: int) -> int | None:
     if not isinstance(hex_str, str):
         return None
     try:
         payload = bytes.fromhex(hex_str)
     except ValueError:
         return None
-    return payload if len(payload) == G6992_EXTENDED_STATE_LENGTH else None
-
-
-def parse_g6992_energy_kwh(hex_str: str | None) -> float | None:
-    """Read the G6992 energy counter (byte 16, tenths of a kWh).
-
-    The caller must gate this device-specific layout by model.
-    """
-    payload = _g6992_payload(hex_str)
-    return None if payload is None else payload[G6992_ENERGY_OFFSET] / 10
-
-
-def parse_g6992_water_litres(hex_str: str | None) -> float | None:
-    """Read the G6992 water counter (bytes 17-18, tenths of a litre).
-
-    The caller must gate this device-specific layout by model.
-    """
-    payload = _g6992_payload(hex_str)
-    if payload is None:
+    if len(payload) != DOP1_DISHWASHER_EXTENDED_STATE_LENGTH:
         return None
-    return int.from_bytes(
-        payload[G6992_WATER_OFFSET:G6992_WATER_OFFSET + 2], "big"
-    ) / 10
+    if int.from_bytes(payload[:2], "big") not in DOP1_DISHWASHER_APPLIANCE_TYPES:
+        return None
+    return int.from_bytes(payload[offset:offset + 2], "big")
+
+
+def parse_dop1_dishwasher_energy_kwh(hex_str: str | None) -> float | None:
+    """Read the cycle energy (bytes 15-16, tenths of a kWh).
+
+    The caller must gate this layout by appliance type and protocol.
+    """
+    value = _dop1_dishwasher_u16(hex_str, DOP1_DISHWASHER_ENERGY_OFFSET)
+    return None if value is None else value / 10
+
+
+def parse_dop1_dishwasher_water_litres(hex_str: str | None) -> float | None:
+    """Read the cycle water (bytes 17-18, tenths of a litre).
+
+    The caller must gate this layout by appliance type and protocol.
+    """
+    value = _dop1_dishwasher_u16(hex_str, DOP1_DISHWASHER_WATER_OFFSET)
+    return None if value is None else value / 10
 
 
 # Observed on a H6800BMX oven (XKM3100W, firmware 02.72) heating to 30 C and

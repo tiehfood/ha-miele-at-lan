@@ -276,6 +276,10 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         MieleAppliance.DISHWASHER, 2, model="G6992",
         ExtendedState=_sample("g6992_dishwasher.json", "Automatic, 0.4 kWh and 3.8 l"),
     ),
+    "model.g6865_dishwasher": scenario(
+        MieleAppliance.DISHWASHER, 2, model="G6865",
+        ExtendedState=_sample("g6992_dishwasher.json", "Automatic, 0.4 kWh and 3.8 l"),
+    ),
     # Device type 13 as the captures' ExtendedState header (0x0D) says;
     # ProgramIDs 4 and 2 are the ones the oven reported for Fan plus and
     # Auto roast (test_oven_program_id.py).
