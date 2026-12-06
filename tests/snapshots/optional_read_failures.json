@@ -180,6 +180,11 @@
     {"first_at": 1200, "last_at": 1200, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /WLAN/"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]},
     {"first_at": 1210, "last_at": 1260, "polls": 6, "requests": ["GET /Devices/000000000001/State"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]}
   ],
+  "dishwasher_notifications_answered_then_404": [
+    {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]},
+    {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["notifications (empty)", "wlan"]},
+    {"first_at": 20, "last_at": 100, "polls": 9, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["notifications (empty)", "wlan"]}
+  ],
   "dishwasher_notifications_asleep_until_answer": [
     {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]},
     {"first_at": 10, "last_at": 10, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]},
@@ -253,6 +258,28 @@
     {"first_at": 20, "last_at": 50, "polls": 4, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "notifications (empty)", "wlan"]},
     {"first_at": 60, "last_at": 70, "polls": 2, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "door_state", "notifications (empty)", "wlan"]},
     {"first_at": 80, "last_at": 150, "polls": 8, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/131?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "door_state", "notifications (empty)", "wlan"]}
+  ],
+  "dryer_options_404": [
+    {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 60, "present": ["wlan"]},
+    {"first_at": 60, "last_at": 60, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 60, "present": ["device_context", "door_state", "program_list", "wlan"]},
+    {"first_at": 120, "last_at": 250, "polls": 14, "requests": ["GET /Devices/000000000001/State"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "wlan"]}
+  ],
+  "dryer_options_answered_then_404": [
+    {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 60, "present": ["wlan"]},
+    {"first_at": 60, "last_at": 60, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 60, "present": ["device_context", "door_state", "program_list", "dryer_options", "wlan"]},
+    {"first_at": 120, "last_at": 120, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "wlan"]},
+    {"first_at": 130, "last_at": 250, "polls": 13, "requests": ["GET /Devices/000000000001/State"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "wlan"]}
+  ],
+  "dryer_options_misses_after_answer": [
+    {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 60, "present": ["wlan"]},
+    {"first_at": 60, "last_at": 60, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 60, "present": ["device_context", "door_state", "program_list", "dryer_options", "wlan"]},
+    {"first_at": 120, "last_at": 250, "polls": 14, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "dryer_options", "wlan"]}
+  ],
+  "dryer_options_misses_before_answer": [
+    {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 60, "present": ["wlan"]},
+    {"first_at": 60, "last_at": 60, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/119", "GET /Devices/000000000001/DOP2/2/1585?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1584?idx1=0&idx2=0", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 60, "present": ["device_context", "door_state", "program_list", "wlan"]},
+    {"first_at": 120, "last_at": 130, "polls": 2, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/DOP2/2/1574?idx1=0&idx2=0"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "wlan"]},
+    {"first_at": 140, "last_at": 250, "polls": 12, "requests": ["GET /Devices/000000000001/State"], "sleeps": [], "next_poll_in": 10, "present": ["device_context", "program_list", "wlan"]}
   ],
   "hood_grease_404": [
     {"first_at": 0, "last_at": 0, "polls": 1, "requests": ["GET /Devices/000000000001/State", "GET /Devices/000000000001/Ident", "GET /WLAN/"], "sleeps": [], "next_poll_in": 10, "present": ["wlan"]},

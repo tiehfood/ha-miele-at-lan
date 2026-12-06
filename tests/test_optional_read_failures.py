@@ -3,7 +3,7 @@
 tests/test_request_trace.py pins the requests while every leaf answers. This
 module pins what the coordinator does when the periodic optional reads do
 not: /WLAN/, DOP2 2/119, 2/1585 with the dishwasher's quick read, 2/1584,
-2/131 and the hood's Dop1 filter grades. Each scenario scripts the
+2/1574, 2/131 and the hood's Dop1 filter grades. Each scenario scripts the
 appliance's answers (403, 404, 500 with and without a body, timeouts,
 refused connections, a refused wake) and records for every poll:
   * every request on the wire as method and path, the wake PUT /State and the
@@ -12,8 +12,8 @@ refused connections, a refused wake) and records for every poll:
   * every asyncio.sleep the poll awaited, in seconds;
   * the interval the poll chose for the next one;
   * which data targets are present afterwards: device_context, door_state,
-    program_list, notifications ("notifications (empty)" when none is
-    active), the dop2 keys hours_of_operation, grease_filter_grade and
+    program_list, dryer_options, notifications ("notifications (empty)" when
+    none is active), the dop2 keys hours_of_operation, grease_filter_grade and
     charcoal_filter_grade, and wlan.
 
 A real MieleLanCoordinator drives a real MieleLanClient whose aiohttp session
@@ -77,6 +77,7 @@ WAKE = f"PUT {DEVICE}/State"
 HOURS = f"GET {DEVICE}/DOP2/2/119"
 CONTEXT = f"GET {DEVICE}/DOP2/2/1585?idx1=0&idx2=0"
 PROGRAMS = f"GET {DEVICE}/DOP2/2/1584?idx1=0&idx2=0"
+DRYER_OPTIONS = f"GET {DEVICE}/DOP2/2/1574?idx1=0&idx2=0"
 NOTIFICATIONS = f"GET {DEVICE}/DOP2/2/131?idx1=0&idx2=0"
 GREASE = f"POST {DEVICE}/DOP/ setting {PF_DA_FETTFILTER_GRENZE_AKTUELL}"
 CHARCOAL = f"POST {DEVICE}/DOP/ setting {PF_DA_KOHLEFILTER_GRENZE_AKTUELL}"
@@ -98,6 +99,11 @@ WAKE_REJECTED = (200, b'[{"Failure":{"DeviceAction":null}}]')
 G7655_CONTEXT = (200, fixture_bytes("g7655_dop2_1585.hex"))
 G7655_PROGRAMS = (200, fixture_bytes("g7655_dop2_1584.hex"))
 WCI660_CONTEXT = (200, fixture_bytes("wci660_dop2_1585_running.hex"))
+TEL785WP_CONTEXT = (200, fixture_bytes("tel785wp_dop2_1585.hex"))
+TWH780WP_PROGRAMS = (200, fixture_bytes("twh780wp_dop2_1584.hex"))
+TWH780WP_OPTIONS = (200, fixture_bytes("twh780wp_dop2_1574_cottons_hand_iron.hex"))
+NOT_OPTIONS = (200, b"\x00\x04\x00\x02")
+ERROR_500 = (500, b'{"Error": 20660}')
 HOURS_OK = (200, WCR890_BEFORE)
 
 
@@ -144,13 +150,36 @@ APPLIANCES: dict[str, tuple[MieleAppliance, int, str]] = {
     "oven": (MieleAppliance.OVEN, 4, ""),
     "hood": (MieleAppliance.HOOD, 2, ""),
     "dish_warmer": (MieleAppliance.DISH_WARMER, 2, ""),
+    "tumble_dryer": (MieleAppliance.TUMBLE_DRYER, 4, "TWH780WP"),
 }
+
+# Network module named in /Ident, only for the appliances that need one.
+XKM: dict[str, str] = {"tumble_dryer": "EK057S"}
 
 DISHWASHER_OK: dict[str, Script] = {
     CONTEXT: G7655_CONTEXT,
     PROGRAMS: G7655_PROGRAMS,
     NOTIFICATIONS: (200, G7655_EMPTY),
 }
+
+
+def _dryer(options: Script) -> dict[str, Any]:
+    """A dryer switched on (Status 2) and then with a programme chosen
+    (Status 3) whose drying step changes on every poll, so 2/1574 has a
+    trigger on each one. 2/1585 answers from the first DOP2 poll on."""
+    return {
+        "appliance": "tumble_dryer",
+        "answers": {
+            CONTEXT: TEL785WP_CONTEXT,
+            PROGRAMS: TWH780WP_PROGRAMS,
+            DRYER_OPTIONS: options,
+        },
+        "state": lambda poll: {
+            "Status": 2 if poll < 2 else 3, "ProgramID": 1, "DryingStep": poll,
+        },
+        "span": 250,
+    }
+
 
 SCENARIOS: dict[str, dict[str, Any]] = {
     "oven_hours_403": {"appliance": "oven", "answers": {HOURS: (403, b"")}},
@@ -255,6 +284,19 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         },
         "span": 1900,
     },
+    "dishwasher_notifications_answered_then_404": {
+        "appliance": "dishwasher",
+        "answers": {CONTEXT: NOT_FOUND, NOTIFICATIONS: _in_turn((200, G7655_EMPTY), NOT_FOUND)},
+        "span": 100,
+    },
+    "dryer_options_404": _dryer(NOT_FOUND),
+    "dryer_options_misses_before_answer": _dryer(
+        _in_turn(TIMEOUT, EMPTY_500, ERROR_500, NOT_OPTIONS, TWH780WP_OPTIONS)
+    ),
+    "dryer_options_misses_after_answer": _dryer(
+        _in_turn(TWH780WP_OPTIONS, TIMEOUT, EMPTY_500, ERROR_500, NOT_OPTIONS)
+    ),
+    "dryer_options_answered_then_404": _dryer(_in_turn(TWH780WP_OPTIONS, NOT_FOUND)),
     "hood_grease_404": {"appliance": "hood", "answers": {GREASE: NOT_FOUND}, "span": 3700},
     "hood_no_grades": {
         "appliance": "hood",
@@ -312,6 +354,8 @@ def _responder(scenario: dict[str, Any], poll: list[int]):
         "ProtocolVersion": protocol_version,
         "DeviceIdentLabel": {"TechType": tech_type, "FabNumber": FAB},
     }
+    if scenario["appliance"] in XKM:
+        ident["XKMIdentLabel"] = {"TechType": XKM[scenario["appliance"]]}
     state = scenario.get("state", lambda poll: RUNNING)
     answers: dict[str, Script] = {
         STATE: lambda poll, nth: (200, json.dumps(state(poll)).encode()),
@@ -342,6 +386,7 @@ def _present(data: MieleLanData) -> list[str]:
             ("device_context", data.device_context),
             ("door_state", data.door_state),
             ("program_list", data.program_list),
+            ("dryer_options", data.dryer_options),
         )
         if value not in (None, {})
     ]
