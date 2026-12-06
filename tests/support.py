@@ -177,6 +177,8 @@ def new_hass(config_dir: Path | str) -> HomeAssistant:
         registry.entities = er.EntityRegistryItems()
     registry._entities_data = registry.entities.data
     registry.deleted_entities = {}
+    if hasattr(er, "EntityRegistrySettings"):  # newer releases load these too
+        registry.settings = er.EntityRegistrySettings()
     return hass
 
 
