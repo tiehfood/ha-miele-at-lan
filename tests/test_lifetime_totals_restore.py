@@ -3,7 +3,8 @@
 A washer or dryer is not woken for DOP2 2/1585 (#65), so one asleep at HA
 start delivers no device context until its next programme. The totals the
 entity registry already knows are created at setup and show their last value
-until then, so the Energy dashboard keeps them.
+until then, so the Energy dashboard keeps them. The energy and water forecasts
+get the same, but drop their restored value once the first context arrives.
 """
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -26,7 +27,7 @@ LIFETIME_WATER = f"{FAB}_lifetime_water"
 def setup(new_coordinator):
     built = []
 
-    async def run(device_type=MieleAppliance.WASHING_MACHINE, registered=()):
+    async def run(device_type=MieleAppliance.WASHING_MACHINE, registered=(), device_context=None):
         client = SimpleNamespace(wake=AsyncMock(return_value={}), route=FAB)
         unloads = []
         entry = fake_entry("e", unloads)
@@ -35,7 +36,7 @@ def setup(new_coordinator):
             entry=entry,
             ident={"device_type": int(device_type)},
             state={"Status": 1},
-            device_context={},
+            device_context=device_context or {},
             publish=True,
             register=FAB,
         )
@@ -157,8 +158,110 @@ async def test_other_late_entities_are_not_created_from_the_registry(setup, devi
         d.description.key for d in sensor_mod.DEVICE_CONTEXT_SENSORS
         if d.description.key not in sensor_mod.LIFETIME_TOTALS
     ]
+    others.remove("energy_forecast")
+    others.remove("water_forecast")
     others += [d.description.key for d in sensor_mod.DOP2_SENSORS]
     others.append("notification")
     _, batches = await setup(device_type, registered=others)
     created = {e.unique_id for e in batches[0]}
     assert not created & {f"{FAB}_{key}" for key in others}
+
+
+WCI660 = fixture_bytes("wci660_dop2_1585_running.hex")  # energy 40 %, water 30 %
+ENERGY_FORECAST = f"{FAB}_energy_forecast"
+WATER_FORECAST = f"{FAB}_water_forecast"
+FORECASTS = ("energy_forecast", "water_forecast")
+
+
+@pytest.mark.asyncio
+async def test_registered_forecasts_restore_until_the_first_context(
+    setup, monkeypatch, skip_entity_plumbing
+) -> None:
+    coord, batches = await setup(registered=FORECASTS)
+    initial = {e.unique_id: e for e in batches[0]}
+    energy, water = initial[ENERGY_FORECAST], initial[WATER_FORECAST]
+    assert isinstance(energy, sensor_mod.MieleLanForecastSensor)
+    assert isinstance(water, sensor_mod.MieleLanForecastSensor)
+
+    _restore(monkeypatch, energy, 40)
+    _restore(monkeypatch, water, 20)
+    await energy.async_added_to_hass()
+    await water.async_added_to_hass()
+    assert coord.data.device_context == {}
+    assert (energy.native_value, water.native_value) == (40, 20)
+
+    coord._data.device_context = parse_global_device_context(WCI660)
+    coord.async_update_listeners()
+    assert (energy.native_value, water.native_value) == (40, 30)
+    by_id = _by_id(batches)
+    assert by_id[ENERGY_FORECAST] == [energy]
+    assert by_id[WATER_FORECAST] == [water]
+
+    coord._data.device_context = {}
+    assert (energy.native_value, water.native_value) == (None, None)
+    coord.client.wake.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_mask_0_context_drops_the_restored_forecast(
+    setup, monkeypatch, skip_entity_plumbing
+) -> None:
+    coord, batches = await setup(registered=FORECASTS)
+    [energy] = [e for e in batches[0] if e.unique_id == ENERGY_FORECAST]
+    _restore(monkeypatch, energy, 40)
+    await energy.async_added_to_hass()
+    assert energy.native_value == 40
+
+    coord._data.device_context = parse_global_device_context(WEJ885)
+    coord.async_update_listeners()
+    assert energy.native_value is None
+    coord._data.device_context = {}
+    assert energy.native_value is None
+
+
+@pytest.mark.asyncio
+async def test_a_restored_non_number_forecast_is_ignored(
+    setup, monkeypatch, skip_entity_plumbing
+) -> None:
+    _, batches = await setup(registered=FORECASTS)
+    [energy] = [e for e in batches[0] if e.unique_id == ENERGY_FORECAST]
+    _restore(monkeypatch, energy, "unknown")
+    await energy.async_added_to_hass()
+    assert energy.native_value is None
+
+
+@pytest.mark.asyncio
+async def test_registered_forecasts_with_a_context_at_setup_show_it_once(setup) -> None:
+    _, batches = await setup(
+        registered=FORECASTS, device_context=parse_global_device_context(WCI660)
+    )
+    by_id = _by_id(batches)
+    [energy], [water] = by_id[ENERGY_FORECAST], by_id[WATER_FORECAST]
+    assert energy in batches[0] and water in batches[0]
+    assert (energy.native_value, water.native_value) == (40, 30)
+
+
+@pytest.mark.asyncio
+async def test_unregistered_forecasts_appear_late_as_forecast_sensors(setup) -> None:
+    coord, batches = await setup()
+    assert ENERGY_FORECAST not in _by_id(batches)
+
+    coord._data.device_context = parse_global_device_context(WCI660)
+    coord.async_update_listeners()
+    [energy] = _by_id(batches)[ENERGY_FORECAST]
+    assert energy not in batches[0]
+    assert isinstance(energy, sensor_mod.MieleLanForecastSensor)
+    assert energy.native_value == 40
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("device_type", "registered", "expected"), [
+    (MieleAppliance.TUMBLE_DRYER, FORECASTS, {ENERGY_FORECAST}),
+    (MieleAppliance.DISHWASHER, ("energy_forecast",), {ENERGY_FORECAST}),
+], ids=["dryer", "dishwasher"])
+async def test_registered_forecasts_follow_the_appliance_type(
+    setup, device_type, registered, expected
+) -> None:
+    _, batches = await setup(device_type, registered=registered)
+    created = {e.unique_id for e in batches[0]}
+    assert created & {ENERGY_FORECAST, WATER_FORECAST} == expected

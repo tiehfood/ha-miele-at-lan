@@ -1240,6 +1240,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
 
 
 LIFETIME_TOTALS = ("lifetime_energy", "lifetime_water")
+FORECASTS = ("energy_forecast", "water_forecast")
 
 
 # WLAN connection info — surfaced from the device's `/WLAN/` endpoint.
@@ -1386,7 +1387,7 @@ async def async_setup_entry(
             if dt in d.types:
                 entities.append(MieleLanWlanSensor(coord, d.description))
         created: set[str] = set()
-        entities.extend(_registered_lifetime_totals(hass, coord, created))
+        entities.extend(_registered_device_context(hass, coord, created))
         entities.extend(_registered_dishwasher_consumption(hass, coord, created))
         entities.extend(_new_late_entities(coord, created))
         entry.async_on_unload(
@@ -1399,27 +1400,37 @@ async def async_setup_entry(
     async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
 
 
-def _registered_lifetime_totals(
+def _registered_device_context(
     hass: HomeAssistant, coord: MieleLanCoordinator, created: set[str]
 ) -> list[SensorEntity]:
-    """Lifetime totals the registry already knows, created before their data.
+    """Lifetime totals and forecasts the registry already knows, created before their data.
 
     A washer or dryer asleep at HA start delivers no 2/1585 until its next
     programme (#65), so without this the totals would be missing from the
-    Energy dashboard until then.
+    Energy dashboard and the forecasts shown as no longer provided until then.
     """
     registry = er.async_get(hass)
     entities: list[SensorEntity] = []
     for d in DEVICE_CONTEXT_SENSORS:
         key = d.description.key
         if (
-            key in LIFETIME_TOTALS
+            key in (*LIFETIME_TOTALS, *FORECASTS)
             and coord.device_type in d.types
             and _is_registered(registry, coord, key)
         ):
             created.add(key)
-            entities.append(MieleLanLifetimeTotalSensor(coord, d.description))
+            entities.append(_device_context_entity(coord, d.description))
     return entities
+
+
+def _device_context_entity(
+    coord: MieleLanCoordinator, description: MieleLanDeviceContextSensorDescription
+) -> SensorEntity:
+    if description.key in LIFETIME_TOTALS:
+        return MieleLanLifetimeTotalSensor(coord, description)
+    if description.key in FORECASTS:
+        return MieleLanForecastSensor(coord, description)
+    return MieleLanDeviceContextSensor(coord, description)
 
 
 def _registered_dishwasher_consumption(
@@ -1498,10 +1509,7 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
         if d.description.create_when_valued and d.description.value_fn(coord.data.device_context) is None:
             continue
         created.add(d.description.key)
-        if d.description.key in LIFETIME_TOTALS:
-            entities.append(MieleLanLifetimeTotalSensor(coord, d.description))
-        else:
-            entities.append(MieleLanDeviceContextSensor(coord, d.description))
+        entities.append(_device_context_entity(coord, d.description))
     if coord.data.notifications is not None and "notification" not in created:
         created.add("notification")
         entities.append(MieleLanNotificationSensor(coord))
@@ -1814,6 +1822,38 @@ class MieleLanLifetimeTotalSensor(MieleLanDeviceContextSensor, RestoreSensor):
         if value is not None:
             self._last_value = value
         return self._last_value
+
+
+class MieleLanForecastSensor(MieleLanDeviceContextSensor, RestoreSensor):
+    """Energy or water forecast that shows its last value after a restart.
+
+    The forecast describes the selected programme, so the restored value
+    shows only until the first device context of this run; from then on the
+    sensor shows what 2/1585 says, None included. A latch before that first
+    context leaves the restored value showing.
+    """
+
+    def __init__(
+        self,
+        coordinator: MieleLanCoordinator,
+        description: MieleLanDeviceContextSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, description)
+        self._restored: int | float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, (int, float)):
+            self._restored = last.native_value
+
+    @property
+    def native_value(self) -> Any:
+        if self._restored is not None:
+            if not self.coordinator.data.device_context:
+                return self._restored
+            self._restored = None
+        return super().native_value
 
 
 class MieleLanNotificationSensor(MieleLanEntity, SensorEntity):
