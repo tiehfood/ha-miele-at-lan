@@ -469,7 +469,8 @@ ProgramPhaseOven: dict[int, str] = {
     3329: 'heating_up_phase',
     3330: 'process_running',
     3334: 'process_finished',
-    3336: 'roasting',
+    3336: 'searing',
+    3337: 'roasting',
     65535: 'not_running',
 }
 
@@ -510,7 +511,7 @@ ProgramPhaseSteamOvenMicro: dict[int, str] = {
     7938: 'process_running',
     7939: 'waiting_for_start',
     7940: 'heating_up_phase',
-    7942: 'process_running',
+    7942: 'process_finished',
     65535: 'not_running',
 }
 
