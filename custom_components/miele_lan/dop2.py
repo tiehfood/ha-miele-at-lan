@@ -282,6 +282,25 @@ def parse_program_list(payload: bytes) -> list[int]:
     return [i for i in ids[:valid] if isinstance(i, int) and i > 0]
 
 
+def parse_supported_user_requests(payload: bytes) -> list[int]:
+    """GLOBAL_DeviceContext field 9 SupportedUserRequests, in field order.
+
+    The user requests the appliance accepts right now, an AE16 zero padded
+    to a fixed length; the padding is dropped. Any unit is accepted, since
+    an oven answers the leaf under unit 1 and other appliances under unit 2.
+    Returns [] for anything that is not a 1585 read or has no field 9.
+    """
+    if len(payload) < 12:
+        return []
+    if struct.unpack_from(">H", payload, 4)[0] != 1585:
+        return []
+    root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
+    offered = root.get(9, (None, None))[1]
+    if not isinstance(offered, list):
+        return []
+    return [r for r in offered if isinstance(r, int) and r > 0]
+
+
 @dataclass(frozen=True)
 class DryerOptions:
     """What a dryer's selected programme allows and uses (DOP2 2/1574).

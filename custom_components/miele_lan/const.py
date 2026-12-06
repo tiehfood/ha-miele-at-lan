@@ -151,6 +151,10 @@ PROGRAM_LIST_LEAF = 1584
 # DOP2 leaf with what a dryer's selected programme allows and uses: its
 # drying steps and extras (see dop2.parse_dryer_options).
 PROGRAM_OPTIONS_LEAF = 1574
+# DOP2 GLOBAL_DeviceContext leaf. An H7264B oven answers it under unit 1
+# (#61); laundry and dishwashers use unit 2.
+DEVICE_CONTEXT_LEAF = 1585
+OVEN_DEVICE_CONTEXT_UNIT = 1
 
 # Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep a
 # TWH780WP reported for each (64 -> 0, 16 -> 2, 4 -> 4, 512 -> 7).
@@ -231,6 +235,10 @@ OPCODE_LIGHT_ON = 0x0D
 OPCODE_LIGHT_OFF = 0x0E
 OPCODE_SWITCH_ON = 0x10
 OPCODE_SWITCH_OFF = 0x13
+# The app's DetermineStopRequestHelper: a started oven that offers one of
+# these user requests in DeviceContext field 9 is stopped with the first one
+# it offers, in this order, instead of with STOP.
+GENTLE_STOP_REQUESTS: tuple[int, ...] = (55, 56, 57)
 
 # DOP2 leaf 2/1586 (GLOBAL_EnumApplianceState) — what the official Miele app
 # actually calls for its power toggle (SetApplianceStateAsync), not
