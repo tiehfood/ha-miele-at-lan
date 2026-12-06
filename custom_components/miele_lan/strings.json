@@ -3218,6 +3218,12 @@
       "charcoal_filter_grade": {
         "name": "Charcoal filter saturation"
       },
+      "grease_filter": {
+        "name": "Grease filter"
+      },
+      "charcoal_filter": {
+        "name": "Charcoal filter"
+      },
       "extractor_speed": {
         "name": "Extractor speed",
         "state": {

@@ -37,6 +37,9 @@ from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
     G6992_LAYOUT_MODELS,
     hob_zone_count,
+    is_dop1_hood_extended_state,
+    parse_dop1_hood_charcoal_filter_percent,
+    parse_dop1_hood_grease_filter_percent,
     parse_dop1_washer_energy_kwh,
     parse_dop1_washer_water_litres,
     parse_g6992_energy_kwh,
@@ -893,6 +896,35 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             value_fn=lambda s: s.get("VentilationStep"),
         ),
     ),
+    # Filter use against the hood's own operating-hour limit, from the
+    # ExtendedState of a hood on the old protocol. MieleLanHoodFilterSensor
+    # holds the last value while the hood sends no hood blob.
+    MieleLanSensorDef(
+        types=(MieleAppliance.HOOD,),
+        description=MieleLanSensorDescription(
+            key="grease_filter",
+            translation_key="grease_filter",
+            native_unit_of_measurement=PERCENTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            required_state_key="ExtendedState",
+            value_fn=lambda s: parse_dop1_hood_grease_filter_percent(s.get("ExtendedState")),
+        ),
+        supported_fn=lambda coord: coord.hood_dop1_supported,
+    ),
+    MieleLanSensorDef(
+        types=(MieleAppliance.HOOD,),
+        description=MieleLanSensorDescription(
+            key="charcoal_filter",
+            translation_key="charcoal_filter",
+            native_unit_of_measurement=PERCENTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            required_state_key="ExtendedState",
+            value_fn=lambda s: parse_dop1_hood_charcoal_filter_percent(s.get("ExtendedState")),
+        ),
+        supported_fn=lambda coord: coord.hood_dop1_supported,
+    ),
 )
 
 
@@ -1302,6 +1334,8 @@ async def async_setup_entry(
                 entities.append(MieleLanProgramRawSensor(coord, d.description))
             elif key in ("energy_consumption", "water_consumption"):
                 entities.append(MieleLanConsumptionSensor(coord, d.description))
+            elif key in ("grease_filter", "charcoal_filter"):
+                entities.append(MieleLanHoodFilterSensor(coord, d.description))
             elif key == "finish_time":
                 entities.append(MieleLanFinishTimeSensor(coord, d.description))
             else:
@@ -1426,6 +1460,35 @@ class MieleLanConsumptionSensor(MieleLanSensor, RestoreSensor):
         value = super().native_value
         if value is not None:
             self._last_value = value
+        return self._last_value
+
+
+class MieleLanHoodFilterSensor(MieleLanSensor, RestoreSensor):
+    """Hood filter use that holds while the hood sends no hood blob.
+
+    Only a hood blob decides the value, so a limit of 0 in it still turns the
+    sensor unknown. An empty or foreign ExtendedState keeps the last value,
+    also across a restart.
+    """
+
+    def __init__(
+        self, coordinator: MieleLanCoordinator, description: MieleLanSensorDescription
+    ) -> None:
+        super().__init__(coordinator, description)
+        self._last_value: int | float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, (int, float)):
+            self._last_value = last.native_value
+
+    @property
+    def native_value(self) -> Any:
+        data = self.coordinator.data
+        if not data or not is_dop1_hood_extended_state(data.state.get("ExtendedState")):
+            return self._last_value
+        self._last_value = super().native_value
         return self._last_value
 
 

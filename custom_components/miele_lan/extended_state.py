@@ -283,6 +283,11 @@ DOP1_HOOD_FEATURES_2_OFFSET = 37
 DOP1_HOOD_FEATURE_1_LIGHT_DIMMABLE = 1 << 4
 DOP1_HOOD_FEATURE_2_BOOSTER_2 = 1 << 7
 DOP1_HOOD_MAX_DIM_VALUE = 0xFFFF
+# Each filter is a pair of u16: the hood's limit in operating hours, then the
+# hours the filter has run. The app shows hours / limit as the saturation;
+# checked against it on two hoods (80 %/22 % for 40/50 and 40/180).
+DOP1_HOOD_GREASE_FILTER_OFFSET = 16
+DOP1_HOOD_CHARCOAL_FILTER_OFFSET = 20
 
 
 def _dop1_hood_u16(hex_str: str | None, offset: int) -> int | None:
@@ -317,6 +322,35 @@ def dop1_hood_has_booster_2(hex_str: str | None) -> bool:
     """Whether the hood reports a second booster level (fan level 5)."""
     features = _dop1_hood_u16(hex_str, DOP1_HOOD_FEATURES_2_OFFSET)
     return bool(features and features & DOP1_HOOD_FEATURE_2_BOOSTER_2)
+
+
+def is_dop1_hood_extended_state(hex_str: str | None) -> bool:
+    """Whether the blob has the hood layout (type 18 header, long enough)."""
+    return _dop1_hood_u16(hex_str, 0) is not None
+
+
+def _dop1_hood_filter_percent(hex_str: str | None, offset: int) -> int | None:
+    threshold = _dop1_hood_u16(hex_str, offset)
+    if not threshold:
+        return None
+    hours = _dop1_hood_u16(hex_str, offset + 2)
+    return round(100 * hours / threshold)
+
+
+def parse_dop1_hood_grease_filter_percent(hex_str: str | None) -> int | None:
+    """Grease filter hours as % of the hood's limit (bytes 16-19), None at limit 0.
+
+    The caller must gate this layout by appliance type and protocol.
+    """
+    return _dop1_hood_filter_percent(hex_str, DOP1_HOOD_GREASE_FILTER_OFFSET)
+
+
+def parse_dop1_hood_charcoal_filter_percent(hex_str: str | None) -> int | None:
+    """Charcoal filter hours as % of the hood's limit (bytes 20-23), None at limit 0.
+
+    The caller must gate this layout by appliance type and protocol.
+    """
+    return _dop1_hood_filter_percent(hex_str, DOP1_HOOD_CHARCOAL_FILTER_OFFSET)
 
 
 # Observed on a G6992 dishwasher (EK039W, firmware 02.72, protocol 2) through

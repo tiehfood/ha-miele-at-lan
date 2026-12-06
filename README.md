@@ -60,7 +60,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 | **Washing machine, tumble dryer, washer-dryer** | Status, programme, phase, times, progress, finish time, door, notifications, target temperature, spin speed, drying step, Smart grid. On some models: TwinDos fill levels and dosage, energy and water use ² | Start, Stop (remote), Wake, Programme ³ ⁴. Tumble dryers: Drying step, DryCare 40 ³ |
 | **Fridge, freezer, fridge-freezer** | Temperature and target temperature per zone, door per zone, SuperCool, SuperFreeze | — (view only) ⁵ |
 | **Wine cabinet** | Temperature and target temperature per zone, door per zone | — (view only) ⁵ |
-| **Hood** | Status, fan level, filter saturation (some models) | Ventilation fan, Fan run-on time and Light, **or** Power and Light ⁶ |
+| **Hood** | Status, fan level, filter use ⁶ | Ventilation fan, Fan run-on time and Light, **or** Power and Light ⁶ |
 | **Coffee system** | Status | Power, Light, Wake |
 | **Dish warmer** | Status, door | Power |
 
@@ -78,7 +78,7 @@ Some diagnostic sensors are turned off by default. To turn one on, open the devi
 3. The **Programme** list appears only on dishwashers, washing machines, washer-dryers and dryers that share their programme list (for example a G7655 dishwasher or a TWH780WP dryer). Tumble dryers that share their programme options (for example a TWH780WP) also get **Drying step** and **DryCare 40**. Tumble dryers with an EK037 network module get none of these. See [Choosing a programme](#choosing-a-programme).
 4. Washing machines and dryers have no Power switch.
 5. Miele does not allow changing settings on fridges, freezers and wine cabinets over the home network. You can watch them, but not change temperatures or switch SuperCool or SuperFreeze. Changes you make in the Miele app still show up in Home Assistant right away. Wine cabinets that report their interior light also get a **Light** entity. Whether switching it works has not been confirmed yet.
-6. Hoods come in two kinds, depending on the hood's protocol. One kind gets a **Ventilation** fan (off, Level 1–3, Boost, and Boost 2 on hoods with a second booster level), a **Fan run-on time** setting (Off, 5 or 15 minutes) and filter saturation sensors. Its **Light** can be dimmed if the hood reports a dimmable light. The other kind gets a **Power** switch and a read-only **Ventilation step** sensor. **Fan run-on time** shows the last value set from Home Assistant; the hood does not report it.
+6. Hoods come in two kinds, depending on the hood's protocol. One kind gets a **Ventilation** fan (off, Level 1–3, Boost, and Boost 2 on hoods with a second booster level), a **Fan run-on time** setting (Off, 5 or 15 minutes) and **Grease filter** and **Charcoal filter** sensors. They show in % how much of the hood's own operating-hour limit each filter has used, and can go above 100 % when a filter is overdue. The 0–4 saturation grades (**Grease filter saturation**, **Charcoal filter saturation**) appear only on hoods that report them. Its **Light** can be dimmed if the hood reports a dimmable light. The other kind gets a **Power** switch and a read-only **Ventilation step** sensor. **Fan run-on time** shows the last value set from Home Assistant; the hood does not report it.
 
 ## Before you start
 

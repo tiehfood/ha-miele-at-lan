@@ -3218,6 +3218,12 @@
       "charcoal_filter_grade": {
         "name": "Kohlefilter-Sättigung"
       },
+      "grease_filter": {
+        "name": "Fettfilter"
+      },
+      "charcoal_filter": {
+        "name": "Kohlefilter"
+      },
       "extractor_speed": {
         "name": "Abluftstufe",
         "state": {

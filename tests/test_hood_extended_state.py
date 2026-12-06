@@ -1,8 +1,10 @@
-"""Light brightness and the second booster level of a hood on the old protocol (#88).
+"""Light, second booster level and filter use of a hood on the old protocol (#88).
 
 The samples are `/State.ExtendedState` reads of a DAS 4630 with the light
 set from its own button (three steps) and from the Miele app. The layout is
-the Miele app's: dim value at bytes 8-9, feature words at 34-35 and 37-38.
+the Miele app's: dim value at bytes 8-9, grease filter limit and hours at
+16-19, charcoal filter limit and hours at 20-23, feature words at 34-35 and
+37-38.
 """
 import asyncio
 from types import SimpleNamespace
@@ -10,15 +12,22 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode
+from homeassistant.components.sensor import SensorStateClass
+from homeassistant.const import PERCENTAGE, EntityCategory
 
+from custom_components.miele_lan import sensor
 from custom_components.miele_lan.api import build_dop1_main_light_request
+from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.extended_state import (
     dop1_hood_has_booster_2,
     dop1_hood_light_dimmable,
+    parse_dop1_hood_charcoal_filter_percent,
+    parse_dop1_hood_grease_filter_percent,
     parse_dop1_hood_light_dim_value,
 )
 from custom_components.miele_lan.fan import MieleLanFan
 from custom_components.miele_lan.light import MieleLanLight
+from tests.support import fake_entry
 
 BUTTON_1 = "001201010400000055550000000000000032002900B4002900000000000009000100C0131001C0000000000000000000000000000000000000000000000009000000"
 BUTTON_2 = "0012010103000000AAAA0000000000000032002900B4002900000000000009000300C0131001C0000000000000000000000000000000000000000000000009000000"
@@ -34,6 +43,11 @@ def _with_u16(hex_str: str, offset: int, value: int) -> str:
 
 NOT_DIMMABLE = _with_u16(BUTTON_3, 34, 0xC003)
 NO_BOOSTER_2 = _with_u16(BUTTON_3, 37, 0x0140)
+
+# A second hood on the same protocol (#104), both filters at their limit.
+FILTERS_AT_LIMIT = "001201000000000000000000000000000014001400B400B400000000000007000100C013000100000000000000000000000000000000000000000000000001000000"
+NO_GREASE_LIMIT = _with_u16(BUTTON_1, 16, 0)
+GREASE_OVERDUE = _with_u16(BUTTON_1, 18, 60)
 
 
 # --- parser -----------------------------------------------------------------
@@ -69,6 +83,7 @@ def test_feature_bits_can_be_absent() -> None:
         "",
         "zz",
         BUTTON_1[:60],
+        BUTTON_1[:76],
         "0001" + BUTTON_1[4:],  # a washing machine's header
     ],
 )
@@ -76,6 +91,26 @@ def test_anything_else_is_not_read(blob) -> None:
     assert parse_dop1_hood_light_dim_value(blob) is None
     assert not dop1_hood_light_dimmable(blob)
     assert not dop1_hood_has_booster_2(blob)
+    assert parse_dop1_hood_grease_filter_percent(blob) is None
+    assert parse_dop1_hood_charcoal_filter_percent(blob) is None
+
+
+@pytest.mark.parametrize(
+    ("sample", "grease", "charcoal"),
+    [(BUTTON_1, 82, 23), (FILTERS_AT_LIMIT, 100, 100), (GREASE_OVERDUE, 120, 23)],
+)
+def test_filter_use_is_hours_over_the_limit(sample, grease, charcoal) -> None:
+    assert parse_dop1_hood_grease_filter_percent(sample) == grease
+    assert parse_dop1_hood_charcoal_filter_percent(sample) == charcoal
+
+
+def test_a_limit_of_zero_gives_no_value_for_that_filter_only() -> None:
+    assert parse_dop1_hood_grease_filter_percent(NO_GREASE_LIMIT) is None
+    assert parse_dop1_hood_charcoal_filter_percent(NO_GREASE_LIMIT) == 23
+
+
+def test_filter_sample_is_66_bytes() -> None:
+    assert len(bytes.fromhex(FILTERS_AT_LIMIT)) == 66
 
 
 # --- light write ------------------------------------------------------------
@@ -182,3 +217,139 @@ def test_turn_on_without_a_known_brightness_is_full() -> None:
     coord = _coordinator(None)
     asyncio.run(MieleLanLight(coord).async_turn_on())
     coord.client.set_main_light_dop1.assert_awaited_once_with(True, 0xFFFF)
+
+
+# --- filter sensors -----------------------------------------------------------
+
+FILTER_KEYS = ("grease_filter", "charcoal_filter")
+
+
+@pytest.fixture
+def filter_sensors(new_coordinator):
+    async def build(extended="", *, protocol=2, device_type=MieleAppliance.HOOD):
+        state = {"Status": 5, "Light": 1, "VentilationStep": 1}
+        if extended is not None:
+            state["ExtendedState"] = extended
+        coord = new_coordinator(
+            SimpleNamespace(route="000000000001", host="192.0.2.1"),
+            entry=fake_entry(),
+            ident={"device_type": int(device_type), "protocol_version": protocol},
+            state=state,
+            publish=True,
+            register="hood",
+        )
+        out = []
+        await sensor.async_setup_entry(coord.hass, coord.entry, out.extend)
+        by_key = {
+            e.unique_id.removeprefix("000000000001_"): e
+            for e in out
+            if e.unique_id.removeprefix("000000000001_") in FILTER_KEYS
+        }
+        return coord, by_key
+
+    return build
+
+
+async def _noop():
+    return None
+
+
+def _restore(monkeypatch, entity, value) -> None:
+    async def _last():
+        return SimpleNamespace(native_value=value)
+
+    monkeypatch.setattr(entity, "async_get_last_sensor_data", _last)
+    # Skip the registry and state-machine plumbing, only the restore step matters.
+    monkeypatch.setattr(
+        sensor.MieleLanSensor, "async_added_to_hass", lambda self: _noop(), raising=False
+    )
+
+
+@pytest.mark.asyncio
+async def test_protocol_2_hood_gets_both_filter_sensors(filter_sensors) -> None:
+    _, by_key = await filter_sensors(BUTTON_1)
+    assert set(by_key) == set(FILTER_KEYS)
+    grease, charcoal = by_key["grease_filter"], by_key["charcoal_filter"]
+    assert isinstance(grease, sensor.MieleLanHoodFilterSensor)
+    assert (grease.native_value, charcoal.native_value) == (82, 23)
+    for entity in (grease, charcoal):
+        assert entity.translation_key in FILTER_KEYS
+        assert entity.native_unit_of_measurement == PERCENTAGE
+        assert entity.state_class is SensorStateClass.MEASUREMENT
+        assert entity.entity_category is EntityCategory.DIAGNOSTIC
+        assert entity.device_class is None
+        assert entity.entity_registry_enabled_default
+
+
+@pytest.mark.asyncio
+async def test_filter_sensors_exist_with_an_empty_blob_at_setup(filter_sensors) -> None:
+    coord, by_key = await filter_sensors("")
+    assert set(by_key) == set(FILTER_KEYS)
+    assert by_key["grease_filter"].native_value is None
+    coord._data.state["ExtendedState"] = FILTERS_AT_LIMIT
+    assert by_key["grease_filter"].native_value == 100
+
+
+@pytest.mark.parametrize(
+    ("extended", "protocol", "device_type"),
+    [
+        (None, 2, MieleAppliance.HOOD),
+        (BUTTON_1, 4, MieleAppliance.HOOD),
+        (BUTTON_1, 2, MieleAppliance.WASHING_MACHINE),
+    ],
+)
+@pytest.mark.asyncio
+async def test_no_filter_sensors_elsewhere(filter_sensors, extended, protocol, device_type) -> None:
+    _, by_key = await filter_sensors(extended, protocol=protocol, device_type=device_type)
+    assert by_key == {}
+
+
+@pytest.mark.parametrize("blob", ["", BUTTON_1[:76], "0001" + BUTTON_1[4:]])
+@pytest.mark.asyncio
+async def test_filter_value_is_kept_without_a_hood_blob(filter_sensors, blob) -> None:
+    coord, by_key = await filter_sensors(BUTTON_1)
+    grease, charcoal = by_key["grease_filter"], by_key["charcoal_filter"]
+    assert (grease.native_value, charcoal.native_value) == (82, 23)
+    coord._data.state["ExtendedState"] = blob
+    assert (grease.native_value, charcoal.native_value) == (82, 23)
+
+
+@pytest.mark.asyncio
+async def test_a_limit_of_zero_clears_the_kept_value(filter_sensors) -> None:
+    coord, by_key = await filter_sensors(BUTTON_1)
+    grease, charcoal = by_key["grease_filter"], by_key["charcoal_filter"]
+    assert grease.native_value == 82
+    coord._data.state["ExtendedState"] = NO_GREASE_LIMIT
+    assert (grease.native_value, charcoal.native_value) == (None, 23)
+    coord._data.state["ExtendedState"] = ""
+    assert grease.native_value is None
+
+
+@pytest.mark.asyncio
+async def test_restored_value_is_used_until_a_hood_blob_arrives(filter_sensors, monkeypatch) -> None:
+    coord, by_key = await filter_sensors("")
+    grease = by_key["grease_filter"]
+    _restore(monkeypatch, grease, 64)
+    await grease.async_added_to_hass()
+    assert grease.native_value == 64
+    coord._data.state["ExtendedState"] = BUTTON_1
+    assert grease.native_value == 82
+
+
+@pytest.mark.asyncio
+async def test_a_limit_of_zero_overrides_the_restored_value(filter_sensors, monkeypatch) -> None:
+    coord, by_key = await filter_sensors("")
+    grease = by_key["grease_filter"]
+    _restore(monkeypatch, grease, 64)
+    await grease.async_added_to_hass()
+    coord._data.state["ExtendedState"] = NO_GREASE_LIMIT
+    assert grease.native_value is None
+
+
+@pytest.mark.asyncio
+async def test_a_restored_non_number_is_ignored(filter_sensors, monkeypatch) -> None:
+    _, by_key = await filter_sensors("")
+    grease = by_key["grease_filter"]
+    _restore(monkeypatch, grease, "unknown")
+    await grease.async_added_to_hass()
+    assert grease.native_value is None
