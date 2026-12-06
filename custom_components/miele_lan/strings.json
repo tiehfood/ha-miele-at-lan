@@ -70,7 +70,7 @@
         },
         "data_description": {
           "advertise_address": "IPv4 address appliances should use to reach Home Assistant's push listener, if different from the automatically detected LAN address — for example when Home Assistant runs behind a reverse proxy or an mDNS repeater bridges an isolated network. Leave empty to auto-detect.",
-          "push_updates": "When on, appliances send changes to Home Assistant the moment they happen. Switch it off only if an appliance becomes unstable with it: Home Assistant then registers nothing on the appliances and asks them for their state itself: once a minute, and every 10 seconds while a programme runs.",
+          "push_updates": "When on, appliances send changes to Home Assistant the moment they happen. Switch it off if another program on the Home Assistant host already uses port 18082 (then reload Miele@LAN), or to rule push updates out while troubleshooting an appliance. Home Assistant then registers nothing on the appliances, or removes its registration, and asks each one for its state itself: once a minute, and every 10 seconds while a programme runs.",
           "static_ips_text": "Appliances that are not listed above: one `fabNr=IP` pair per line, e.g. `000000000000=192.0.2.1`. A listed appliance goes in its own field. Remove the line of an appliance that is gone."
         }
       },
@@ -85,7 +85,7 @@
         "data_description": {
           "static_ips_text": "One `fabNr=IP` pair per line, e.g. `000000000000=192.0.2.1`. Leave a line out to fall back to automatic discovery for that appliance.",
           "advertise_address": "IPv4 address appliances should use to reach Home Assistant's push listener, if different from the automatically detected LAN address — for example when Home Assistant runs behind a reverse proxy or an mDNS repeater bridges an isolated network. Leave empty to auto-detect.",
-          "push_updates": "When on, appliances send changes to Home Assistant the moment they happen. Switch it off only if an appliance becomes unstable with it: Home Assistant then registers nothing on the appliances and asks them for their state itself: once a minute, and every 10 seconds while a programme runs."
+          "push_updates": "When on, appliances send changes to Home Assistant the moment they happen. Switch it off if another program on the Home Assistant host already uses port 18082 (then reload Miele@LAN), or to rule push updates out while troubleshooting an appliance. Home Assistant then registers nothing on the appliances, or removes its registration, and asks each one for its state itself: once a minute, and every 10 seconds while a programme runs."
         }
       }
     },

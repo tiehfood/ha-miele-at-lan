@@ -70,7 +70,7 @@
         },
         "data_description": {
           "advertise_address": "IPv4-Adresse, unter der Geräte den Push-Listener von Home Assistant erreichen sollen, falls abweichend von der automatisch erkannten LAN-Adresse — z. B. wenn Home Assistant hinter einem Reverse Proxy läuft oder ein mDNS-Repeater ein isoliertes Netzwerk überbrückt. Leer lassen für automatische Erkennung.",
-          "push_updates": "Eingeschaltet melden die Geräte Änderungen sofort an Home Assistant. Nur ausschalten, wenn ein Gerät damit instabil wird: Home Assistant registriert dann nichts auf den Geräten und fragt ihren Zustand selbst ab: einmal pro Minute, und alle 10 Sekunden, während ein Programm läuft.",
+          "push_updates": "Eingeschaltet melden die Geräte Änderungen sofort an Home Assistant. Ausschalten, wenn ein anderes Programm auf dem Home-Assistant-Host Port 18082 bereits belegt (danach Miele@LAN neu laden), oder um Push-Aktualisierungen bei der Fehlersuche an einem Gerät auszuschließen. Home Assistant registriert dann nichts auf den Geräten oder entfernt seine Registrierung und fragt jedes Gerät selbst nach seinem Zustand: einmal pro Minute, und alle 10 Sekunden, während ein Programm läuft.",
           "static_ips_text": "Geräte, die oben nicht aufgeführt sind: ein `fabNr=IP`-Paar pro Zeile, z. B. `000000000000=192.0.2.1`. Ein aufgeführtes Gerät gehört in sein eigenes Feld. Die Zeile eines Geräts, das nicht mehr da ist, löschen."
         }
       },
@@ -85,7 +85,7 @@
         "data_description": {
           "static_ips_text": "Ein `fabNr=IP`-Paar pro Zeile, z. B. `000000000000=192.0.2.1`. Eine Zeile weglassen, um für dieses Gerät zur automatischen Erkennung zurückzukehren.",
           "advertise_address": "IPv4-Adresse, unter der Geräte den Push-Listener von Home Assistant erreichen sollen, falls abweichend von der automatisch erkannten LAN-Adresse — z. B. wenn Home Assistant hinter einem Reverse Proxy läuft oder ein mDNS-Repeater ein isoliertes Netzwerk überbrückt. Leer lassen für automatische Erkennung.",
-          "push_updates": "Eingeschaltet melden die Geräte Änderungen sofort an Home Assistant. Nur ausschalten, wenn ein Gerät damit instabil wird: Home Assistant registriert dann nichts auf den Geräten und fragt ihren Zustand selbst ab: einmal pro Minute, und alle 10 Sekunden, während ein Programm läuft."
+          "push_updates": "Eingeschaltet melden die Geräte Änderungen sofort an Home Assistant. Ausschalten, wenn ein anderes Programm auf dem Home-Assistant-Host Port 18082 bereits belegt (danach Miele@LAN neu laden), oder um Push-Aktualisierungen bei der Fehlersuche an einem Gerät auszuschließen. Home Assistant registriert dann nichts auf den Geräten oder entfernt seine Registrierung und fragt jedes Gerät selbst nach seinem Zustand: einmal pro Minute, und alle 10 Sekunden, während ein Programm läuft."
         }
       }
     },
