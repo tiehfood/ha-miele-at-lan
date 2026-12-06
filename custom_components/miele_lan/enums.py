@@ -374,7 +374,71 @@ ProgramPhaseDishwasher: dict[int, str] = {
     65535: 'not_running',
 }
 
-ProgramPhaseMicrowave: dict[int, str] = {
+# Names for every id in the app's four oven-family phase ranges (OVEN,
+# MICROWAVEOVEN, STEAMOVEN, STEAMOVENCOMBI); each oven-family ProgramPhase
+# table adds its own names on top and wins where they differ.
+_OVEN_FAMILY_PHASES: dict[int, str] = {
+    3072: 'cooling_down',
+    3073: 'heating_up',
+    3074: 'process_running',
+    3075: 'door_open',
+    3076: 'pyrolytic',
+    3077: 'microwave',
+    3078: 'process_finished',
+    3079: 'lighting',
+    3080: 'searing',
+    3081: 'roasting',
+    3082: 'defrost',
+    3083: 'cooling_down',
+    3084: 'energy_save',
+    3094: 'keep_warm',
+    3098: 'descale',
+    3099: 'pre_heating',
+    3328: 'cooling_down',
+    3329: 'heating_up_phase',
+    3330: 'process_running',
+    3331: 'door_open',
+    3332: 'pyrolytic',
+    3333: 'microwave',
+    3334: 'process_finished',
+    3335: 'lighting',
+    3336: 'searing',
+    3337: 'roasting',
+    3338: 'defrost',
+    3339: 'cooling_down',
+    3340: 'energy_save',
+    3350: 'keep_warm',
+    3354: 'descale',
+    3840: 'not_running',
+    3842: 'process_running',
+    3843: 'waiting_for_start',
+    3844: 'heating_up_phase',
+    3845: 'cooling_down',
+    3846: 'process_finished',
+    3861: 'water_shortage',
+    3862: 'keep_warm',
+    3863: 'steam_reduction',
+    3866: 'descale',
+    7936: 'not_running',
+    7938: 'process_running',
+    7939: 'waiting_for_start',
+    7940: 'heating_up_phase',
+    7941: 'cooling_down',
+    7942: 'process_finished',
+    7957: 'water_shortage',
+    7958: 'keep_warm',
+    7959: 'steam_reduction',
+    7960: 'hydroclean',
+    7961: 'rinse',
+    7962: 'descale',
+    7963: 'hydroclean_preparation',
+    7964: 'soak',
+    7965: 'cleaning',
+    7966: 'rinse',
+    7967: 'drying',
+}
+
+ProgramPhaseMicrowave: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3329: 'heating',
     3330: 'process_running',
@@ -441,7 +505,7 @@ DGC6860DProgramId: dict[int, str] = {
     61: 'combination_mode',
 }
 
-ProgramPhaseMicrowaveOvenCombo: dict[int, str] = {
+ProgramPhaseMicrowaveOvenCombo: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3329: 'heating_up_phase',
     3330: 'process_running',
@@ -456,7 +520,7 @@ ProgramPhaseMicrowaveOvenCombo: dict[int, str] = {
     65535: 'not_running',
 }
 
-ProgramPhaseOven: dict[int, str] = {
+ProgramPhaseOven: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3073: 'heating_up',
     3074: 'process_running',
@@ -469,12 +533,10 @@ ProgramPhaseOven: dict[int, str] = {
     3329: 'heating_up_phase',
     3330: 'process_running',
     3334: 'process_finished',
-    3336: 'searing',
-    3337: 'roasting',
     65535: 'not_running',
 }
 
-ProgramPhaseSteamOven: dict[int, str] = {
+ProgramPhaseSteamOven: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3863: 'steam_reduction',
     7938: 'process_running',
@@ -484,7 +546,7 @@ ProgramPhaseSteamOven: dict[int, str] = {
     65535: 'not_running',
 }
 
-ProgramPhaseSteamOvenCombi: dict[int, str] = {
+ProgramPhaseSteamOvenCombi: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3073: 'heating_up',
     3074: 'process_running',
@@ -501,7 +563,7 @@ ProgramPhaseSteamOvenCombi: dict[int, str] = {
     65535: 'not_running',
 }
 
-ProgramPhaseSteamOvenMicro: dict[int, str] = {
+ProgramPhaseSteamOvenMicro: dict[int, str] = _OVEN_FAMILY_PHASES | {
     0: 'not_running',
     3329: 'heating',
     3330: 'process_running',
@@ -511,7 +573,6 @@ ProgramPhaseSteamOvenMicro: dict[int, str] = {
     7938: 'process_running',
     7939: 'waiting_for_start',
     7940: 'heating_up_phase',
-    7942: 'process_finished',
     65535: 'not_running',
 }
 
