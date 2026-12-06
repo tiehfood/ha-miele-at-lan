@@ -270,6 +270,8 @@ To add them, go to **Settings** > **Dashboards** > **Energy**. Add the energy se
 
 Miele@LAN has no energy sensor for tumble dryers. Use a smart plug that measures power instead.
 
+- **Energy forecast** and **Water forecast**: the appliance's forecast for the selected programme, in %. The Miele app shows 100 % as five drops. Seen on a WCI660 washing machine (energy and water) and on G7655, G7197 and G7650 dishwashers (energy only). They appear once the appliance first reports a forecast. A washing machine or dryer is read about every 10 minutes and never woken, so a new selection can take up to 10 minutes to show. A dishwasher's value updates only while it is on. The value stays after the programme ends. They are not meant for the Energy dashboard.
+
 ### Notifications and automations
 
 Useful entities for automations:

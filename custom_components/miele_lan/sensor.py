@@ -1045,6 +1045,7 @@ DOP2_SENSORS: tuple[MieleLanDop2SensorDef, ...] = (
 class MieleLanDeviceContextSensorDescription(SensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], Any]
     container_index: int | None = None
+    create_when_valued: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1202,6 +1203,30 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             entity_category=EntityCategory.DIAGNOSTIC,
             container_index=None,
             value_fn=lambda ctx: ctx.get("lifetime_water_l"),
+        ),
+    ),
+    # Most appliances that serve 2/1585 carry no forecast, so these exist
+    # only once one is read.
+    MieleLanDeviceContextSensorDef(
+        types=(*DISHWASHER_FAMILY, *WASHER_TYPES, *DRYER_TYPES, MieleAppliance.WASHER_DRYER),
+        description=MieleLanDeviceContextSensorDescription(
+            key="energy_forecast",
+            translation_key="energy_forecast",
+            native_unit_of_measurement="%",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            create_when_valued=True,
+            value_fn=lambda ctx: ctx.get("energy_forecast_pct"),
+        ),
+    ),
+    MieleLanDeviceContextSensorDef(
+        types=(*DISHWASHER_FAMILY, *WASHER_TYPES, MieleAppliance.WASHER_DRYER),
+        description=MieleLanDeviceContextSensorDescription(
+            key="water_forecast",
+            translation_key="water_forecast",
+            native_unit_of_measurement="%",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            create_when_valued=True,
+            value_fn=lambda ctx: ctx.get("water_forecast_pct"),
         ),
     ),
 )
@@ -1431,6 +1456,8 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
             containers = coord.data.device_context.get("dos_containers")
             if not containers or len(containers) <= ci:
                 continue
+        if d.description.create_when_valued and d.description.value_fn(coord.data.device_context) is None:
+            continue
         created.add(d.description.key)
         if d.description.key in LIFETIME_TOTALS:
             entities.append(MieleLanLifetimeTotalSensor(coord, d.description))

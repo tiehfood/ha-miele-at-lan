@@ -1617,6 +1617,12 @@
       "lifetime_water": {
         "name": "Gesamter Wasserverbrauch"
       },
+      "energy_forecast": {
+        "name": "Energieprognose"
+      },
+      "water_forecast": {
+        "name": "Wasserprognose"
+      },
       "push_mode": {
         "name": "Push-Status",
         "state": {
