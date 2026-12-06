@@ -64,7 +64,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 | **Coffee system** | Status | Power, Light, Wake |
 | **Dish warmer** | Status, door | Power |
 
-Semi-professional appliances, such as the PG8133 dishwasher, are found too. They announce themselves under their own network name (`_mielesemiprof._tcp`), and Miele@LAN looks for both. The PG8133 has no DOP2, so it gets status, programme, phase, times and door, but no energy or programme list.
+Semi-professional appliances, such as the PG8133 dishwasher, are found too. They announce themselves under their own network name (`_mielesemiprof._tcp`), and Miele@LAN looks for both. The PG8133 has no DOP2, so it gets status, programme, phase, times and door, and per-programme energy and water if its firmware shares them (not yet confirmed on a PG8133), but no programme list.
 
 **Wake** and **Stop (remote)** are explained under [Using it](#using-it). **Smart grid** shows whether the machine's SmartGrid setting is on.
 
@@ -373,7 +373,7 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 
 ### The Power switch takes a few seconds
 
-If the appliance is in deep standby, switching it on wakes it and keeps trying again for up to about 45 seconds. One press is enough.
+If the appliance is in deep standby, switching it on wakes it and keeps trying again for about 45 seconds, in rare cases a little over a minute. One press is enough.
 
 ### A sensor stays "Unknown" or empty
 
