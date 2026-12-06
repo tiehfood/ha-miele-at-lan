@@ -37,7 +37,7 @@ from custom_components.miele_lan.push_listener import PushEvent
 from custom_components.miele_lan.recovery import MissedApplianceWatcher
 from custom_components.miele_lan import transport
 from tests import test_entity_snapshot as snapshot
-from tests.support import FakeSession, WireRequest, attach_wire, fake_entry, run_unloads
+from tests.support import FakeSession, WireRequest, attach_wire, fake_entry, new_hass, run_unloads
 
 GROUP_ID = "00" * 8
 GROUP_KEY = "11" * 64
@@ -305,7 +305,7 @@ class _Harness:
 
 @pytest_asyncio.fixture
 async def harness(monkeypatch, tmp_path):
-    hass = HomeAssistant(str(tmp_path))
+    hass = new_hass(tmp_path)
     built: list[_Harness] = []
 
     def build(**kwargs) -> _Harness:
@@ -482,7 +482,7 @@ async def test_unload_cancels_an_add_in_flight(harness, monkeypatch) -> None:
 async def _entity_set(tmp_path, spec, *, late_add: bool) -> set[tuple[str, str, str]]:
     unloads: list = []
     entry = fake_entry("snapshot", unloads)
-    hass = HomeAssistant(str(tmp_path))
+    hass = new_hass(tmp_path)
     coord = MieleLanCoordinator(
         hass, entry, SimpleNamespace(route=snapshot.FAB, host="203.0.113.10"), snapshot.FAB,
     )
@@ -526,7 +526,7 @@ async def test_after_unload_an_added_signal_reaches_no_platform(tmp_path) -> Non
     unloads: list = []
     entry = fake_entry("e", unloads)
     entry.runtime_data = MieleLanRuntimeData()
-    hass = HomeAssistant(str(tmp_path))
+    hass = new_hass(tmp_path)
     collected: list = []
     for platform in PLATFORMS:
         module = importlib.import_module(f"custom_components.miele_lan.{platform.value}")

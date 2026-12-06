@@ -263,7 +263,7 @@ Both follow a programme chosen on the machine, in the Miele app or in Home Assis
 
 Some appliances report how much energy and water they use:
 
-- **Lifetime energy consumption** and **Lifetime water consumption**: dishwashers and washing machines that share this data (seen on G7655, G7197 and G7650 dishwashers and on WEJ885 and WCI660 washing machines). Tumble dryers that share it get the energy total only (seen on a TEL785WP). A washing machine or dryer is not woken to read them, so they update while it is on.
+- **Lifetime energy consumption** and **Lifetime water consumption**: dishwashers and washing machines that share this data (seen on G7655, G7197 and G7650 dishwashers and on WEJ885 and WCI660 washing machines). Tumble dryers that share it get the energy total only (seen on a TEL785WP). A washing machine or dryer is not woken to read them, so they update while it is on. In between they keep their last value, also across a Home Assistant restart.
 - **Energy consumption** and **Water consumption** per programme: older washing machines and dishwashers on the old protocol, which have no lifetime totals (checked on a WMV960 and a G6992). Tumble dryers of that generation do not report their energy use.
 
 To add them, go to **Settings** > **Dashboards** > **Energy**. Add the energy sensor under **Individual devices** and the water sensor under **Water consumption**.
