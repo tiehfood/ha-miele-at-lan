@@ -371,7 +371,7 @@ If yours is missing, use **Paste GroupID + GroupKey**. It does not depend on the
 
 ### The Power switch takes a few seconds
 
-If the appliance is in deep standby, Home Assistant wakes it and tries again, up to twice. One press is enough. It usually takes under 10 seconds.
+If the appliance is in deep standby, switching it on wakes it and keeps trying again for up to about 45 seconds. One press is enough.
 
 ### A sensor stays "Unknown" or empty
 

@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import struct
+import time
 from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -84,6 +85,8 @@ from .transport import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+POWER_ON_DEADLINE_SECONDS = 45.0
 
 
 # 16-byte prefix for DOP2 leaf 2/1583 writes. Decoded:
@@ -1000,19 +1003,26 @@ class MieleLanClient:
         SWITCH_ON/SWITCH_OFF. Hardware-verified: a write while the
         appliance's network is asleep answers HTTP 500; the app's own
         recovery is to wake it (`PUT /State {"DeviceAction": 2}`), wait 3s,
-        and retry — we do the same, and repeat that wake-and-retry round up
-        to twice before giving up. One round is not always enough: a G7310
+        and retry — we do the same. One round is not always enough: a G7310
         dishwasher deep in standby (issue #16) needed a second round to
-        switch on. Only a repeated HTTP 500 earns another round — a
-        non-500 HTTP status or a network error, on the first try or any
-        retry, falls back to the existing GLOBAL_USER_REQ write immediately
-        so the user still sees today's mapped error messages if that also
-        fails. The common case is ~6-7s, dominated by the two 3s sleeps.
-        The reachable ceiling is ~46s: round 1's wake, round 2's wake,
-        round 2's retry, and the fallback write can each hit the 10s
-        client timeout, on top of the two fixed 3s sleeps — a timeout on
-        the initial write or on round 1's retry can't add to this ceiling,
-        since either falls back immediately instead of continuing.
+        switch on.
+
+        Switching on repeats the wake-and-retry round while the write
+        answers HTTP 500, as the app's switch-on does within its 45s action
+        timeout. The deadline (POWER_ON_DEADLINE_SECONDS) runs from the
+        start of the call and is checked only before a new round starts, so
+        a started round always finishes. Switching off keeps at most two
+        rounds, as before; the app writes switch-off once.
+
+        Only a repeated HTTP 500 earns another round — a non-500 HTTP status
+        or a network error, on the first try or any retry, falls back to the
+        existing GLOBAL_USER_REQ write immediately so the user still sees
+        today's mapped error messages if that also fails; so does running
+        out of rounds or out of the deadline. The common case is ~3-7s,
+        dominated by the 3s sleeps. The worst case for switching on is
+        ~78s: the deadline, one round started just before it (wake and
+        retry can each hit the 10s client timeout, plus the 3s sleep), and
+        the fallback write's 10s timeout.
         """
         payload = build_appliance_state_payload(on)
         resource = (
@@ -1021,6 +1031,7 @@ class MieleLanClient:
         )
         fallback_opcode = OPCODE_SWITCH_ON if on else OPCODE_SWITCH_OFF
         max_rounds = 2
+        started = time.monotonic()
 
         async def _write() -> int:
             status, _ = await self._client.request(
@@ -1059,14 +1070,32 @@ class MieleLanClient:
             await self.write_user_request(fallback_opcode)
             return
 
-        for round_num in range(1, max_rounds + 1):
+        round_num = 0
+        while True:
+            if on:
+                elapsed = time.monotonic() - started
+                if elapsed >= POWER_ON_DEADLINE_SECONDS:
+                    _LOGGER.debug(
+                        "appliance-state write (2/%d, on=%s) still answered "
+                        "HTTP 500 when the %gs switch-on deadline ran out "
+                        "(%.1fs elapsed, %d rounds), falling back to "
+                        "GLOBAL_USER_REQ",
+                        APPLIANCE_STATE_LEAF,
+                        on,
+                        POWER_ON_DEADLINE_SECONDS,
+                        elapsed,
+                        round_num,
+                    )
+                    await self.write_user_request(fallback_opcode)
+                    return
+            round_num += 1
+            progress = str(round_num) if on else f"{round_num}/{max_rounds}"
             _LOGGER.debug(
                 "appliance-state write (2/%d, on=%s) returned HTTP 500, waking "
-                "appliance and retrying (round %d/%d)",
+                "appliance and retrying (round %s)",
                 APPLIANCE_STATE_LEAF,
                 on,
-                round_num,
-                max_rounds,
+                progress,
             )
             try:
                 await self.wake()
@@ -1077,15 +1106,14 @@ class MieleLanClient:
             try:
                 status = await _write()
             except ResponseError as exc:
-                if exc.status_code == 500 and round_num < max_rounds:
+                if exc.status_code == 500 and (on or round_num < max_rounds):
                     continue
                 _LOGGER.debug(
                     "appliance-state write (2/%d, on=%s) failed again after "
-                    "wake (round %d/%d, %s), falling back to GLOBAL_USER_REQ",
+                    "wake (round %s, %s), falling back to GLOBAL_USER_REQ",
                     APPLIANCE_STATE_LEAF,
                     on,
-                    round_num,
-                    max_rounds,
+                    progress,
                     exc,
                 )
                 await self.write_user_request(fallback_opcode)
@@ -1093,11 +1121,10 @@ class MieleLanClient:
             except (NetworkTimeoutError, NetworkConnectionError) as exc:
                 _LOGGER.debug(
                     "appliance-state write (2/%d, on=%s) failed again after "
-                    "wake (round %d/%d, %s), falling back to GLOBAL_USER_REQ",
+                    "wake (round %s, %s), falling back to GLOBAL_USER_REQ",
                     APPLIANCE_STATE_LEAF,
                     on,
-                    round_num,
-                    max_rounds,
+                    progress,
                     exc,
                 )
                 await self.write_user_request(fallback_opcode)
@@ -1105,12 +1132,11 @@ class MieleLanClient:
             else:
                 _LOGGER.debug(
                     "appliance-state write (2/%d, on=%s) accepted with HTTP %d "
-                    "after wake and retry (round %d/%d)",
+                    "after wake and retry (round %s)",
                     APPLIANCE_STATE_LEAF,
                     on,
                     status,
-                    round_num,
-                    max_rounds,
+                    progress,
                 )
                 return
 
