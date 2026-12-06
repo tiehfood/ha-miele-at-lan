@@ -5,8 +5,8 @@ on/off representation as a switch / light.
   pull the device back to a remote-controllable state.
 * `stop_program`  — oven-family. Sends a GLOBAL_USER_REQ chosen as the app
   does: for a started programme the first gentle stop request the oven
-  offers in its DeviceContext, otherwise STOP (see
-  `MieleLanClient.stop_program`).
+  offers in its DeviceContext, otherwise STOP, then answers the cancel
+  question a started oven may ask (see `MieleLanClient.stop_program`).
 * `start_process`, `stop_process` — laundry + dishwasher
   (START_STOP_PROCESS_FAMILY). Send `ProcessAction` via `PUT /State`
   instead of DOP2 — the only control surface on appliances whose firmware

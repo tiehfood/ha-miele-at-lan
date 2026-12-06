@@ -240,6 +240,27 @@ OPCODE_SWITCH_OFF = 0x13
 # it offers, in this order, instead of with STOP.
 GENTLE_STOP_REQUESTS: tuple[int, ...] = (55, 56, 57)
 
+# An oven serves its GLOBAL_NTFCTN_Show (NOTIFICATIONS_LEAF) under unit 1,
+# where the app's oven module polls it.
+OVEN_NOTIFICATIONS_UNIT = 1
+# Where the app writes the answer to a notification (NotificationAcknowledgeMessage);
+# unit 5 would be a second device, which we do not support.
+NOTIFICATION_ACK_UNIT = 2
+NOTIFICATION_ACK_LEAF = 138
+# The queries the app's oven StopProgramHelper answers when its Stop quick
+# action stops a programme: an H7264B with a duration set asks Continue or
+# Cancel after the stop request and resumes when nobody answers (#61).
+OVEN_ABORT_QUERY_IDS = frozenset({2, 8, 10})
+# GLOBAL_NTFCTN_ACK_OPTION_1, the answer the app sends to each of them.
+OVEN_ABORT_QUERY_ACK_OPTION = 12
+# The watch for that question after the stop request, in seconds from the
+# write. The H7264B resumed 15-20 s after the stop when nobody answered, so
+# the deadline falls inside that, and the spacing keeps the button press short
+# while reading far less often than the 3 reads per second the oven took.
+OVEN_STOP_WATCH_FIRST_DELAY = 1.0
+OVEN_STOP_WATCH_INTERVAL = 2.0
+OVEN_STOP_WATCH_DEADLINE = 12.0
+
 # DOP2 leaf 2/1586 (GLOBAL_EnumApplianceState) — what the official Miele app
 # actually calls for its power toggle (SetApplianceStateAsync), not
 # GLOBAL_USER_REQ SWITCH_ON/SWITCH_OFF above. Hardware-verified on a Backoven

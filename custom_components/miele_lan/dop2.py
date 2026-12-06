@@ -379,25 +379,28 @@ def parse_dryer_options(payload: bytes) -> DryerOptions | None:
 
 @dataclass(frozen=True)
 class Notifications:
-    """Active entries of DOP2 2/131, in the order the appliance lists them."""
+    """Active entries of DOP2 2/131 (1/131 on an oven), in the order the
+    appliance lists them."""
 
     info_ids: tuple[int, ...] = ()
     error_ids: tuple[int, ...] = ()
+    query_ids: tuple[int, ...] = ()
 
 
 def parse_notifications(payload: bytes) -> Notifications | None:
     """DOP2 2/131 — GLOBAL_NTFCTN_Show: what the appliance is telling the user.
 
-    Field 1 Infos and field 3 Errors are lists of slots whose field 1 is the
-    Id (E16 for an info, U32 for an error); an empty slot has Id 0. Seen on a
-    G7310 (five info slots, one error slot of two fields) and a G7655 (the
-    error slot has a third field), #15. Returns None for anything that is
-    not a 2/131 read.
+    Field 1 Infos, field 3 Errors and field 4 Queries are lists of slots
+    whose field 1 is the Id (E16 for an info or a query, U32 for an error);
+    an empty slot has Id 0. Seen on a G7310 (five info slots, one error slot
+    of two fields) and a G7655 (the error slot has a third field), #15. An
+    oven serves the same object under unit 1, as the app's oven module reads
+    it. Returns None for anything that is not a 2/131 or 1/131 read.
     """
     if len(payload) < 12:
         return None
     unit, leaf = struct.unpack_from(">HH", payload, 2)
-    if (unit, leaf) != (2, 131):
+    if (unit, leaf) not in ((2, 131), (1, 131)):
         return None
     root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
 
@@ -408,7 +411,7 @@ def parse_notifications(payload: bytes) -> Notifications | None:
         found = (slot.get(1, (None, None))[1] for slot in slots if isinstance(slot, dict))
         return tuple(i for i in found if isinstance(i, int) and i > 0)
 
-    return Notifications(info_ids=ids(1), error_ids=ids(3))
+    return Notifications(info_ids=ids(1), error_ids=ids(3), query_ids=ids(4))
 
 
 def parse_global_device_context(payload: bytes) -> dict[str, Any]:

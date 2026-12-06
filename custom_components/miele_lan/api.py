@@ -48,12 +48,21 @@ from .const import (
     DOP2_ERROR_TEMPERATURE_OUT_OF_RANGE,
     GENTLE_STOP_REQUESTS,
     LAUNDRY_FAMILY,
+    NOTIFICATION_ACK_LEAF,
+    NOTIFICATION_ACK_UNIT,
+    NOTIFICATIONS_LEAF,
     OPCODE_LIGHT_OFF,
     OPCODE_LIGHT_ON,
     OPCODE_STOP,
     OPCODE_SWITCH_OFF,
     OPCODE_SWITCH_ON,
+    OVEN_ABORT_QUERY_ACK_OPTION,
+    OVEN_ABORT_QUERY_IDS,
     OVEN_DEVICE_CONTEXT_UNIT,
+    OVEN_NOTIFICATIONS_UNIT,
+    OVEN_STOP_WATCH_DEADLINE,
+    OVEN_STOP_WATCH_FIRST_DELAY,
+    OVEN_STOP_WATCH_INTERVAL,
     PROCESS_ACTION_PAUSE,
     PROCESS_ACTION_START,
     PROCESS_ACTION_STOP,
@@ -73,7 +82,7 @@ from .const import (
     parse_minutes_field,
     usable_status,
 )
-from .dop2 import _walk_fields, parse_supported_user_requests
+from .dop2 import _walk_fields, parse_notifications, parse_supported_user_requests
 from .transport import (
     MieleTransport,
     MieleTransportError,
@@ -269,6 +278,25 @@ def build_program_parameter_payload(
     return struct.pack(">H", len(header) + len(attributes)) + header + attributes
 
 
+def build_notification_acknowledge_payload(query_id: int, option: int) -> bytes:
+    """Build the DOP2 2/138 write that answers a query the appliance shows.
+
+    What the app's `NotificationAcknowledgeMessage` sends for a query: attr 1
+    info id (E16), attr 2 message id (E16) and attr 3 error id (U32), all 0,
+    then attr 4 the query id (E16) and attr 5 the answer (E8,
+    GLOBAL_EnumNTFCTNAckOptions).
+    """
+    attributes = (
+        struct.pack(">HBH", 1, 0x07, 0)
+        + struct.pack(">HBH", 2, 0x07, 0)
+        + struct.pack(">HBI", 3, _DOP2_U32, 0)
+        + struct.pack(">HBH", 4, 0x07, query_id)
+        + struct.pack(">HBB", 5, 0x04, option)
+    )
+    header = struct.pack(">HHHHH", NOTIFICATION_ACK_UNIT, NOTIFICATION_ACK_LEAF, 0, 0, 5)
+    return struct.pack(">H", len(header) + len(attributes)) + header + attributes
+
+
 def _check_dishwasher_precondition(state: dict[str, Any], action: int) -> str | None:
     """Dishwasher's own `RemoteEnable`/`Status` gate is native-only code we
     can't decompile, so we only refuse Start/Pause/Resume when `RemoteEnable[0]`
@@ -374,6 +402,9 @@ def check_process_action_precondition(
 
 
 _OVEN_STARTED_STATUSES = frozenset({STATUS_WAITING_TO_START, STATUS_IN_USE, STATUS_PROGRAM_ENDED})
+# The app's stop waits until the oven reports 2 or 7; after a stop request
+# the H7264B showed 6 while it asked whether to cancel (#61).
+_OVEN_STOPPING_STATUSES = frozenset({STATUS_WAITING_TO_START, STATUS_IN_USE, STATUS_PAUSE})
 
 
 def oven_program_started(state: dict[str, Any] | None) -> bool:
@@ -972,6 +1003,14 @@ class MieleLanClient:
         `PUT /State {"ProcessAction": 2}`, which it carried out: Status went
         from 5 (in use) to 2 and the programme ended. Other refusals, such as
         403 or 500, are reported as they are.
+
+        Once the request to 2/1583 of a started programme is accepted, the
+        press finishes the stop as the app's Stop quick action does
+        (StopProgramHelper with forceStop): an H7264B with a duration set
+        asks Continue or Cancel and resumes when nobody answers (#61), so
+        `_answer_oven_abort_query` watches the oven's 1/131 for that query
+        and answers it on 2/138. Neither the not-started path nor the
+        ProcessAction fallback does this.
         """
         started = oven_program_started(state)
         opcode = OPCODE_STOP
@@ -996,6 +1035,114 @@ class MieleLanClient:
             await self.write_user_request(opcode)
         except DopWritesBlockedError:
             await self.send_process_action(PROCESS_ACTION_STOP)
+            return
+        if started:
+            await self._answer_oven_abort_query()
+
+    async def _answer_oven_abort_query(self) -> None:
+        """Answer the question an oven asks after a stop request, as the app does.
+
+        The first round starts OVEN_STOP_WATCH_FIRST_DELAY after the stop
+        request, the next ones OVEN_STOP_WATCH_INTERVAL apart, and none
+        starts once its wait would pass OVEN_STOP_WATCH_DEADLINE. Each round
+        reads /State and goes on only while Status is 4, 5 or 6; the app's
+        stop waits for 2 or 7. It then reads 1/131 and answers each query in
+        OVEN_ABORT_QUERY_IDS it has not answered yet with
+        OVEN_ABORT_QUERY_ACK_OPTION on 2/138. An oven that ends the programme
+        straight away costs one /State read and nothing else.
+
+        Reads never fail the press: a failed /State read ends the watch, and
+        1/131 is given up for the press on any refusal or network error, or
+        on a second HTTP 500 or unreadable answer. Only an answer the oven
+        refuses raises, and never reaches the ProcessAction fallback: the
+        stop request has been taken by then. A stop that does not end within
+        the window returns quietly, as today.
+        """
+        ack_resource = (
+            f"/Devices/{self._route}/DOP2/"
+            f"{NOTIFICATION_ACK_UNIT}/{NOTIFICATION_ACK_LEAF}?idx1=0&idx2=0"
+        )
+        deadline = time.monotonic() + OVEN_STOP_WATCH_DEADLINE
+        delay = OVEN_STOP_WATCH_FIRST_DELAY
+        acknowledged: list[int] = []
+        misses = 0
+        rounds = 0
+
+        def log_round(status: Any, queries: str, ack: str) -> None:
+            _LOGGER.debug(
+                "Oven stop watch round %d: Status %s, queries %s, ack %s",
+                rounds,
+                status,
+                queries,
+                ack,
+            )
+
+        while True:
+            if time.monotonic() + delay > deadline:
+                outcome = "window ran out"
+                break
+            await asyncio.sleep(delay)
+            delay = OVEN_STOP_WATCH_INTERVAL
+            rounds += 1
+            try:
+                status = (await self.get_state()).get("Status")
+            except (MieleTransportError, ValueError) as exc:
+                log_round(f"read failed: {exc!r}", "not read", "none")
+                outcome = "/State read failed"
+                break
+            if not isinstance(status, int) or status not in _OVEN_STOPPING_STATUSES:
+                log_round(status, "not read", "none")
+                outcome = "programme ended"
+                break
+            try:
+                body = await self.read_dop2(OVEN_NOTIFICATIONS_UNIT, NOTIFICATIONS_LEAF)
+            except MieleTransportError as exc:
+                log_round(status, f"1/131 read failed: {exc!r}", "none")
+                if isinstance(exc, ResponseError) and exc.status_code == 500 and not misses:
+                    misses += 1
+                    continue
+                outcome = "1/131 unavailable"
+                break
+            notifications = parse_notifications(body)
+            if notifications is None:
+                log_round(status, f"1/131 unreadable ({len(body)} bytes)", "none")
+                if not misses:
+                    misses += 1
+                    continue
+                outcome = "1/131 unavailable"
+                break
+            answers: list[str] = []
+            for query_id in notifications.query_ids:
+                if query_id not in OVEN_ABORT_QUERY_IDS or query_id in acknowledged:
+                    continue
+                acknowledged.append(query_id)
+                answer = f"query {query_id} option {OVEN_ABORT_QUERY_ACK_OPTION}"
+                try:
+                    await self._put_dop2(
+                        ack_resource,
+                        build_notification_acknowledge_payload(
+                            query_id, OVEN_ABORT_QUERY_ACK_OPTION
+                        ),
+                    )
+                except HomeAssistantError as exc:
+                    cause = exc.__cause__
+                    detail = (
+                        f"HTTP {cause.status_code}" if isinstance(cause, ResponseError) else str(exc)
+                    )
+                    answers.append(f"{answer} not taken ({detail})")
+                    log_round(status, str(list(notifications.query_ids)), ", ".join(answers))
+                    raise HomeAssistantError(
+                        "The oven took the stop request but not the answer to its "
+                        f"cancel question ({detail}). Cancel the programme at the oven."
+                    ) from exc
+                answers.append(f"{answer} accepted")
+            log_round(status, str(list(notifications.query_ids)), ", ".join(answers) or "none")
+        _LOGGER.debug(
+            "Oven stop watch: %s after round %d, acknowledged %s",
+            outcome,
+            rounds,
+            acknowledged,
+        )
 
     async def light_on(self) -> None:
         """Turn interior light on via the clean /State JSON API (no DOP2 needed)."""
