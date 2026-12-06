@@ -171,7 +171,10 @@ def new_hass(config_dir: Path | str) -> HomeAssistant:
     platforms find it at setup. Nothing is loaded from disk."""
     hass = HomeAssistant(str(config_dir))
     registry = er.async_get(hass)
-    registry.entities = er.EntityRegistryItems()
+    try:
+        registry.entities = er.EntityRegistryItems(hass)
+    except TypeError:  # older Home Assistant releases take no argument
+        registry.entities = er.EntityRegistryItems()
     registry._entities_data = registry.entities.data
     registry.deleted_entities = {}
     return hass
