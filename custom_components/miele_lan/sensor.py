@@ -707,6 +707,8 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
     # drop to a smaller value on the next cycle is read as a reset). Once the
     # machine is switched off the blob is empty, MieleLanConsumptionSensor
     # then keeps the last total so the Energy dashboard sees no unknown state.
+    # A dishwasher gets them only once its ExtendedState is in the layout
+    # these offsets come from (see _dishwasher_consumption_entities).
     MieleLanSensorDef(
         types=(MieleAppliance.WASHING_MACHINE, *DOP1_DISHWASHER_TYPES),
         description=MieleLanSensorDescription(
@@ -927,6 +929,11 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
         ),
         supported_fn=lambda coord: coord.hood_dop1_supported,
     ),
+)
+
+CONSUMPTION_KEYS = ("energy_consumption", "water_consumption")
+DISHWASHER_CONSUMPTION_SENSORS = tuple(
+    d for d in SENSOR_TYPES if d.description.key in CONSUMPTION_KEYS
 )
 
 
@@ -1351,6 +1358,8 @@ async def async_setup_entry(
                 n = int(key.rsplit("_", 1)[1])
                 if n not in temp_zones:
                     continue
+            if key in CONSUMPTION_KEYS and coord.dishwasher_consumption_supported:
+                continue
             rsk = d.description.required_state_key
             if rsk is not None and rsk not in state:
                 continue
@@ -1362,7 +1371,7 @@ async def async_setup_entry(
                 entities.append(MieleLanProgramSensor(coord, d.description))
             elif key in ("program_id_raw", "program_phase_raw"):
                 entities.append(MieleLanProgramRawSensor(coord, d.description))
-            elif key in ("energy_consumption", "water_consumption"):
+            elif key in CONSUMPTION_KEYS:
                 entities.append(MieleLanConsumptionSensor(coord, d.description))
             elif key in ("grease_filter", "charcoal_filter"):
                 entities.append(MieleLanHoodFilterSensor(coord, d.description))
@@ -1378,6 +1387,7 @@ async def async_setup_entry(
                 entities.append(MieleLanWlanSensor(coord, d.description))
         created: set[str] = set()
         entities.extend(_registered_lifetime_totals(hass, coord, created))
+        entities.extend(_registered_dishwasher_consumption(hass, coord, created))
         entities.extend(_new_late_entities(coord, created))
         entry.async_on_unload(
             coord.async_add_listener(_late_entity_adder(coord, created, async_add_entities))
@@ -1405,11 +1415,40 @@ def _registered_lifetime_totals(
         if (
             key in LIFETIME_TOTALS
             and coord.device_type in d.types
-            and registry.async_get_entity_id("sensor", DOMAIN, f"{coord.client.route}_{key}")
+            and _is_registered(registry, coord, key)
         ):
             created.add(key)
             entities.append(MieleLanLifetimeTotalSensor(coord, d.description))
     return entities
+
+
+def _registered_dishwasher_consumption(
+    hass: HomeAssistant, coord: MieleLanCoordinator, created: set[str]
+) -> list[SensorEntity]:
+    """Cycle counters the registry already knows on a dishwasher that is off.
+
+    Its ExtendedState is empty until it is switched on, so without this the
+    counters would not restore their last value until then. A blob in another
+    layout means the counters can never have a value, so they stay away.
+    """
+    if (
+        not coord.dishwasher_consumption_supported
+        or coord.data.state.get("ExtendedState", "") != ""
+    ):
+        return []
+    registry = er.async_get(hass)
+    entities: list[SensorEntity] = []
+    for d in DISHWASHER_CONSUMPTION_SENSORS:
+        key = d.description.key
+        if _is_registered(registry, coord, key):
+            created.add(key)
+            entities.append(MieleLanConsumptionSensor(coord, d.description))
+    return entities
+
+
+def _is_registered(registry: er.EntityRegistry, coord: MieleLanCoordinator, key: str) -> bool:
+    unique_id = f"{coord.client.route}_{key}"
+    return registry.async_get_entity_id("sensor", DOMAIN, unique_id) is not None
 
 
 def _late_entity_adder(
@@ -1424,7 +1463,7 @@ def _late_entity_adder(
 
 
 def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[SensorEntity]:
-    """DOP2 and 2/1585 entities whose data is there now and that don't exist yet.
+    """DOP2, 2/1585 and dishwasher counter entities with data now that don't exist yet.
 
     Those leaves are read on a slow cadence and only while the appliance is
     awake (washers and dryers are not woken for 2/1585, #65), so their data
@@ -1466,6 +1505,28 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
     if coord.data.notifications is not None and "notification" not in created:
         created.add("notification")
         entities.append(MieleLanNotificationSensor(coord))
+    entities.extend(_dishwasher_consumption_entities(coord, created))
+    return entities
+
+
+def _dishwasher_consumption_entities(
+    coord: MieleLanCoordinator, created: set[str]
+) -> list[SensorEntity]:
+    """The dishwasher cycle counters, once the ExtendedState has their layout.
+
+    The app knows two dishwasher layouts and reads energy and water only from
+    the newer one. A dishwasher that is off sends an empty blob, so which one
+    it has is only known once it is switched on.
+    """
+    if not coord.dishwasher_consumption_supported or parse_dop1_dishwasher_energy_kwh(
+        coord.data.state.get("ExtendedState")
+    ) is None:
+        return []
+    entities: list[SensorEntity] = []
+    for d in DISHWASHER_CONSUMPTION_SENSORS:
+        if d.description.key not in created:
+            created.add(d.description.key)
+            entities.append(MieleLanConsumptionSensor(coord, d.description))
     return entities
 
 

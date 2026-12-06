@@ -17,7 +17,8 @@ from custom_components.miele_lan.extended_state import (
     parse_dop1_dishwasher_energy_kwh,
     parse_dop1_dishwasher_water_litres,
 )
-from tests.support import fake_entry, fixture_json
+from homeassistant.helpers import entity_registry as er
+from tests.support import fake_entry, fixture_json, run_unloads
 
 SAMPLES = fixture_json("g6992_dishwasher.json")
 
@@ -140,11 +141,162 @@ async def test_real_entity_selection(make_coordinator, model, device_type, proto
 
 @pytest.mark.asyncio
 async def test_washer_layout_is_not_used_for_a_dishwasher(make_coordinator):
-    """A 67 byte washer blob on a G6992 must read as unknown, not as counters."""
+    """A 67 byte washer blob on a G6992 gives no counters, they could never have a value."""
     washer_blob = "00" * 67
     hass, coord = make_coordinator(extended=washer_blob)
     entities = []
     await sensor.async_setup_entry(hass, coord.entry, entities.extend)
     by_id = {e.unique_id: e for e in entities}
-    assert by_id["test-dish_energy_consumption"].native_value is None
-    assert by_id["test-dish_water_consumption"].native_value is None
+    assert "test-dish_energy_consumption" not in by_id
+    assert "test-dish_water_consumption" not in by_id
+
+
+ENERGY = "test-dish_energy_consumption"
+WATER = "test-dish_water_consumption"
+CONSUMPTION = (ENERGY, WATER)
+OLDER_LAYOUT = _blob(length=53, energy=4, water=38)
+ABSENT = object()
+
+
+@pytest.fixture
+def setup(new_coordinator):
+    built = []
+
+    async def run(extended=ABSENT, registered=(), device_type=MieleAppliance.DISHWASHER,
+                  protocol_version=2):
+        unloads = []
+        entry = fake_entry("e", unloads)
+        state = {"Status": 1}
+        if extended is not ABSENT:
+            state["ExtendedState"] = extended
+        coord = new_coordinator(
+            SimpleNamespace(route="test-dish", host="192.0.2.1"), "test-dish",
+            entry=entry,
+            ident={"tech_type": "G6992", "device_type": device_type,
+                   "protocol_version": protocol_version},
+            state=state,
+            publish=True,
+            register="dish",
+        )
+        registry = er.async_get(coord.hass)
+        for key in registered:
+            registry.async_get_or_create("sensor", DOMAIN, f"test-dish_{key}")
+        batches: list[list] = []
+        await sensor.async_setup_entry(coord.hass, entry, batches.append)
+        built.append((coord, unloads))
+        return coord, batches
+
+    yield run
+    for coord, unloads in built:
+        run_unloads(unloads)
+        coord._async_unsub_refresh()
+
+
+def _update(coord, extended):
+    coord._data.state["ExtendedState"] = extended
+    coord.async_update_listeners()
+
+
+def _consumption_entities(batches):
+    return [e for batch in batches for e in batch if e.unique_id in CONSUMPTION]
+
+
+@pytest.mark.asyncio
+async def test_counters_are_in_the_setup_batch_when_the_layout_is_known(setup):
+    coord, batches = await setup(SAMPLES[4]["ExtendedState"])
+    by_id = {e.unique_id: e for e in batches[0]}
+    assert isinstance(by_id[ENERGY], sensor.MieleLanConsumptionSensor)
+    assert isinstance(by_id[WATER], sensor.MieleLanConsumptionSensor)
+    assert (by_id[ENERGY].native_value, by_id[WATER].native_value) == (0.4, 3.8)
+    _update(coord, SAMPLES[5]["ExtendedState"])
+    assert len(_consumption_entities(batches)) == 2
+
+
+@pytest.mark.asyncio
+async def test_older_layout_never_gets_counters(setup):
+    coord, batches = await setup(OLDER_LAYOUT)
+    for _ in range(3):
+        _update(coord, OLDER_LAYOUT)
+    assert _consumption_entities(batches) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extended", ["", ABSENT], ids=["empty", "absent"])
+async def test_counters_appear_with_the_first_known_layout(setup, extended):
+    coord, batches = await setup(extended)
+    assert _consumption_entities(batches) == []
+    _update(coord, "")
+    assert _consumption_entities(batches) == []
+
+    _update(coord, SAMPLES[4]["ExtendedState"])
+    late = batches[-1]
+    by_id = {e.unique_id: e for e in late}
+    assert set(by_id) == set(CONSUMPTION)
+    assert isinstance(by_id[ENERGY], sensor.MieleLanConsumptionSensor)
+    assert (by_id[ENERGY].native_value, by_id[WATER].native_value) == (0.4, 3.8)
+
+    count = len(batches)
+    _update(coord, SAMPLES[5]["ExtendedState"])
+    _update(coord, "")
+    assert len(batches) == count
+    assert len(_consumption_entities(batches)) == 2
+
+
+def _restore(monkeypatch, entity, value):
+    async def _last():
+        return SimpleNamespace(native_value=value)
+
+    async def _noop(self):
+        return None
+
+    monkeypatch.setattr(entity, "async_get_last_sensor_data", _last)
+    monkeypatch.setattr(sensor.MieleLanSensor, "async_added_to_hass", _noop, raising=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extended", ["", ABSENT], ids=["empty", "absent"])
+async def test_registered_counters_restore_on_a_dishwasher_that_is_off(
+    setup, monkeypatch, extended
+):
+    coord, batches = await setup(extended, registered=("energy_consumption", "water_consumption"))
+    by_id = {e.unique_id: e for e in batches[0]}
+    energy, water = by_id[ENERGY], by_id[WATER]
+    assert isinstance(energy, sensor.MieleLanConsumptionSensor)
+    assert isinstance(water, sensor.MieleLanConsumptionSensor)
+    _restore(monkeypatch, energy, 0.5)
+    _restore(monkeypatch, water, 9.8)
+    await energy.async_added_to_hass()
+    await water.async_added_to_hass()
+    assert (energy.native_value, water.native_value) == (0.5, 9.8)
+
+    _update(coord, SAMPLES[4]["ExtendedState"])
+    assert _consumption_entities(batches) == [energy, water]
+    assert (energy.native_value, water.native_value) == (0.4, 3.8)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extended", [OLDER_LAYOUT, "00" * 67], ids=["older", "washer"])
+async def test_registered_counters_stay_away_with_another_layout(setup, extended):
+    coord, batches = await setup(extended, registered=("energy_consumption", "water_consumption"))
+    _update(coord, extended)
+    assert _consumption_entities(batches) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("device_type,protocol_version", [
+    (MieleAppliance.DISHWASHER, 3),
+    (MieleAppliance.DISHWASHER, 4),
+    (MieleAppliance.DISHWASHER, None),
+    (MieleAppliance.DISHWASHER_SEMI_PROFESSIONAL, 4),
+    (MieleAppliance.DISHWASHER_PROFESSIONAL, 2),
+    (MieleAppliance.OVEN, 2),
+])
+async def test_unsupported_appliances_get_no_counters_on_update(
+    setup, device_type, protocol_version
+):
+    coord, batches = await setup(
+        "", registered=("energy_consumption", "water_consumption"),
+        device_type=device_type, protocol_version=protocol_version,
+    )
+    _update(coord, SAMPLES[4]["ExtendedState"])
+    assert _consumption_entities(batches) == []
