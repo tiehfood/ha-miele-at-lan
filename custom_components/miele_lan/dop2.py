@@ -413,7 +413,8 @@ def parse_dryer_options(payload: bytes) -> DryerOptions | None:
 
 @dataclass(frozen=True)
 class Notifications:
-    """Active entries of DOP2 2/131, in the order the appliance lists them."""
+    """Active entries of DOP2 2/131 (1/131 on an oven), in the order the
+    appliance lists them."""
 
     info_ids: tuple[int, ...] = ()
     error_ids: tuple[int, ...] = ()
@@ -427,13 +428,14 @@ def parse_notifications(payload: bytes) -> Notifications | None:
     field 1 is the Id (E16 for an info or a query, U32 for an error); an empty
     slot has Id 0. Seen on a G7310 (five info slots, one error slot of two
     fields) and a G7655 (the error slot has a third field), #15, and on a
-    CM7750 (one slot each, #121). Returns None for anything that is not a
-    2/131 read.
+    CM7750 (one slot each, #121). An oven serves the same object under unit 1,
+    as the app's oven module reads it. Returns None for anything that is not a
+    2/131 or 1/131 read.
     """
     if len(payload) < 12:
         return None
     unit, leaf = struct.unpack_from(">HH", payload, 2)
-    if (unit, leaf) != (2, 131):
+    if (unit, leaf) not in ((2, 131), (1, 131)):
         return None
     root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
 
