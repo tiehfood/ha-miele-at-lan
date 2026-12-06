@@ -24,7 +24,7 @@ from custom_components.miele_lan.const import (
     DRYING_STEP_BITS,
     MieleAppliance,
 )
-from custom_components.miele_lan.coordinator import PROGRAM_LIST_MAX_MISSES
+from custom_components.miele_lan.coordinator import LEAF_MAX_MISSES, LeafState
 from custom_components.miele_lan.dop2 import parse_program_list
 from custom_components.miele_lan.program_names import program_id_table
 from custom_components.miele_lan.select import (
@@ -62,7 +62,7 @@ def _coordinator(answers: list[Any], device_type, module: str = "EK057S", fresh:
         "xkm_tech_type": module,
     }
     coord._device_context_fresh = fresh
-    coord._program_list_misses = 0
+    coord._program_list_leaf = LeafState()
     return coord
 
 
@@ -98,11 +98,11 @@ def test_laundry_unsupported_list_stops_the_reads(device_type, http: int) -> Non
 @pytest.mark.parametrize("device_type", LAUNDRY)
 def test_laundry_gives_up_after_misses(device_type) -> None:
     answers = [(500, b""), NetworkTimeoutError("timeout"), (200, b"\x00" * 12)]
-    assert len(answers) == PROGRAM_LIST_MAX_MISSES
+    assert len(answers) == LEAF_MAX_MISSES
     coord = _coordinator(answers + [(200, TWH780WP_LIST)], device_type)
-    for _ in range(PROGRAM_LIST_MAX_MISSES + 1):
+    for _ in range(LEAF_MAX_MISSES + 1):
         asyncio.run(coord._maybe_fetch_program_list())
-    assert len(coord.client.transport.resources) == PROGRAM_LIST_MAX_MISSES
+    assert len(coord.client.transport.resources) == LEAF_MAX_MISSES
     assert coord._data.program_list is None
 
 

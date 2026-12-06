@@ -18,7 +18,7 @@ from homeassistant.exceptions import HomeAssistantError
 import custom_components.miele_lan.coordinator as coordinator_mod
 from custom_components.miele_lan.api import MieleLanClient
 from custom_components.miele_lan.const import MieleAppliance
-from custom_components.miele_lan.coordinator import PROGRAM_LIST_MAX_MISSES
+from custom_components.miele_lan.coordinator import LEAF_MAX_MISSES, LeafState
 from custom_components.miele_lan.dop2 import _walk_fields, parse_program_list
 from custom_components.miele_lan.select import MieleLanProgramSelect, program_option
 from custom_components.miele_lan.transport import NetworkTimeoutError, ResponseError
@@ -73,7 +73,7 @@ def _coordinator(answers: list[Any], device_type=MieleAppliance.DISHWASHER, fres
     coord._data = coordinator_mod.MieleLanData()
     coord._data.ident = {"device_type": int(device_type)}
     coord._device_context_fresh = fresh
-    coord._program_list_misses = 0
+    coord._program_list_leaf = LeafState()
     return coord
 
 
@@ -116,11 +116,11 @@ def test_unsupported_leaf_stops_further_reads(status: int) -> None:
 
 def test_gives_up_after_repeated_misses() -> None:
     answers = [(500, b""), NetworkTimeoutError("timeout"), (200, b"\x00" * 12)]
-    assert len(answers) == PROGRAM_LIST_MAX_MISSES
+    assert len(answers) == LEAF_MAX_MISSES
     coord = _coordinator(answers + [(200, PROGRAM_LIST)])
-    for _ in range(PROGRAM_LIST_MAX_MISSES + 1):
+    for _ in range(LEAF_MAX_MISSES + 1):
         asyncio.run(coord._maybe_fetch_program_list())
-    assert len(coord.client.transport.resources) == PROGRAM_LIST_MAX_MISSES
+    assert len(coord.client.transport.resources) == LEAF_MAX_MISSES
     assert coord._data.program_list is None
 
 

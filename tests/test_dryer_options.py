@@ -23,7 +23,7 @@ from custom_components.miele_lan.api import (
     build_program_select_payload,
 )
 from custom_components.miele_lan.const import DRYCARE_40_SLOT, MieleAppliance
-from custom_components.miele_lan.coordinator import DRYER_OPTIONS_MAX_MISSES
+from custom_components.miele_lan.coordinator import LEAF_MAX_MISSES, LeafState
 from custom_components.miele_lan.dop2 import DryerOptions, _walk_fields, parse_dryer_options
 from custom_components.miele_lan.select import MieleLanDryingStepSelect
 from custom_components.miele_lan.switch import MieleLanDryCareSwitch
@@ -192,8 +192,7 @@ def _coordinator(
     coord._data.state = {"Status": status, "ProgramID": 2, "DryingStep": 4}
     coord._device_context_answered = answered
     coord._device_context_fresh = fresh
-    coord._dryer_options_misses = 0
-    coord._dryer_options_answered = False
+    coord._dryer_options_leaf = LeafState()
     coord._dryer_options_tried_for = None
     coord._dryer_options_forced = False
     return coord
@@ -340,18 +339,18 @@ def test_unsupported_leaf_after_an_answer_clears_the_options(http: int) -> None:
 
 def test_gives_up_after_misses_before_the_first_answer() -> None:
     answers = [(500, b""), NetworkTimeoutError("timeout"), (200, b"\x00" * 12)]
-    assert len(answers) == DRYER_OPTIONS_MAX_MISSES
+    assert len(answers) == LEAF_MAX_MISSES
     coord = _coordinator(answers + [(200, OPTIONS_HAND_IRON)])
-    for _ in range(DRYER_OPTIONS_MAX_MISSES + 1):
+    for _ in range(LEAF_MAX_MISSES + 1):
         _poll(coord, fresh=True)
-    assert _reads(coord) == DRYER_OPTIONS_MAX_MISSES
+    assert _reads(coord) == LEAF_MAX_MISSES
     assert coord._data.dryer_options is None
 
 
 def test_misses_after_an_answer_never_stop_the_reads() -> None:
-    answers = [(200, OPTIONS_HAND_IRON)] + [(500, b"")] * DRYER_OPTIONS_MAX_MISSES
+    answers = [(200, OPTIONS_HAND_IRON)] + [(500, b"")] * LEAF_MAX_MISSES
     coord = _coordinator(answers + [(200, OPTIONS_DRYCARE)])
-    for _ in range(DRYER_OPTIONS_MAX_MISSES + 2):
+    for _ in range(LEAF_MAX_MISSES + 2):
         _poll(coord, fresh=True)
     assert coord._data.dryer_options == parse_dryer_options(OPTIONS_DRYCARE)
 

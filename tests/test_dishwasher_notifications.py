@@ -6,6 +6,7 @@ programme until it switched itself off, in step with the cloud's
 notification flag. A G7655 (EK057S, FW 09.14) serves the leaf too.
 """
 import json
+import logging
 import struct
 from pathlib import Path
 from types import SimpleNamespace
@@ -205,7 +206,7 @@ async def test_a_failed_read_keeps_the_last_list(make_coordinator, clock) -> Non
         await coord._maybe_refresh_notifications()
         clock["t"] += 60
     assert coord._data.notifications.info_ids == (170,)
-    assert coord._notifications_misses == 0
+    assert coord._notifications_leaf.misses == 0
 
 
 @pytest.mark.asyncio
@@ -232,6 +233,35 @@ async def test_a_leaf_the_firmware_does_not_have_is_not_read_again(make_coordina
     clock["t"] += 600
     await coord._maybe_refresh_notifications()
     assert len(coord.client.transport.resources) == 1
+
+
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.asyncio
+async def test_each_miss_is_logged_with_its_count(make_coordinator, clock, caplog, status) -> None:
+    caplog.set_level(logging.DEBUG, logger=coordinator_mod.__name__)
+    coord = make_coordinator([TimeoutError(), (500, b'{"Error": 20660}'), (status, b"")])
+    for _ in range(3):
+        await coord._maybe_refresh_notifications()
+        clock["t"] += 600
+    lines = [r.getMessage() for r in caplog.records if "gave no notifications" in r.getMessage()]
+    assert lines == [
+        f"[{FAB}] DOP2 2/131 gave no notifications (HTTP 0, 0 bytes), miss 1/3",
+        f"[{FAB}] DOP2 2/131 gave no notifications (HTTP 500, 16 bytes), miss 2/3",
+        f"[{FAB}] DOP2 2/131 gave no notifications (HTTP {status}, 0 bytes), miss 3/3",
+    ]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.asyncio
+async def test_a_first_403_or_404_is_logged_as_the_last_miss(
+    make_coordinator, clock, caplog, status
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=coordinator_mod.__name__)
+    coord = make_coordinator([(status, b"")])
+    await coord._maybe_refresh_notifications()
+    assert caplog.messages[-1] == (
+        f"[{FAB}] DOP2 2/131 gave no notifications (HTTP {status}, 0 bytes), miss 3/3"
+    )
 
 
 @pytest.mark.asyncio

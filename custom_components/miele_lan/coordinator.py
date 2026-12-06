@@ -18,6 +18,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
+from enum import StrEnum
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -95,9 +96,7 @@ IDENT_SETUP_RETRY_ATTEMPTS = 3  # bounded retries given to /Ident before platfor
                                 # setup forwards entities — see async_ensure_ident_ready.
 IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
-PROGRAM_LIST_MAX_MISSES = 3  # 2/1584 reads without a list before giving up
-NOTIFICATIONS_MAX_MISSES = 3  # 2/131 reads without an answer before giving up
-DRYER_OPTIONS_MAX_MISSES = 3  # 2/1574 reads without an answer before giving up
+LEAF_MAX_MISSES = 3  # failed reads of an optional DOP2 leaf before giving up
 # After a programme or option write a TWH780WP still served the old
 # ProgramID on an immediate /State read; two seconds later it had the new one.
 WRITE_SETTLE_SECONDS = 2
@@ -163,6 +162,53 @@ def _os_errno(err: BaseException) -> int | None:
     return None
 
 
+class ReadOutcome(StrEnum):
+    """How an optional DOP2 read was answered, before its body is parsed."""
+
+    OK = "ok"
+    UNSUPPORTED = "unsupported"
+    EMPTY_500 = "empty_500"
+    OTHER = "other"
+
+
+def classify_read(result: tuple[int, bytes] | BaseException) -> ReadOutcome:
+    """Sort a (status, body) answer or the exception a read raised.
+
+    A 403/404 is firmware without the leaf. A 500 with an empty body is a
+    network module that is asleep (G7655); one with a body comes from a unit
+    that answers 500 while awake (#16), so it falls under OTHER.
+    """
+    if isinstance(result, BaseException):
+        return ReadOutcome.OTHER
+    status, body = result
+    if status == 200:
+        return ReadOutcome.OK
+    if status in (403, 404):
+        return ReadOutcome.UNSUPPORTED
+    if status == 500 and not body:
+        return ReadOutcome.EMPTY_500
+    return ReadOutcome.OTHER
+
+
+@dataclass
+class LeafState:
+    """Failed reads of an optional DOP2 leaf, counted until it first answers."""
+
+    misses: int = 0
+    answered: bool = False
+
+    @property
+    def stopped(self) -> bool:
+        return self.misses >= LEAF_MAX_MISSES
+
+    def miss(self) -> None:
+        if not self.answered:
+            self.misses += 1
+
+    def unsupported(self) -> None:
+        self.misses = LEAF_MAX_MISSES
+
+
 @dataclass
 class MieleLanData:
     """Last-known state for a single device. Mutable on each push/poll."""
@@ -226,15 +272,14 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = False
         self._device_context_fresh = False
         self._device_context_tried = False
-        self._program_list_misses = 0
-        self._dryer_options_misses = 0
-        self._dryer_options_answered = False
+        self._program_list_leaf = LeafState()
+        self._dryer_options_leaf = LeafState()
         # (ProgramID, DryingStep) of the last 2/1574 attempt; None when there
         # was none since the options were last cleared.
         self._dryer_options_tried_for: tuple[Any, Any] | None = None
         self._dryer_options_forced = False
         self._notifications_last_try: float = float("-inf")
-        self._notifications_misses = 0
+        self._notifications_leaf = LeafState()
         self._hood_filters_last_fetch: float = float("-inf")
         self._hood_filters_unsupported: bool = False
         self._last_push_at: float | None = None
@@ -817,13 +862,13 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         that never answered 2/1585 is never probed. A sleeping washer or
         dryer is never woken for 2/1585 (#65), so its list is read the
         first time it is on while Home Assistant runs. Gives up after
-        PROGRAM_LIST_MAX_MISSES reads without a usable list.
+        LEAF_MAX_MISSES reads without a usable list.
         """
         if (
             not self.program_select_supported
             or not self._device_context_fresh
             or self._data.program_list is not None
-            or self._program_list_misses >= PROGRAM_LIST_MAX_MISSES
+            or self._program_list_leaf.stopped
         ):
             return
         try:
@@ -833,14 +878,16 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 allowed_status=(200, 403, 404, 500),
             )
         except Exception as err:  # noqa: BLE001
-            self._program_list_misses += 1
+            self._program_list_leaf.miss()
             _LOGGER.debug("[%s] DOP2 2/1584 read failed: %s", self.fab, err)
             return
-        ids = parse_program_list(body) if st == 200 else []
+        outcome = classify_read((st, body))
+        ids = parse_program_list(body) if outcome is ReadOutcome.OK else []
         if not ids:
-            self._program_list_misses += 1
-            if st in (403, 404):
-                self._program_list_misses = PROGRAM_LIST_MAX_MISSES
+            if outcome is ReadOutcome.UNSUPPORTED:
+                self._program_list_leaf.unsupported()
+            else:
+                self._program_list_leaf.miss()
             _LOGGER.debug(
                 "[%s] DOP2 2/1584 gave no programme list (HTTP %d, %d bytes)",
                 self.fab, st, len(body),
@@ -861,15 +908,15 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         attempt uses up its trigger, so a failed read is not repeated on the
         next poll. While the dryer waits to start, runs or is paused the last
         options stay; otherwise they are cleared. Never wakes the dryer. A
-        403/404, which also clears the options, or DRYER_OPTIONS_MAX_MISSES
-        failed reads before the first answer, stop the reads for this run.
+        403/404, which also clears the options, or LEAF_MAX_MISSES failed
+        reads before the first answer, stop the reads for this run.
         """
         forced = self._dryer_options_forced
         self._dryer_options_forced = False
         if (
             not self.dryer_options_supported
             or not self._device_context_answered
-            or self._dryer_options_misses >= DRYER_OPTIONS_MAX_MISSES
+            or self._dryer_options_leaf.stopped
         ):
             return
         state = self._data.state
@@ -903,21 +950,21 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         except Exception as err:  # noqa: BLE001
             self._dryer_options_miss(trigger, f"read failed: {err}")
             return
-        options = parse_dryer_options(body) if st == 200 else None
+        outcome = classify_read((st, body))
+        options = parse_dryer_options(body) if outcome is ReadOutcome.OK else None
         if options is None:
-            if st in (403, 404):
-                self._dryer_options_misses = DRYER_OPTIONS_MAX_MISSES
+            if outcome is ReadOutcome.UNSUPPORTED:
+                self._dryer_options_leaf.unsupported()
                 self._data.dryer_options = None
             self._dryer_options_miss(trigger, f"HTTP {st}, {len(body)} bytes, no options")
             return
-        self._dryer_options_answered = True
+        self._dryer_options_leaf.answered = True
         self._data.dryer_options = options
         _LOGGER.debug("[%s] DOP2 2/1574 read (%s): %s", self.fab, trigger, options)
 
     def _dryer_options_miss(self, trigger: str, outcome: str) -> None:
         """Count a failed 2/1574 read until the leaf has answered once."""
-        if not self._dryer_options_answered:
-            self._dryer_options_misses += 1
+        self._dryer_options_leaf.miss()
         _LOGGER.debug("[%s] DOP2 2/1574 read (%s): %s", self.fab, trigger, outcome)
 
     async def async_refresh_after_laundry_write(self) -> None:
@@ -934,13 +981,13 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         list when it switches off, and a sleeping one is not woken for it.
         Once the leaf has answered it is read on every poll, and a read that
         fails keeps the last list. Until then it is tried on the slow cadence
-        and given up after NOTIFICATIONS_MAX_MISSES, since a DOP2 timeout
-        stalls an EK037's whole HTTP server for up to a minute.
+        and given up after LEAF_MAX_MISSES, since a DOP2 timeout stalls an
+        EK037's whole HTTP server for up to a minute.
         """
         if (
             self.device_type not in DISHWASHER_FAMILY
             or self.protocol_version == 2  # the old protocol has no DOP2
-            or self._notifications_misses >= NOTIFICATIONS_MAX_MISSES
+            or self._notifications_leaf.stopped
         ):
             return
         answered = self._data.notifications is not None
@@ -962,20 +1009,22 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         except Exception as err:  # noqa: BLE001
             st, body = 0, b""
             _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
-        parsed = parse_notifications(body) if st == 200 else None
+        outcome = classify_read((st, body))
+        parsed = parse_notifications(body) if outcome is ReadOutcome.OK else None
         if parsed is not None:
             self._data.notifications = parsed
             return
-        if answered or (st == 500 and not body):
+        if answered or outcome is ReadOutcome.EMPTY_500:
             # An empty 500 is a network module that is asleep (G7655); it
             # costs no stall and says nothing about the leaf.
             return
-        self._notifications_misses += 1
-        if st in (403, 404):
-            self._notifications_misses = NOTIFICATIONS_MAX_MISSES
+        if outcome is ReadOutcome.UNSUPPORTED:
+            self._notifications_leaf.unsupported()
+        else:
+            self._notifications_leaf.miss()
         _LOGGER.debug(
             "[%s] DOP2 2/131 gave no notifications (HTTP %d, %d bytes), miss %d/%d",
-            self.fab, st, len(body), self._notifications_misses, NOTIFICATIONS_MAX_MISSES,
+            self.fab, st, len(body), self._notifications_leaf.misses, LEAF_MAX_MISSES,
         )
 
     async def _maybe_refresh_hood_filters(self) -> None:
