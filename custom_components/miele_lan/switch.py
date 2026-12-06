@@ -34,13 +34,11 @@ from homeassistant.components.switch import (
     SwitchEntityDescription,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
 from .api import MieleLanClient
 from .const import (
-    DOMAIN,
     DRYCARE_40_SLOT,
     LAUNDRY_FAMILY,
     POWERABLE_FAMILY,
@@ -56,6 +54,7 @@ from .entity import (
     check_laundry_selection_status,
     dryer_options_adder,
     late_entity_adder,
+    registered,
 )
 
 
@@ -123,10 +122,14 @@ async def async_setup_entry(
             if (
                 dt in LAUNDRY_FAMILY
                 and not coord.device_context_answered
-                and not _registered(hass, f"{coord.client.route}_{d.description.key}")
+                and not registered(hass, coord, "switch", d.description.key)
             ):
                 # A washer or dryer is not woken for 2/1585 (#65), so one
-                # asleep at setup gets its switch once the leaf answers.
+                # asleep at setup gets its switch once the leaf answers. One
+                # whose switch is registered has answered before and keeps it
+                # from setup: otherwise after a restart it could not be
+                # switched on from Home Assistant until it is next switched on
+                # by hand and 2/1585 is read again, up to ten minutes later.
                 entry.async_on_unload(
                     coord.async_add_listener(
                         late_entity_adder(
@@ -141,17 +144,6 @@ async def async_setup_entry(
         return entities
 
     async_setup_appliance_entities(hass, entry, async_add_entities, _entities)
-
-
-def _registered(hass: HomeAssistant, unique_id: str) -> bool:
-    """Whether the entity registry holds this switch from an earlier run.
-
-    A washer or dryer that got its Power switch once has answered 2/1585.
-    Without this, after a restart it would have no switch until it is next
-    switched on by hand and 2/1585 is read again, up to ten minutes later,
-    so it could not be switched on from Home Assistant.
-    """
-    return er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id) is not None
 
 
 class MieleLanSwitch(MieleLanEntity, SwitchEntity):

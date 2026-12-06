@@ -9,6 +9,7 @@ from typing import Any, Callable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -80,6 +81,23 @@ def model_label(device_type: int | None) -> str | None:
     if device_type is None:
         return None
     return _MODEL_LABELS.get(device_type)  # type: ignore[call-overload]
+
+
+def entity_unique_id(coordinator: MieleLanCoordinator, key: str) -> str:
+    """Unique id of the appliance's entity with this key."""
+    return f"{coordinator.client.route}_{key}"
+
+
+def registered(
+    hass: HomeAssistant, coordinator: MieleLanCoordinator, domain: str, key: str
+) -> bool:
+    """Whether the entity registry holds this entity from an earlier run."""
+    return (
+        er.async_get(hass).async_get_entity_id(
+            domain, DOMAIN, entity_unique_id(coordinator, key)
+        )
+        is not None
+    )
 
 
 def appliance_added_signal(entry_id: str) -> str:
@@ -159,7 +177,7 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
 
     def __init__(self, coordinator: MieleLanCoordinator, key: str) -> None:
         super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.client.route}_{key}"
+        self._attr_unique_id = entity_unique_id(coordinator, key)
         self._miele_read_key = key
         self._miele_read_failure_logged = False
 

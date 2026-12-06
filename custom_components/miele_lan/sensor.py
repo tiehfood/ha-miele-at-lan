@@ -29,7 +29,6 @@ from homeassistant.const import (
     UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
@@ -53,7 +52,6 @@ from .const import (
     COOLING_FAMILY,
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
-    DOMAIN,
     DOP1_DISHWASHER_TYPES,
     DRYER_TYPES,
     HOB_FAMILY,
@@ -76,7 +74,7 @@ from .const import (
     remote_enable_slot,
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
-from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
+from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .program_names import program_id_table
 
 
@@ -1409,14 +1407,13 @@ def _registered_device_context(
     programme (#65), so without this the totals would be missing from the
     Energy dashboard and the forecasts shown as no longer provided until then.
     """
-    registry = er.async_get(hass)
     entities: list[SensorEntity] = []
     for d in DEVICE_CONTEXT_SENSORS:
         key = d.description.key
         if (
             key in (*LIFETIME_TOTALS, *FORECASTS)
             and coord.device_type in d.types
-            and _is_registered(registry, coord, key)
+            and registered(hass, coord, "sensor", key)
         ):
             created.add(key)
             entities.append(_device_context_entity(coord, d.description))
@@ -1447,19 +1444,13 @@ def _registered_dishwasher_consumption(
         or coord.data.state.get("ExtendedState", "") != ""
     ):
         return []
-    registry = er.async_get(hass)
     entities: list[SensorEntity] = []
     for d in DISHWASHER_CONSUMPTION_SENSORS:
         key = d.description.key
-        if _is_registered(registry, coord, key):
+        if registered(hass, coord, "sensor", key):
             created.add(key)
             entities.append(MieleLanConsumptionSensor(coord, d.description))
     return entities
-
-
-def _is_registered(registry: er.EntityRegistry, coord: MieleLanCoordinator, key: str) -> bool:
-    unique_id = f"{coord.client.route}_{key}"
-    return registry.async_get_entity_id("sensor", DOMAIN, unique_id) is not None
 
 
 def _late_entity_adder(
