@@ -277,3 +277,24 @@ def test_a_new_transport_starts_without_an_offset() -> None:
 
     assert (fresh.clock_offset, fresh.clock_reading) == (0, None)
     assert session.requests[0].headers["Date"] == DATE
+
+
+def test_a_refused_retry_does_not_adopt_the_reading() -> None:
+    client, session = _client(Appliance([(403, b'{"Error": 9}')]))
+
+    with pytest.raises(ResponseError):
+        asyncio.run(client.request("GET", STATE))
+
+    assert client.clock_offset == 0
+
+
+def test_a_reading_more_than_two_days_ahead_is_not_believed() -> None:
+    client, session = _client(
+        Appliance([(403, b'{"Error": 4}'), (200, b"")], clock=_date(3 * 24 * 3600))
+    )
+
+    with pytest.raises(ResponseError):
+        asyncio.run(client.request("GET", STATE))
+
+    assert _paths(session) == [STATE, "/"]
+    assert client.clock_offset == 0

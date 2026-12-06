@@ -32,6 +32,9 @@ CONTENT_TYPE = "application / vnd.miele.v1 + json; charset = utf - 8"
 # time is within a few seconds; an EK039W module refuses a Date some 5 to 10
 # minutes behind its own clock with HTTP 403 (#105).
 CLOCK_DEVIATION_SECONDS = 120
+# A reading further ahead than this is not believed: the Date comes from an
+# unsigned answer.
+MAX_CLOCK_OFFSET_SECONDS = 2 * 24 * 3600
 # How long a reading of the appliance's clock is reused.
 _CLOCK_READING_SECONDS = 60
 
@@ -238,6 +241,7 @@ class MieleTransport:
         self.clock_reading: float | None = None
         self._clock_read_at: float | None = None
         self._clock_lock = asyncio.Lock()
+        self._refused_offset: float | None = None
         self._session: aiohttp.ClientSession | None = None
 
     @classmethod
@@ -293,26 +297,41 @@ class MieleTransport:
         try:
             return await self._send(method, resource, raw_body, allowed_status, offset)
         except ResponseError as err:
-            if err.status_code != 403 or not await self._clock_runs_ahead_of(offset):
+            if err.status_code != 403:
                 raise
-        return await self._send(method, resource, raw_body, allowed_status, self.clock_offset)
-
-    async def _clock_runs_ahead_of(self, offset: float) -> bool:
-        """Whether the appliance's clock is ahead of a request signed with
-        `offset` by enough to have refused it; sets the offset if so."""
-        ahead = await self._read_clock()
-        if (
-            ahead is None
-            or ahead < CLOCK_DEVIATION_SECONDS
-            or abs(ahead - offset) < CLOCK_DEVIATION_SECONDS
-        ):
-            return False
+            ahead = await self._clock_ahead_of(offset)
+            if ahead is None:
+                raise
+        # The reading comes from an unsigned answer, so it is only trusted
+        # once a request signed with it has been accepted.
+        try:
+            result = await self._send(method, resource, raw_body, allowed_status, ahead)
+        except ResponseError as err:
+            if err.status_code == 403:
+                self._refused_offset = ahead
+            raise
         if abs(ahead - self.clock_offset) >= CLOCK_DEVIATION_SECONDS:
             self.clock_offset = ahead
             _LOGGER.debug(
                 "%s: clock is %.0f s ahead, signing with its time from now on", self.host, ahead
             )
-        return True
+        return result
+
+    async def _clock_ahead_of(self, offset: float) -> float | None:
+        """How far the appliance's clock is ahead when that explains a refusal
+        of a request signed with `offset`; None when it does not."""
+        ahead = await self._read_clock()
+        if (
+            ahead is None
+            or not CLOCK_DEVIATION_SECONDS <= ahead <= MAX_CLOCK_OFFSET_SECONDS
+            or abs(ahead - offset) < CLOCK_DEVIATION_SECONDS
+            or (
+                self._refused_offset is not None
+                and abs(ahead - self._refused_offset) < CLOCK_DEVIATION_SECONDS
+            )
+        ):
+            return None
+        return ahead
 
     async def _read_clock(self) -> float | None:
         """Seconds the appliance's clock is ahead, from the Date header of an
