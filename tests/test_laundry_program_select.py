@@ -278,7 +278,10 @@ async def test_dryer_reads_2_1574_only_on_its_triggers(new_coordinator, monkeypa
 
     entities = await _platform_entities(coord, entry)
     kinds = sorted(type(e).__name__ for e in entities)
-    assert kinds == ["MieleLanDryCareSwitch", "MieleLanDryingStepSelect", "MieleLanProgramSelect"]
+    # The Power switch too, since this dryer answered 2/1585.
+    assert kinds == [
+        "MieleLanDryCareSwitch", "MieleLanDryingStepSelect", "MieleLanProgramSelect", "MieleLanSwitch"
+    ]
     run_unloads(unloads)
 
 
@@ -292,7 +295,8 @@ async def test_washer_dryer_with_ek037_gets_the_select_but_no_dryer_options(
     assert sent.count(f"GET {LIST_URL}") == 1
     assert not [r for r in sent if "/2/1574" in r or "/2/1577" in r]
     entities = await _platform_entities(coord, entry)
-    assert [type(e).__name__ for e in entities] == ["MieleLanProgramSelect"]
+    # The Power switch too, since this washer-dryer answered 2/1585.
+    assert sorted(type(e).__name__ for e in entities) == ["MieleLanProgramSelect", "MieleLanSwitch"]
     run_unloads(unloads)
 
 

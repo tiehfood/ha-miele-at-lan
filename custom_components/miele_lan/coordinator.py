@@ -384,6 +384,17 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         return bool(module) and not module.startswith("EK037")
 
     @property
+    def device_context_answered(self) -> bool:
+        """Whether DOP2 2/1585 has answered with a device context.
+
+        Gates the laundry Power switch: a TWC660WP dryer (EK057 FW 08.32)
+        answers 404 on 2/1586 and every other DOP2 leaf, W2/T2 machines
+        (#90) 404 on all of DOP2, and the old protocol has none, while a
+        WTR870 washer-dryer that answers 2/1585 takes the power write.
+        """
+        return bool(self._data.device_context)
+
+    @property
     def dryer_options_supported(self) -> bool:
         """Whether a tumble dryer's drying steps and extras (DOP2 2/1574)
         are read and offered: decoded on a TWH780WP, never on the old
