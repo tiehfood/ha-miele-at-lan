@@ -11,7 +11,10 @@ device 009990000012" — itself.
 import asyncio
 from ipaddress import ip_address
 
-from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+try:
+    from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+except ImportError:  # Home Assistant before 2025.1
+    from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
 from custom_components.miele_lan.config_flow import MieleLanConfigFlow
 from custom_components.miele_lan.const import (
