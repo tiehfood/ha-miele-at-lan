@@ -384,6 +384,11 @@ def _dop1_dishwasher_u16(hex_str: str | None, offset: int) -> int | None:
     return int.from_bytes(payload[offset:offset + 2], "big")
 
 
+def is_dop1_dishwasher_extended_state(hex_str: str | None) -> bool:
+    """Whether the blob has the dishwasher layout (24 bytes, type 7 or 8 header)."""
+    return _dop1_dishwasher_u16(hex_str, 0) is not None
+
+
 def parse_dop1_dishwasher_energy_kwh(hex_str: str | None) -> float | None:
     """Read the cycle energy (bytes 15-16, tenths of a kWh).
 

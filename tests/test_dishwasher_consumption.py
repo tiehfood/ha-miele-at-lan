@@ -14,6 +14,7 @@ import pytest
 from custom_components.miele_lan import sensor
 from custom_components.miele_lan.const import DOMAIN, MieleAppliance
 from custom_components.miele_lan.extended_state import (
+    is_dop1_dishwasher_extended_state,
     parse_dop1_dishwasher_energy_kwh,
     parse_dop1_dishwasher_water_litres,
 )
@@ -37,14 +38,26 @@ def test_captured_counters(sample):
     assert parse_dop1_dishwasher_water_litres(sample["ExtendedState"]) == sample["water_litres"]
 
 
-@pytest.mark.parametrize("value", [
+INVALID = [
     None, 0, "", "xx", "00" * 16, "00" * 23, "00" * 24, "00" * 25, "00" * 53, "00" * 67,
     _blob(header=0x0001), _blob(header=0x0009), _blob(header=0x0012),
     _blob(length=23), _blob(length=25), _blob(length=53),
-])
+]
+VALID = [sample["ExtendedState"] for sample in SAMPLES] + [_blob(7), _blob(8)]
+
+
+@pytest.mark.parametrize("value", INVALID)
 def test_invalid_or_different_layout_is_unknown(value):
     assert parse_dop1_dishwasher_energy_kwh(value) is None
     assert parse_dop1_dishwasher_water_litres(value) is None
+
+
+@pytest.mark.parametrize(
+    "value,expected", [(v, False) for v in INVALID] + [(v, True) for v in VALID]
+)
+def test_layout_check_agrees_with_the_decoder(value, expected):
+    decoded = parse_dop1_dishwasher_energy_kwh(value) is not None
+    assert is_dop1_dishwasher_extended_state(value) is expected is decoded
 
 
 def test_counters_layout():

@@ -36,6 +36,7 @@ from . import enums
 from .extended_state import (
     EXTRACTOR_SPEED_LABELS,
     hob_zone_count,
+    is_dop1_dishwasher_extended_state,
     is_dop1_hood_extended_state,
     parse_dop1_dishwasher_energy_kwh,
     parse_dop1_dishwasher_water_litres,
@@ -1517,9 +1518,9 @@ def _dishwasher_consumption_entities(
     the newer one. A dishwasher that is off sends an empty blob, so which one
     it has is only known once it is switched on.
     """
-    if not coord.dishwasher_consumption_supported or parse_dop1_dishwasher_energy_kwh(
+    if not coord.dishwasher_consumption_supported or not is_dop1_dishwasher_extended_state(
         coord.data.state.get("ExtendedState")
-    ) is None:
+    ):
         return []
     entities: list[SensorEntity] = []
     for d in DISHWASHER_CONSUMPTION_SENSORS:
