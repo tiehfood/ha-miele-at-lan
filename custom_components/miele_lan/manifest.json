@@ -12,7 +12,7 @@
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/tiehfood/ha-miele-at-lan/issues",
-  "version": "1.42.0",
+  "version": "1.43.0",
   "zeroconf": [
     {
       "type": "_mieleathome._tcp.local."
