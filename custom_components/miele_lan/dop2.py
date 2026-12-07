@@ -262,6 +262,33 @@ def _lifetime_total(
     return None
 
 
+def _eco_current(
+    prog: dict[int, tuple[int, Any]] | None,
+    field: int,
+    int_type: int | tuple[int, ...],
+) -> int | None:
+    """Current-programme consumption from prog field 10 (energy) / 11 (water).
+
+    The value layout mirrors the forecasts (1 RequestMask, 2 CurrentValue,
+    3 IntType), but the WCI660 reports real energy values with mask and
+    IntType both 0. Accept that untagged form as well as the explicitly
+    tagged dishwasher values. An unexpected unit is never guessed.
+    """
+    if not prog:
+        return None
+    m = prog.get(field)
+    if not (m and isinstance(m[1], dict)):
+        return None
+    sub = m[1]
+    if sub.get(1, (None, None))[1] not in (0, 8, 9):
+        return None
+    accepted = int_type if isinstance(int_type, tuple) else (int_type,)
+    if sub.get(3, (None, None))[1] not in (0, *accepted):
+        return None
+    value = sub.get(2, (None, None))[1]
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 def _eco_forecast(prog: dict[int, tuple[int, Any]] | None, field: int) -> int | None:
     """EcoFeedback forecast from prog field 8 (energy) / 9 (water).
 
@@ -484,6 +511,8 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
         # ratio as its water litres do (see test_dop2_lifetime_consumption).
         "lifetime_energy_wh": _lifetime_total(device_attributes, 5, (121, 46)),
         "lifetime_water_l": _lifetime_total(device_attributes, 6, 44),
+        "current_energy_wh": _eco_current(prog, 10, (121, 46)),
+        "current_water_l": _eco_current(prog, 11, 44),
         "energy_forecast_pct": _eco_forecast(prog, 8),
         "water_forecast_pct": _eco_forecast(prog, 9),
         "wash2dry_state": (
