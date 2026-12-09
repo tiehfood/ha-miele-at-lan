@@ -138,6 +138,74 @@ async def test_unregistered_totals_appear_late_and_restoring(setup) -> None:
     assert (energy.native_value, water.native_value) == (114805, 9052)
 
 
+CYCLE_ENERGY = f"{FAB}_dop2_energy_consumption"
+CYCLE_WATER = f"{FAB}_dop2_water_consumption"
+
+
+@pytest.mark.asyncio
+async def test_registered_cycle_totals_restore_and_accept_a_new_cycle_reset(
+    setup, monkeypatch, skip_entity_plumbing
+) -> None:
+    coord, batches = await setup(registered=("dop2_energy_consumption", "dop2_water_consumption"))
+    initial = {e.unique_id: e for e in batches[0]}
+    energy, water = initial[CYCLE_ENERGY], initial[CYCLE_WATER]
+    assert isinstance(energy, sensor_mod.MieleLanDeviceContextConsumptionSensor)
+    assert isinstance(water, sensor_mod.MieleLanDeviceContextConsumptionSensor)
+
+    _restore(monkeypatch, energy, 855)
+    _restore(monkeypatch, water, 36)
+    await energy.async_added_to_hass()
+    await water.async_added_to_hass()
+    assert (energy.native_value, water.native_value) == (855, 36)
+
+    coord._data.device_context = parse_global_device_context(WCI660)
+    coord.async_update_listeners()
+    assert (energy.native_value, water.native_value) == (19, 6)
+    by_id = _by_id(batches)
+    assert by_id[CYCLE_ENERGY] == [energy]
+    assert by_id[CYCLE_WATER] == [water]
+
+    coord._data.device_context = {}
+    assert (energy.native_value, water.native_value) == (19, 6)
+    coord.client.wake.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_unregistered_cycle_totals_need_evidence_then_survive_sleep(setup) -> None:
+    coord, batches = await setup()
+    coord._data.device_context = parse_global_device_context(WEJ885)
+    coord.async_update_listeners()
+    assert CYCLE_ENERGY not in _by_id(batches)
+    assert CYCLE_WATER not in _by_id(batches)
+
+    coord._data.device_context = parse_global_device_context(WCI660)
+    coord.async_update_listeners()
+    by_id = _by_id(batches)
+    [energy], [water] = by_id[CYCLE_ENERGY], by_id[CYCLE_WATER]
+    assert (energy.native_value, water.native_value) == (19, 6)
+
+    coord._data.device_context = {}
+    assert (energy.native_value, water.native_value) == (19, 6)
+    coord._data.device_context = {
+        **parse_global_device_context(WCI660),
+        "current_energy_wh": 0,
+        "current_water_l": 0,
+    }
+    assert (energy.native_value, water.native_value) == (0, 0)
+
+
+@pytest.mark.asyncio
+async def test_tagged_zero_creates_dishwasher_cycle_totals(setup) -> None:
+    coord, batches = await setup(MieleAppliance.DISHWASHER)
+    coord._data.device_context = parse_global_device_context(
+        fixture_bytes("g7650_dop2_1585_running_door_closed.hex")
+    )
+    coord.async_update_listeners()
+    by_id = _by_id(batches)
+    [energy], [water] = by_id[CYCLE_ENERGY], by_id[CYCLE_WATER]
+    assert (energy.native_value, water.native_value) == (0, 0)
+
+
 @pytest.mark.asyncio
 async def test_a_dryer_gets_no_water_total_from_the_registry(setup) -> None:
     _, batches = await setup(
@@ -156,7 +224,7 @@ async def test_a_dryer_gets_no_water_total_from_the_registry(setup) -> None:
 async def test_other_late_entities_are_not_created_from_the_registry(setup, device_type) -> None:
     others = [
         d.description.key for d in sensor_mod.DEVICE_CONTEXT_SENSORS
-        if d.description.key not in sensor_mod.LIFETIME_TOTALS
+        if d.description.key not in (*sensor_mod.LIFETIME_TOTALS, *sensor_mod.DOP2_CONSUMPTION_KEYS)
     ]
     others.remove("energy_forecast")
     others.remove("water_forecast")

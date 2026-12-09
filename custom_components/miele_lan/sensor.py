@@ -1078,6 +1078,33 @@ def _dos_container_value(
     return c.get(key)
 
 
+_CYCLE_CONSUMPTION_FIELDS = {
+    "dop2_energy_consumption": ("current_energy_wh", 10),
+    "dop2_water_consumption": ("current_water_l", 11),
+}
+
+
+def _cycle_consumption_advertised(ctx: dict[str, Any], key: str) -> bool:
+    """Whether 2/1585 has shown evidence of a current-cycle counter.
+
+    Some machines idle with an untagged zero whether or not they ever update
+    the counter. Do not create an entity for that ambiguous reading. A tagged
+    zero is explicit evidence, as is any nonzero value. Once registered, the
+    entity remains and an untagged zero is passed through as a reset.
+    """
+    value_key, field = _CYCLE_CONSUMPTION_FIELDS[key]
+    value = ctx.get(value_key)
+    if value is None:
+        return False
+    if value != 0:
+        return True
+    prog = ctx.get("prog") or {}
+    node = prog.get(field)
+    if not (node and isinstance(node[1], dict)):
+        return False
+    return node[1].get(3, (None, None))[1] != 0
+
+
 def _consumable_percent(ctx: dict[str, Any], key: str) -> Any:
     """Dishwasher salt / rinse-aid level from GLOBAL_DeviceAttributesDWTDWM.
 
@@ -1211,6 +1238,35 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             value_fn=lambda ctx: ctx.get("lifetime_water_l"),
         ),
     ),
+    # Current-cycle counters from 2/1585 programme fields 10/11. Distinct
+    # internal keys avoid entity-registry collisions with the older-protocol
+    # ExtendedState sensors; shared translation keys keep the same names.
+    MieleLanDeviceContextSensorDef(
+        types=(*DISHWASHER_FAMILY, *WASHER_TYPES, *DRYER_TYPES, MieleAppliance.WASHER_DRYER),
+        description=MieleLanDeviceContextSensorDescription(
+            key="dop2_energy_consumption",
+            translation_key="energy_consumption",
+            native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+            suggested_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            suggested_display_precision=1,
+            device_class=SensorDeviceClass.ENERGY,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            container_index=None,
+            value_fn=lambda ctx: ctx.get("current_energy_wh"),
+        ),
+    ),
+    MieleLanDeviceContextSensorDef(
+        types=(*DISHWASHER_FAMILY, *WASHER_TYPES, MieleAppliance.WASHER_DRYER),
+        description=MieleLanDeviceContextSensorDescription(
+            key="dop2_water_consumption",
+            translation_key="water_consumption",
+            native_unit_of_measurement=UnitOfVolume.LITERS,
+            device_class=SensorDeviceClass.WATER,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            container_index=None,
+            value_fn=lambda ctx: ctx.get("current_water_l"),
+        ),
+    ),
     # Most appliances that serve 2/1585 carry no forecast, so these exist
     # only once one is read.
     MieleLanDeviceContextSensorDef(
@@ -1238,6 +1294,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
 )
 
 
+DOP2_CONSUMPTION_KEYS = ("dop2_energy_consumption", "dop2_water_consumption")
 LIFETIME_TOTALS = ("lifetime_energy", "lifetime_water")
 FORECASTS = ("energy_forecast", "water_forecast")
 
@@ -1402,7 +1459,7 @@ async def async_setup_entry(
 def _registered_device_context(
     hass: HomeAssistant, coord: MieleLanCoordinator, created: set[str]
 ) -> list[SensorEntity]:
-    """Lifetime totals and forecasts the registry already knows, created before their data.
+    """Cycle/lifetime totals and forecasts already in the entity registry.
 
     A washer or dryer asleep at HA start delivers no 2/1585 until its next
     programme (#65), so without this the totals would be missing from the
@@ -1412,7 +1469,7 @@ def _registered_device_context(
     for d in DEVICE_CONTEXT_SENSORS:
         key = d.description.key
         if (
-            key in (*LIFETIME_TOTALS, *FORECASTS)
+            key in (*DOP2_CONSUMPTION_KEYS, *LIFETIME_TOTALS, *FORECASTS)
             and coord.device_type in d.types
             and registered(hass, coord, "sensor", key)
         ):
@@ -1424,6 +1481,8 @@ def _registered_device_context(
 def _device_context_entity(
     coord: MieleLanCoordinator, description: MieleLanDeviceContextSensorDescription
 ) -> SensorEntity:
+    if description.key in DOP2_CONSUMPTION_KEYS:
+        return MieleLanDeviceContextConsumptionSensor(coord, description)
     if description.key in LIFETIME_TOTALS:
         return MieleLanLifetimeTotalSensor(coord, description)
     if description.key in FORECASTS:
@@ -1498,6 +1557,11 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
             containers = coord.data.device_context.get("dos_containers")
             if not containers or len(containers) <= ci:
                 continue
+        if (
+            d.description.key in DOP2_CONSUMPTION_KEYS
+            and not _cycle_consumption_advertised(coord.data.device_context, d.description.key)
+        ):
+            continue
         if d.description.create_when_valued and d.description.value_fn(coord.data.device_context) is None:
             continue
         created.add(d.description.key)
@@ -1786,12 +1850,12 @@ class MieleLanDeviceContextSensor(MieleLanEntity, SensorEntity):
         )
 
 
-class MieleLanLifetimeTotalSensor(MieleLanDeviceContextSensor, RestoreSensor):
-    """Lifetime energy or water total that keeps its last value.
+class MieleLanRestorableDeviceContextSensor(MieleLanDeviceContextSensor, RestoreSensor):
+    """DOP2 energy or water total that keeps its last value.
 
     2/1585 is read only while a washer or dryer is awake, and a missed read
     can empty the device context. The sensor keeps the last total it read,
-    also across a restart, so the Energy dashboard does not lose it.
+    also across a restart, so temporary data gaps do not erase it.
     """
 
     def __init__(
@@ -1814,6 +1878,19 @@ class MieleLanLifetimeTotalSensor(MieleLanDeviceContextSensor, RestoreSensor):
         if value is not None:
             self._last_value = value
         return self._last_value
+
+
+class MieleLanLifetimeTotalSensor(MieleLanRestorableDeviceContextSensor):
+    """Lifetime energy or water total that survives sleep and restarts."""
+
+
+class MieleLanDeviceContextConsumptionSensor(MieleLanRestorableDeviceContextSensor):
+    """Current or last programme total that survives sleep and restarts.
+
+    The WCI660 retains its final value through programme end and anti-crease.
+    Its counters cleared after the appliance was switched off. Any lower value,
+    including zero, is passed through as a reset whenever the appliance reports it.
+    """
 
 
 class MieleLanForecastSensor(MieleLanDeviceContextSensor, RestoreSensor):

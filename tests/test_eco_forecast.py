@@ -92,12 +92,13 @@ def test_missing_prog_or_field_reads_nothing() -> None:
     assert _eco_forecast(_prog(8, 40, 0), 9) is None
 
 
-def test_only_the_two_keys_are_added() -> None:
+def test_expected_device_context_keys_are_added() -> None:
     ctx = _ctx("wci660_dop2_1585_running.hex")
     assert set(ctx) == {
         "device_state", "prog", "device_attributes_dwtdwm", "dos_containers",
         "salt_percent", "rinse_aid_percent", "door_state",
         "lifetime_energy_wh", "lifetime_water_l",
+        "current_energy_wh", "current_water_l",
         "energy_forecast_pct", "water_forecast_pct",
         "wash2dry_state",
     }
