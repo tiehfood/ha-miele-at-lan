@@ -477,9 +477,14 @@ WINE_FAMILY: tuple[MieleAppliance, ...] = (
     MieleAppliance.WINE_CABINET_FREEZER,
 )
 
-# Always running, no programme to follow: Status 5 here is a permanent state,
-# so the fast mid-programme poll would apply forever whenever push is quiet.
-NO_PROGRAMME_FAMILY: tuple[MieleAppliance, ...] = (*COOLING_FAMILY, *WINE_FAMILY)
+# No programme to follow, so no fast mid-programme poll: cooling and wine
+# appliances report Status 5 all the time, and a hood reports it while the fan
+# runs; a DAS 4920 dropped off Wi-Fi under the fast poll and stayed up without it (#104).
+NO_PROGRAMME_FAMILY: tuple[MieleAppliance, ...] = (
+    *COOLING_FAMILY,
+    *WINE_FAMILY,
+    MieleAppliance.HOOD,
+)
 
 # Devices that have a cavity / cabinet light controllable via /State.Light.
 LIGHTABLE_FAMILY: tuple[MieleAppliance, ...] = (
