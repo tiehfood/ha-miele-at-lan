@@ -270,9 +270,11 @@ def _eco_current(
     """Current-programme consumption from prog field 10 (energy) / 11 (water).
 
     The value layout mirrors the forecasts (1 RequestMask, 2 CurrentValue,
-    3 IntType), but the WCI660 reports real energy values with mask and
-    IntType both 0. Accept that untagged form as well as the explicitly
-    tagged dishwasher values. An unexpected unit is never guessed.
+    3 IntType). The app displays values only with RequestMask 8 or 9, but we
+    deliberately accept mask 0 too: the WCI660 reports real energy values with
+    mask and IntType both 0, progressing from 19 to 785 to 855 Wh in one wash.
+    Explicitly tagged dishwasher values are accepted as well. An unexpected
+    unit is never guessed.
     """
     if not prog:
         return None
@@ -286,7 +288,7 @@ def _eco_current(
     if sub.get(3, (None, None))[1] not in (0, *accepted):
         return None
     value = sub.get(2, (None, None))[1]
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _eco_forecast(prog: dict[int, tuple[int, Any]] | None, field: int) -> int | None:

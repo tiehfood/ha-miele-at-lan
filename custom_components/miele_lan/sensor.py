@@ -1078,18 +1078,21 @@ def _dos_container_value(
     return c.get(key)
 
 
+_CYCLE_CONSUMPTION_FIELDS = {
+    "dop2_energy_consumption": ("current_energy_wh", 10),
+    "dop2_water_consumption": ("current_water_l", 11),
+}
+
+
 def _cycle_consumption_advertised(ctx: dict[str, Any], key: str) -> bool:
     """Whether 2/1585 has shown evidence of a current-cycle counter.
 
     Some machines idle with an untagged zero whether or not they ever update
     the counter. Do not create an entity for that ambiguous reading. A tagged
     zero is explicit evidence, as is any nonzero value. Once registered, the
-    entity remains and an untagged zero is passed through as a new-cycle reset.
+    entity remains and an untagged zero is passed through as a reset.
     """
-    value_key, field = (
-        ("current_energy_wh", 10) if key == "dop2_energy_consumption"
-        else ("current_water_l", 11)
-    )
+    value_key, field = _CYCLE_CONSUMPTION_FIELDS[key]
     value = ctx.get(value_key)
     if value is None:
         return False
@@ -1247,7 +1250,6 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             suggested_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
             suggested_display_precision=1,
             device_class=SensorDeviceClass.ENERGY,
-            state_class=SensorStateClass.TOTAL_INCREASING,
             entity_category=EntityCategory.DIAGNOSTIC,
             container_index=None,
             value_fn=lambda ctx: ctx.get("current_energy_wh"),
@@ -1260,7 +1262,6 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             translation_key="water_consumption",
             native_unit_of_measurement=UnitOfVolume.LITERS,
             device_class=SensorDeviceClass.WATER,
-            state_class=SensorStateClass.TOTAL_INCREASING,
             entity_category=EntityCategory.DIAGNOSTIC,
             container_index=None,
             value_fn=lambda ctx: ctx.get("current_water_l"),
@@ -1854,7 +1855,7 @@ class MieleLanRestorableDeviceContextSensor(MieleLanDeviceContextSensor, Restore
 
     2/1585 is read only while a washer or dryer is awake, and a missed read
     can empty the device context. The sensor keeps the last total it read,
-    also across a restart, so the Energy dashboard does not lose it.
+    also across a restart, so temporary data gaps do not erase it.
     """
 
     def __init__(
@@ -1884,10 +1885,11 @@ class MieleLanLifetimeTotalSensor(MieleLanRestorableDeviceContextSensor):
 
 
 class MieleLanDeviceContextConsumptionSensor(MieleLanRestorableDeviceContextSensor):
-    """Current-cycle total that survives sleep and restarts.
+    """Current or last programme total that survives sleep and restarts.
 
-    The DOP2 counter retains its final value at programme end. A lower value,
-    including zero, on the next cycle is passed through as a reset.
+    The WCI660 retains its final value through programme end and anti-crease.
+    Its counters cleared after the appliance was switched off. Any lower value,
+    including zero, is passed through as a reset whenever the appliance reports it.
     """
 
 

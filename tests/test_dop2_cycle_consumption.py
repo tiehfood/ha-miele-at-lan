@@ -53,8 +53,13 @@ def test_untagged_zero_is_decoded_but_does_not_advertise_support() -> None:
     assert not sensor_mod._cycle_consumption_advertised(ctx, "dop2_water_consumption")
     assert sensor_mod._cycle_consumption_advertised(_ctx("wci660_dop2_1585_running.hex"), "dop2_energy_consumption")
     assert sensor_mod._cycle_consumption_advertised(
-        _ctx("g7650_dop2_1585_running_door_closed.hex"), "energy_consumption"
+        _ctx("g7650_dop2_1585_running_door_closed.hex"), "dop2_energy_consumption"
     )
+
+
+def test_cycle_consumption_rejects_an_unknown_entity_key() -> None:
+    with pytest.raises(KeyError):
+        sensor_mod._cycle_consumption_advertised({}, "energy_consumption")
 
 
 def _prog(field: int, mask: int, value: int, int_type: int) -> dict:
@@ -80,10 +85,9 @@ def test_current_cycle_request_mask(mask, expected) -> None:
     assert _eco_current(_prog(10, mask, 19, 0), 10, 121) == expected
 
 
-def test_current_cycle_rejects_missing_negative_and_boolean_values() -> None:
+def test_current_cycle_rejects_missing_and_boolean_values() -> None:
     assert _eco_current(None, 10, 121) is None
     assert _eco_current({}, 10, 121) is None
-    assert _eco_current(_prog(10, 0, -1, 0), 10, 121) is None
     prog = _prog(10, 0, 1, 0)
     prog[10][1][2] = (1, True)
     assert _eco_current(prog, 10, 121) is None
@@ -103,10 +107,10 @@ def test_current_cycle_sensor_defs_match_cloud_and_existing_entities() -> None:
     assert energy.description.native_unit_of_measurement == UnitOfEnergy.WATT_HOUR
     assert energy.description.suggested_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR
     assert energy.description.device_class == sensor_mod.SensorDeviceClass.ENERGY
-    assert energy.description.state_class == sensor_mod.SensorStateClass.TOTAL_INCREASING
+    assert energy.description.state_class is None
     assert water.description.native_unit_of_measurement == UnitOfVolume.LITERS
     assert water.description.device_class == sensor_mod.SensorDeviceClass.WATER
-    assert water.description.state_class == sensor_mod.SensorStateClass.TOTAL_INCREASING
+    assert water.description.state_class is None
     for definition in (energy, water):
         assert definition.description.entity_category == EntityCategory.DIAGNOSTIC
         assert definition.description.translation_key == definition.description.key.removeprefix("dop2_")
