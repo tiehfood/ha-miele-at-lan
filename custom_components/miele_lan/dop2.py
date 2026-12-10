@@ -234,18 +234,23 @@ def _lifetime_total(
     attr: int,
     int_type: int | tuple[int, ...],
 ) -> int | None:
-    """Accumulated total from DWTDWM attrs 5/6 (GLOBAL_GenericParameterValueU32).
+    """Consumption total from DWTDWM attrs 3/4 or lifetime attrs 5/6.
 
-    Field 4 is CurrentValue; field 6 must carry the expected IntType
-    (121 GLOBAL_VALINT_ENERGY_WH / 44 GLOBAL_VALINT_ECO_WATER_LITER) —
-    None otherwise, so a model reporting a different unit (e.g. 45
-    GLOBAL_VALINT_ECO_ENERGY_KWH) is never misread. Pass a tuple when
-    more than one IntType means the same unit.
+    Attrs 3/4 hold the last programme as GLOBAL_GenericParameterValueU16;
+    attrs 5/6 hold lifetime totals as GLOBAL_GenericParameterValueU32. Both
+    layouts put CurrentValue in field 4 and IntType in field 6. The tag must
+    be 121 (GLOBAL_VALINT_ENERGY_WH) / 44 (GLOBAL_VALINT_ECO_WATER_LITER),
+    or another accepted unit passed as a tuple; an unexpected unit such as
+    45 (GLOBAL_VALINT_ECO_ENERGY_KWH) is never guessed.
 
-    Several laundry appliances leave the IntType at 0. Their totals count
-    in the same Wh / litres (see test_dop2_lifetime_consumption), so an
-    untagged total is read too, except an untagged 0: that is a counter
-    the appliance does not keep, such as water on a dryer.
+    RequestMask is deliberately not checked. The app reads these counters
+    only with mask 8 or 9, but the WCI660 reports its completed 855 Wh with
+    mask 0, exactly matching the lifetime counter's increase over that wash.
+
+    Several laundry appliances leave IntType at 0 although their values are
+    Wh / litres, so untagged nonzero totals are accepted too. An untagged 0
+    does not demonstrate support and returns None; it could be a counter the
+    appliance does not keep, such as water on a dryer.
     """
     if not device_attributes:
         return None
@@ -513,6 +518,10 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
         # ratio as its water litres do (see test_dop2_lifetime_consumption).
         "lifetime_energy_wh": _lifetime_total(device_attributes, 5, (121, 46)),
         "lifetime_water_l": _lifetime_total(device_attributes, 6, 44),
+        # Previous programme totals from DWTDWM attrs 3/4. Their layout and
+        # units match the lifetime counters, including untagged laundry values.
+        "last_energy_wh": _lifetime_total(device_attributes, 3, (121, 46)),
+        "last_water_l": _lifetime_total(device_attributes, 4, 44),
         "current_energy_wh": _eco_current(prog, 10, (121, 46)),
         "current_water_l": _eco_current(prog, 11, 44),
         "energy_forecast_pct": _eco_forecast(prog, 8),

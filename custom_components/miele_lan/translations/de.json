@@ -1627,6 +1627,12 @@
       "lifetime_water": {
         "name": "Gesamter Wasserverbrauch"
       },
+      "last_energy": {
+        "name": "Energieverbrauch letztes Programm"
+      },
+      "last_water": {
+        "name": "Wasserverbrauch letztes Programm"
+      },
       "energy_forecast": {
         "name": "Energieprognose"
       },

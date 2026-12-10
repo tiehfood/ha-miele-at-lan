@@ -1,10 +1,10 @@
-"""Lifetime energy and water totals are there right after a restart.
+"""Lifetime and last-programme totals are there right after a restart.
 
 A washer or dryer is not woken for DOP2 2/1585 (#65), so one asleep at HA
 start delivers no device context until its next programme. The totals the
 entity registry already knows are created at setup and show their last value
-until then, so the Energy dashboard keeps them. The energy and water forecasts
-get the same, but drop their restored value once the first context arrives.
+until then. The energy and water forecasts get the same, but drop their
+restored value once the first context arrives.
 """
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -21,6 +21,8 @@ FAB = "000000000001"
 WEJ885 = fixture_bytes("wej885_dop2_1585.hex")  # 114805 Wh / 9052 L
 LIFETIME_ENERGY = f"{FAB}_lifetime_energy"
 LIFETIME_WATER = f"{FAB}_lifetime_water"
+LAST_ENERGY = f"{FAB}_last_energy"
+LAST_WATER = f"{FAB}_last_water"
 
 
 @pytest.fixture
@@ -207,6 +209,73 @@ async def test_tagged_zero_creates_dishwasher_cycle_totals(setup) -> None:
 
 
 @pytest.mark.asyncio
+async def test_registered_last_programme_totals_restore_on_an_asleep_washer(
+    setup, monkeypatch, skip_entity_plumbing
+) -> None:
+    coord, batches = await setup(registered=("last_energy", "last_water"))
+    initial = {e.unique_id: e for e in batches[0]}
+    energy, water = initial[LAST_ENERGY], initial[LAST_WATER]
+    assert isinstance(energy, sensor_mod.MieleLanLastProgrammeSensor)
+    assert isinstance(water, sensor_mod.MieleLanLastProgrammeSensor)
+
+    _restore(monkeypatch, energy, 170)
+    _restore(monkeypatch, water, 29)
+    await energy.async_added_to_hass()
+    await water.async_added_to_hass()
+    assert (energy.native_value, water.native_value) == (170, 29)
+
+    coord._data.device_context = parse_global_device_context(
+        fixture_bytes("wci660_dop2_1585_program_ended.hex")
+    )
+    coord.async_update_listeners()
+    assert (energy.native_value, water.native_value) == (855, 36)
+    coord._data.device_context = {}
+    assert (energy.native_value, water.native_value) == (855, 36)
+
+
+@pytest.mark.asyncio
+async def test_unregistered_last_programme_totals_appear_late_and_restoring(setup) -> None:
+    coord, batches = await setup()
+    assert LAST_ENERGY not in _by_id(batches)
+    assert LAST_WATER not in _by_id(batches)
+
+    coord._data.device_context = parse_global_device_context(
+        fixture_bytes("wci660_dop2_1585_program_ended.hex")
+    )
+    coord.async_update_listeners()
+    by_id = _by_id(batches)
+    [energy], [water] = by_id[LAST_ENERGY], by_id[LAST_WATER]
+    assert isinstance(energy, sensor_mod.MieleLanLastProgrammeSensor)
+    assert isinstance(water, sensor_mod.MieleLanLastProgrammeSensor)
+    assert (energy.native_value, water.native_value) == (855, 36)
+    coord._data.device_context = {}
+    assert (energy.native_value, water.native_value) == (855, 36)
+
+
+@pytest.mark.asyncio
+async def test_a_dryer_gets_no_last_programme_water_from_the_registry(setup) -> None:
+    _, batches = await setup(
+        MieleAppliance.TUMBLE_DRYER, registered=("last_energy", "last_water")
+    )
+    created = {e.unique_id for e in batches[0]}
+    assert LAST_ENERGY in created
+    assert LAST_WATER not in created
+
+
+@pytest.mark.asyncio
+async def test_a_dryer_gets_last_programme_energy_but_no_water(setup) -> None:
+    coord, batches = await setup(MieleAppliance.TUMBLE_DRYER)
+    coord._data.device_context = parse_global_device_context(
+        fixture_bytes("tel785wp_dop2_1585.hex")
+    )
+    coord.async_update_listeners()
+    by_id = _by_id(batches)
+    [energy] = by_id[LAST_ENERGY]
+    assert energy.native_value == 529
+    assert LAST_WATER not in by_id
+
+
+@pytest.mark.asyncio
 async def test_a_dryer_gets_no_water_total_from_the_registry(setup) -> None:
     _, batches = await setup(
         MieleAppliance.TUMBLE_DRYER, registered=("lifetime_energy", "lifetime_water")
@@ -224,7 +293,11 @@ async def test_a_dryer_gets_no_water_total_from_the_registry(setup) -> None:
 async def test_other_late_entities_are_not_created_from_the_registry(setup, device_type) -> None:
     others = [
         d.description.key for d in sensor_mod.DEVICE_CONTEXT_SENSORS
-        if d.description.key not in (*sensor_mod.LIFETIME_TOTALS, *sensor_mod.DOP2_CONSUMPTION_KEYS)
+        if d.description.key not in (
+            *sensor_mod.LIFETIME_TOTALS,
+            *sensor_mod.DOP2_CONSUMPTION_KEYS,
+            *sensor_mod.LAST_PROGRAMME_TOTALS,
+        )
     ]
     others.remove("energy_forecast")
     others.remove("water_forecast")
