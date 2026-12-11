@@ -23,7 +23,8 @@ RESIDUAL_HEAT_LEVELS: dict[int, str] = {
 }
 
 # Hand-RE'd from `Miele.Modules.Hobs.UI.dll:5970-6086` (`MapPowerlevelToLevel`)
-# — what the iOS app actually shows for `PlateStep` raw values.
+# — what the iOS app actually shows for `PlateStep` raw values on a hob with
+# power-level doubling; see `_hob_plate_label` for hobs without it.
 HobPlateStep: dict[int, str] = {
     0: "off",
     1: "1",  2: "1.5",  3: "2",  4: "2.5",

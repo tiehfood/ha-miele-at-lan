@@ -231,6 +231,17 @@ def _gated(getter: Callable[[dict[str, Any]], Any]) -> Callable[[dict[str, Any]]
     return fn
 
 
+def _hob_plate_label(code: Any, doubled: bool) -> str | None:
+    """Label a raw power code the way the app does.
+
+    On a hob without power-level doubling code n is the whole level n, which
+    the half-step table holds at 2n - 1; codes past 12 have no level there.
+    """
+    if not doubled and isinstance(code, int) and 1 <= code <= 23:
+        return enums.HobPlateStep[2 * code - 1] if code <= 12 else None
+    return enums.HobPlateStep.get(code)
+
+
 def _hob_plate_step(state: dict[str, Any], zone: int) -> str | None:
     """Resolve a hob zone's display value, preferring Booster over Level.
 
@@ -241,6 +252,7 @@ def _hob_plate_step(state: dict[str, Any], zone: int) -> str | None:
     so this dual lookup is the only way to surface boost over LAN.
     """
     ext = parse_hob_extended_state(state.get("ExtendedState"))
+    doubled = ext.power_levels_doubled if ext else True
     if ext and zone < len(ext.zones):
         if ext.zones[zone].booster:
             return f"boost_{ext.zones[zone].booster}"
@@ -248,12 +260,12 @@ def _hob_plate_step(state: dict[str, Any], zone: int) -> str | None:
         # power/residual-heat codes in ExtendedState instead.
         plate = state.get("PlateStep")
         if not isinstance(plate, list) or zone >= len(plate):
-            return enums.HobPlateStep.get(ext.zones[zone].power_level)
+            return _hob_plate_label(ext.zones[zone].power_level, doubled)
 
     plate = state.get("PlateStep") or []
     if zone >= len(plate):
         return None
-    return enums.HobPlateStep.get(plate[zone])
+    return _hob_plate_label(plate[zone], doubled)
 
 
 def _hob_remaining_heat(state: dict[str, Any], zone: int) -> str | None:
