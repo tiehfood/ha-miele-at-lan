@@ -433,6 +433,10 @@ logger:
 With debug logging on, each appliance's state appears in the log as lines containing `polled /State:` or `push /State content:`. These lines help the most.
 Network captures do not help, because the traffic is encrypted.
 
+### Diagnostics
+
+Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Download diagnostics**. Attach the file to your issue. For each appliance it shows its model, WiFi module, firmware and protocol version, whether it sends push updates, and its raw state. Keys, the household ID, addresses and serial numbers are removed.
+
 ### Read raw data from an appliance
 
 The maintainer may ask you for raw data. Go to **Developer tools** > **Actions** and use one of these. Both only read; they never change anything on the appliance.
