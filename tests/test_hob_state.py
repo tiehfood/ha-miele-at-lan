@@ -133,3 +133,36 @@ def test_zone_timer_reads_hours_and_minutes() -> None:
     zones = parse_hob_extended_state(bytes(blob).hex()).zones
     assert zones[0].duration_minutes == 90
     assert zones[1].duration_minutes == 5
+
+
+def _undoubled(blob: str, **zones: int) -> str:
+    """KM8684 blob with power-level doubling cleared and zone codes set."""
+    raw = bytearray(bytes.fromhex(blob))
+    raw[6] &= ~0x10
+    for name, code in zones.items():
+        raw[8 + 3 * (int(name.removeprefix("z")) - 1)] = code
+    return raw.hex()
+
+
+def test_km8684_counts_half_steps() -> None:
+    assert parse_hob_extended_state(KM8684_ACTIVE).power_levels_doubled
+
+
+def test_whole_levels_without_power_level_doubling() -> None:
+    """A hob with nine whole levels sends code n for level n (#115)."""
+    state = {"ExtendedState": _undoubled(KM8684_ACTIVE, z1=1, z2=9, z3=12)}
+    assert not parse_hob_extended_state(state["ExtendedState"]).power_levels_doubled
+    assert [_hob_plate_step(state, i) for i in range(3)] == ["1", "9", "12"]
+
+
+def test_codes_past_twelve_have_no_whole_level() -> None:
+    state = {"ExtendedState": _undoubled(KM8684_ACTIVE, z1=13, z2=0, z3=102)}
+    assert [_hob_plate_step(state, i) for i in range(3)] == [None, "off", "residual_heat_medium"]
+
+
+def test_plate_step_follows_power_level_doubling() -> None:
+    undoubled = {"PlateStep": [2, 9], "ExtendedState": _undoubled(KM8684_ACTIVE)}
+    doubled = {"PlateStep": [2, 9], "ExtendedState": KM8684_ACTIVE}
+    assert [_hob_plate_step(undoubled, i) for i in range(2)] == ["2", "9"]
+    assert [_hob_plate_step(doubled, i) for i in range(2)] == ["1.5", "5"]
+    assert [_hob_plate_step({"PlateStep": [2, 9]}, i) for i in range(2)] == ["1.5", "5"]

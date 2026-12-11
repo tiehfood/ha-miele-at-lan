@@ -53,7 +53,8 @@ bitfield:
 
 Bits 0 Second_Control, 1 Local_Control, 5 Messebetrieb and 6
 Anzahl_Leistungsstufen_pro_Kochzone complete it. The app reads only bits 2
-and 4; the parser keeps the byte raw and reads none of its bits.
+and 4; the parser reads bit 4 (`power_levels_doubled`). A KM8684 capture
+sets it and has half steps.
 
 Offset 56+n is the `TempControl` byte for zone n+1 (n = 0..5):
 
@@ -125,6 +126,14 @@ class HobExtended:
     common_information: int
     kochfeldinformationen: int
     zones: tuple[HobZone, ...]   # index 0 = zone 1; len() == station count
+
+    @property
+    def power_levels_doubled(self) -> bool:
+        """Whether the power codes count half steps (CommonInformation bit 4).
+
+        Without it the app reads code n as the whole level n (#115).
+        """
+        return _bit(self.common_information, 4)
 
     @property
     def cooktop_timer_minutes(self) -> int:
