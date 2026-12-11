@@ -61,7 +61,7 @@ What you get depends on the appliance type, and sometimes on the model and its f
 | **Fridge, freezer, fridge-freezer** | Temperature and target temperature per zone, door per zone, SuperCool, SuperFreeze | — (view only) ⁵ |
 | **Wine cabinet** | Temperature and target temperature per zone, door per zone | — (view only) ⁵ |
 | **Hood** | Status, fan level, filter use ⁶ | Ventilation fan, Fan run-on time and Light, **or** Power and Light ⁶ |
-| **Coffee system** | Status | Power, Light, Wake |
+| **Coffee system** | Status, Mobile Start | Power, Light, Wake |
 | **Dish warmer** | Status, door | Power |
 
 Semi-professional appliances, such as the PG8133 dishwasher, are found too. They announce themselves under their own network name (`_mielesemiprof._tcp`), and Miele@LAN looks for both. The PG8133 has no DOP2, so it gets status, programme, phase, times and door, and per-programme energy and water if its firmware shares them (not yet confirmed on a PG8133), but no programme list.

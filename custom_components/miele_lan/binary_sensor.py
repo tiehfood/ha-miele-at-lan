@@ -160,8 +160,10 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
             is_on_fn=lambda s: remote_enable_slot(s, 1, bool, absent=False),
         ),
     ),
+    # A coffee system clears it after every drink; the Miele app reads the
+    # same slot before it offers a remote drink (#114).
     MieleLanBinarySensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanBinarySensorDescription(
             key="mobile_start",
             translation_key="mobile_start",
