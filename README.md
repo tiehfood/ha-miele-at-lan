@@ -269,7 +269,7 @@ Some appliances report how much energy and water they use:
 
 For the Energy dashboard, go to **Settings** > **Dashboards** > **Energy**. Use the lifetime sensors where they exist, or the per-programme sensors on older appliances without lifetime totals. Add the energy sensor under **Individual devices** and the water sensor under **Water consumption**. Do not add both lifetime and per-programme sensors for the same appliance, or its consumption will be counted twice. The current- and last-programme sensors on newer appliances provide a per-cycle view and are not meant for the Energy dashboard.
 
-Miele@LAN has no live energy sensor for tumble dryers. Use a smart plug that measures power instead. Newer dryers can still report lifetime and last-programme energy.
+For a tumble dryer that reports no energy use, use a smart plug that measures power instead.
 
 - **Energy forecast** and **Water forecast**: the appliance's forecast for the selected programme, in %. The Miele app shows 100 % as five drops. Seen on a WCI660 washing machine (energy and water) and on G7655, G7197 and G7650 dishwashers (energy only). They appear once the appliance first reports a forecast. After a Home Assistant restart they keep their last value until the appliance is read again. A washing machine or dryer is read about every 10 minutes and never woken, so a new selection can take up to 10 minutes to show. A dishwasher's value updates only while it is on. The value stays after the programme ends. They are not meant for the Energy dashboard.
 
