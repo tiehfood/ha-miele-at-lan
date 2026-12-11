@@ -297,7 +297,9 @@ def _dop1_hood_u16(hex_str: str | None, offset: int) -> int | None:
         payload = bytes.fromhex(hex_str)
     except ValueError:
         return None
-    if len(payload) < DOP1_HOOD_FEATURES_2_OFFSET + 2:
+    # Each field is checked on its own: a DAS 4640 sends 37 bytes, ending
+    # before the second feature word (#88).
+    if len(payload) < offset + 2:
         return None
     if int.from_bytes(payload[:2], "big") != DOP1_HOOD_APPLIANCE_TYPE:
         return None
@@ -325,8 +327,8 @@ def dop1_hood_has_booster_2(hex_str: str | None) -> bool:
 
 
 def is_dop1_hood_extended_state(hex_str: str | None) -> bool:
-    """Whether the blob has the hood layout (type 18 header, long enough)."""
-    return _dop1_hood_u16(hex_str, 0) is not None
+    """Whether the blob has the hood layout (type 18 header) up to the filters."""
+    return _dop1_hood_u16(hex_str, DOP1_HOOD_CHARCOAL_FILTER_OFFSET + 2) is not None
 
 
 def _dop1_hood_filter_percent(hex_str: str | None, offset: int) -> int | None:

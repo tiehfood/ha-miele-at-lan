@@ -4,7 +4,7 @@ The samples are `/State.ExtendedState` reads of a DAS 4630 with the light
 set from its own button (three steps) and from the Miele app. The layout is
 the Miele app's: dim value at bytes 8-9, grease filter limit and hours at
 16-19, charcoal filter limit and hours at 20-23, feature words at 34-35 and
-37-38.
+37-38. A DAS 4640 sends only the first 37 bytes.
 """
 import asyncio
 from types import SimpleNamespace
@@ -48,6 +48,8 @@ NO_BOOSTER_2 = _with_u16(BUTTON_3, 37, 0x0140)
 FILTERS_AT_LIMIT = "001201000000000000000000000000000014001400B400B400000000000007000100C013000100000000000000000000000000000000000000000000000001000000"
 NO_GREASE_LIMIT = _with_u16(BUTTON_1, 16, 0)
 GREASE_OVERDUE = _with_u16(BUTTON_1, 18, 60)
+# Ends before the second feature word, filters 11 of 30 and 100 of 180 hours (#88).
+SHORT_37 = _with_u16(_with_u16(_with_u16(_with_u16(FILTERS_AT_LIMIT, 16, 30), 18, 11), 20, 180), 22, 100)[:74]
 
 
 # --- parser -----------------------------------------------------------------
@@ -82,8 +84,8 @@ def test_feature_bits_can_be_absent() -> None:
         None,
         "",
         "zz",
-        BUTTON_1[:60],
-        BUTTON_1[:76],
+        "0012",
+        BUTTON_1[:16],
         "0001" + BUTTON_1[4:],  # a washing machine's header
     ],
 )
@@ -102,6 +104,14 @@ def test_anything_else_is_not_read(blob) -> None:
 def test_filter_use_is_hours_over_the_limit(sample, grease, charcoal) -> None:
     assert parse_dop1_hood_grease_filter_percent(sample) == grease
     assert parse_dop1_hood_charcoal_filter_percent(sample) == charcoal
+
+
+def test_a_short_blob_reads_the_fields_it_has() -> None:
+    assert len(bytes.fromhex(SHORT_37)) == 37
+    assert parse_dop1_hood_grease_filter_percent(SHORT_37) == 37
+    assert parse_dop1_hood_charcoal_filter_percent(SHORT_37) == 56
+    assert parse_dop1_hood_light_dim_value(SHORT_37) == 0
+    assert not dop1_hood_has_booster_2(SHORT_37)
 
 
 def test_a_limit_of_zero_gives_no_value_for_that_filter_only() -> None:
@@ -282,6 +292,12 @@ async def test_protocol_2_hood_gets_both_filter_sensors(filter_sensors) -> None:
 
 
 @pytest.mark.asyncio
+async def test_short_blob_gives_filter_values(filter_sensors) -> None:
+    _, by_key = await filter_sensors(SHORT_37)
+    assert (by_key["grease_filter"].native_value, by_key["charcoal_filter"].native_value) == (37, 56)
+
+
+@pytest.mark.asyncio
 async def test_filter_sensors_exist_with_an_empty_blob_at_setup(filter_sensors) -> None:
     coord, by_key = await filter_sensors("")
     assert set(by_key) == set(FILTER_KEYS)
@@ -304,7 +320,7 @@ async def test_no_filter_sensors_elsewhere(filter_sensors, extended, protocol, d
     assert by_key == {}
 
 
-@pytest.mark.parametrize("blob", ["", BUTTON_1[:76], "0001" + BUTTON_1[4:]])
+@pytest.mark.parametrize("blob", ["", BUTTON_1[:46], "0001" + BUTTON_1[4:]])
 @pytest.mark.asyncio
 async def test_filter_value_is_kept_without_a_hood_blob(filter_sensors, blob) -> None:
     coord, by_key = await filter_sensors(BUTTON_1)
