@@ -49,11 +49,13 @@ def make_coordinator(new_coordinator):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model,device_type,expected", [
+    ("KMDA7634", MieleAppliance.HOB_INDUCTION, True),
     ("KMDA7876", MieleAppliance.HOB_INDUCTION, True),
     ("kmda 7876", MieleAppliance.HOB_INDUCT_EXTR, True),
     ("KM8684", MieleAppliance.HOB_INDUCTION, False),
     ("KMDA9999", MieleAppliance.HOB_INDUCT_EXTR, False),
     ("", MieleAppliance.HOB_INDUCTION, False),
+    ("KMDA7634", MieleAppliance.HOOD, False),
     ("KMDA7876", MieleAppliance.HOOD, False),
 ])
 @pytest.mark.parametrize("platform,key", [(sensor, "extractor_speed")])
@@ -72,8 +74,9 @@ async def test_real_entity_selection(make_coordinator, model, device_type, expec
 
 
 @pytest.mark.asyncio
-async def test_the_extractor_gets_no_fan_entity(make_coordinator):
-    hass, coord = make_coordinator()
+@pytest.mark.parametrize("model", ["KMDA7634", "KMDA7876"])
+async def test_the_extractor_gets_no_fan_entity(make_coordinator, model):
+    hass, coord = make_coordinator(model)
     entities = []
     await fan.async_setup_entry(hass, coord.entry, entities.extend)
     assert entities == []
