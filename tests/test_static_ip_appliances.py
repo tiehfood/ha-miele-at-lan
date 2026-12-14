@@ -14,6 +14,7 @@ import pytest
 from homeassistant.exceptions import ConfigEntryNotReady
 
 import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment_report import issue_id
 from custom_components.miele_lan import enrollment
 from custom_components.miele_lan.enrollment import EnrolledDevice
 from custom_components.miele_lan.enrollment_report import FailedDevice
@@ -263,7 +264,7 @@ def test_static_only_appliance_that_fails_gets_an_issue_and_is_watched(monkeypat
     assert asyncio.run(setup.run(entry)) is True
 
     assert list(entry.runtime_data.coordinators) == [LISTED]
-    assert [i["issue_id"] for i in setup.issues] == [f"unenrolled_entry1_{STATIC}"]
+    assert [i["issue_id"] for i in setup.issues] == [issue_id("entry1", STATIC)]
     assert setup.issues[0]["translation_key"] in ("appliance_not_set_up", "appliance_unreachable")
     assert len(_Watcher.created) == 1
     assert _Watcher.created[0]["missing_fabs"] == {STATIC}

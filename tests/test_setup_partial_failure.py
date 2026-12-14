@@ -10,6 +10,7 @@ import asyncio
 from types import MappingProxyType
 
 import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment_report import issue_id, issue_ids
 from custom_components.miele_lan.enrollment import (
     EnrolledDevice,
     EnrollmentResult,
@@ -173,7 +174,7 @@ def test_flaky_first_refresh_leaves_only_that_appliance_out(monkeypatch) -> None
     assert [c.host for c in runtime.clients] == ["203.0.113.1"]
     assert _Client.closed == ["203.0.113.2"]
     assert _Watcher.created == [{FLAKY}]
-    assert [i["issue_id"] for i in issues] == [f"unenrolled_entry1_{FLAKY}"]
+    assert [i["issue_id"] for i in issues] == [issue_id("entry1", FLAKY)]
     assert issues[0]["translation_placeholders"]["appliance"] == FLAKY
     assert "first refresh failed" in issues[0]["translation_placeholders"]["reason"]
 
@@ -274,10 +275,10 @@ def test_issue_names_appliances_like_home_assistant_does(monkeypatch) -> None:
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _TypedEntry())) is True
 
     by_id = _issues_by_id(issues)
-    assert by_id[f"unenrolled_entry1_{off}"]["translation_placeholders"]["appliance"] == (
+    assert by_id[issue_id("entry1", off)]["translation_placeholders"]["appliance"] == (
         f"Downstairs dishwasher ({off})"
     )
-    assert by_id[f"unenrolled_entry1_{FLAKY}"]["translation_placeholders"]["appliance"] == (
+    assert by_id[issue_id("entry1", FLAKY)]["translation_placeholders"]["appliance"] == (
         f"Tumble Dryer ({FLAKY})"
     )
 
@@ -294,7 +295,7 @@ def test_unreachable_appliance_that_is_set_up_raises_no_issue(monkeypatch) -> No
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _Entry())) is True
 
     assert issues == []
-    assert f"unenrolled_entry1_{FLAKY}" not in DELETED_ISSUES
+    assert issue_id("entry1", FLAKY) not in DELETED_ISSUES
 
 
 def test_unreachable_appliance_never_set_up_raises_the_unreachable_issue(monkeypatch) -> None:
@@ -308,7 +309,7 @@ def test_unreachable_appliance_never_set_up_raises_the_unreachable_issue(monkeyp
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _TypedEntry())) is True
 
-    issue = _issues_by_id(issues)[f"unenrolled_entry1_{off}"]
+    issue = _issues_by_id(issues)[issue_id("entry1", off)]
     assert issue["translation_key"] == "appliance_unreachable"
     assert issue["translation_placeholders"]["name"] == "Dishwasher"
 
@@ -324,9 +325,9 @@ def test_failure_the_user_can_fix_raises_an_issue_even_when_set_up(monkeypatch) 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _TypedEntry())) is True
 
     by_id = _issues_by_id(issues)
-    assert list(by_id) == [f"unenrolled_entry1_{off}"]  # not FLAKY, which is only unreachable
-    assert by_id[f"unenrolled_entry1_{off}"]["translation_key"] == "appliance_not_set_up"
-    assert by_id[f"unenrolled_entry1_{off}"]["translation_placeholders"]["reason"] == reason
+    assert list(by_id) == [issue_id("entry1", off)]  # not FLAKY, which is only unreachable
+    assert by_id[issue_id("entry1", off)]["translation_key"] == "appliance_not_set_up"
+    assert by_id[issue_id("entry1", off)]["translation_placeholders"]["reason"] == reason
 
 
 def test_only_an_appliance_that_set_up_has_its_issue_deleted(monkeypatch) -> None:
@@ -337,8 +338,8 @@ def test_only_an_appliance_that_set_up_has_its_issue_deleted(monkeypatch) -> Non
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _Entry())) is True
 
-    assert sorted(DELETED_ISSUES) == ["unenrolled_devices_entry1", f"unenrolled_entry1_{GOOD}"]
-    assert [i["issue_id"] for i in issues] == [f"unenrolled_entry1_{FLAKY}"]
+    assert sorted(DELETED_ISSUES) == sorted(["unenrolled_devices_entry1", *issue_ids("entry1", GOOD)])
+    assert [i["issue_id"] for i in issues] == [issue_id("entry1", FLAKY)]
 
 
 def test_registered_appliance_name_prefers_the_users_name(monkeypatch) -> None:

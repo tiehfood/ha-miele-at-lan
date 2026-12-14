@@ -7,6 +7,7 @@ unit-tested without pulling in any of those.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 
@@ -48,8 +49,18 @@ def appliance_label(fab: str, name: str | None) -> str:
 
 def issue_id(entry_id: str, fab: str) -> str:
     """One repair issue per appliance, so ignoring one sticks, and so an
-    issue is only deleted once that appliance is really set up."""
-    return f"{ISSUE_ID_PREFIX}{entry_id}_{fab}"
+    issue is only deleted once that appliance is really set up.
+
+    The fab number goes in hashed: issue ids are listed in the diagnostics
+    file people attach to bug reports.
+    """
+    digest = hashlib.sha256(f"{entry_id}_{fab}".encode()).hexdigest()[:16]
+    return f"{ISSUE_ID_PREFIX}{entry_id}_{digest}"
+
+
+def issue_ids(entry_id: str, fab: str) -> tuple[str, str]:
+    """The appliance's issue id and the earlier one that held its fab number."""
+    return issue_id(entry_id, fab), f"{ISSUE_ID_PREFIX}{entry_id}_{fab}"
 
 
 ISSUE_ID_PREFIX = "unenrolled_"
