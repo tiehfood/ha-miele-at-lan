@@ -48,8 +48,9 @@ NO_BOOSTER_2 = _with_u16(BUTTON_3, 37, 0x0140)
 FILTERS_AT_LIMIT = "001201000000000000000000000000000014001400B400B400000000000007000100C013000100000000000000000000000000000000000000000000000001000000"
 NO_GREASE_LIMIT = _with_u16(BUTTON_1, 16, 0)
 GREASE_OVERDUE = _with_u16(BUTTON_1, 18, 60)
-# Ends before the second feature word, filters 11 of 30 and 100 of 180 hours (#88).
-SHORT_37 = _with_u16(_with_u16(_with_u16(_with_u16(FILTERS_AT_LIMIT, 16, 30), 18, 11), 20, 180), 22, 100)[:74]
+# A DAS 4640 read (#88): ends before the second feature word, filters 11 of
+# 30 and 100 of 180 hours, light at full brightness.
+SHORT_37 = "001201020B000000FFFF000000000000001E000B00B4006400000000000009000100C01310"
 
 
 # --- parser -----------------------------------------------------------------
@@ -110,7 +111,8 @@ def test_a_short_blob_reads_the_fields_it_has() -> None:
     assert len(bytes.fromhex(SHORT_37)) == 37
     assert parse_dop1_hood_grease_filter_percent(SHORT_37) == 37
     assert parse_dop1_hood_charcoal_filter_percent(SHORT_37) == 56
-    assert parse_dop1_hood_light_dim_value(SHORT_37) == 0
+    assert parse_dop1_hood_light_dim_value(SHORT_37) == 0xFFFF
+    assert dop1_hood_light_dimmable(SHORT_37)
     assert not dop1_hood_has_booster_2(SHORT_37)
 
 
