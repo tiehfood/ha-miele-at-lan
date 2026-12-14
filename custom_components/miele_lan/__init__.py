@@ -57,6 +57,7 @@ from .enrollment_report import (
     LEGACY_ISSUE_ID_PREFIX,
     FailedDevice,
     issue_id,
+    issue_ids,
     issue_translation_placeholders,
     summary_line,
 )
@@ -504,7 +505,8 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
             )
         # Only an appliance that set up is known to be fine again.
         for fab in runtime.coordinators:
-            ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
+            for stale in issue_ids(entry.entry_id, fab):
+                ir.async_delete_issue(hass, DOMAIN, stale)
 
         runtime.options_unsub = entry.add_update_listener(_async_options_updated)
         # Entities gated on ident fields (hood fan, hood filters, extractor speed)
@@ -619,7 +621,8 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
         hass.data.setdefault(DATA_ENROLLED_HOSTS, {}).setdefault(
             entry.entry_id, {}
         )[fab] = ed.host_ip
-        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
+        for stale in issue_ids(entry.entry_id, fab):
+            ir.async_delete_issue(hass, DOMAIN, stale)
         entry.async_create_background_task(
             hass, _cleanup(ed), f"{DOMAIN} stale-subscription cleanup {fab}"
         )
@@ -792,7 +795,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         d.get("fabNr") or d.get("fab") for d in entry.data.get(CONF_DEVICES) or []
     } | set(enrolled_hosts) | set(entry.options.get(CONF_STATIC_IPS) or {})
     for fab in sorted(f for f in known_fabs if f):
-        ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id, fab))
+        for stale in issue_ids(entry.entry_id, fab):
+            ir.async_delete_issue(hass, DOMAIN, stale)
     if entry.data.get("flow_kind") != "cloud":
         return
     group_id = entry.data.get(CONF_GROUP_ID)

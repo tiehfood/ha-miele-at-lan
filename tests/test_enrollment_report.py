@@ -76,6 +76,14 @@ def test_placeholders_fall_back_to_the_fab_without_a_name() -> None:
 
 
 def test_issue_id_is_per_entry_and_appliance() -> None:
-    assert er.issue_id("entry1", FAB) == f"unenrolled_entry1_{FAB}"
+    assert er.issue_id("entry1", FAB).startswith("unenrolled_entry1_")
+    assert FAB not in er.issue_id("entry1", FAB)
+    assert er.issue_id("entry1", FAB) == er.issue_id("entry1", FAB)
+    assert er.issue_id("entry1", FAB) != er.issue_id("entry2", FAB)
     assert er.issue_id("entry1", FAB) != er.issue_id("entry1", OTHER_FAB)
     assert not er.issue_id("entry1", FAB).startswith(er.LEGACY_ISSUE_ID_PREFIX)
+
+
+def test_issues_are_cleaned_up_in_both_id_forms() -> None:
+    """Issues raised before the fab number was hashed are deleted too."""
+    assert er.issue_ids("entry1", FAB) == (er.issue_id("entry1", FAB), f"unenrolled_entry1_{FAB}")

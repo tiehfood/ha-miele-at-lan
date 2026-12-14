@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment_report import issue_id
 from custom_components.miele_lan import PLATFORMS, MieleLanRuntimeData
 from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan import recovery as recovery_mod
@@ -357,7 +358,7 @@ async def test_push_from_a_missed_appliance_adds_it_without_a_reload(harness, ca
     assert any(r.method == "POST" for r in h.wire.since(mark))
     ids = h.unique_ids(MISSED)
     assert ids and len(ids) == len(set(ids))
-    assert f"unenrolled_entry1_{MISSED}" in h.deleted_issues
+    assert issue_id("entry1", MISSED) in h.deleted_issues
     assert h.hass.data[DATA_ENROLLED_HOSTS]["entry1"][MISSED] == MISSED_IP
     assert [(s["fab"], s["host_ip"], s["remove_ours"]) for s in h.sweeps] == [
         (GOOD, GOOD_IP, False), (MISSED, MISSED_IP, False),
@@ -422,7 +423,7 @@ async def test_a_failed_add_changes_nothing_and_backs_off(harness, failure, capl
     assert len(h.added) == entities
     assert all(s.closed for s in h.wire.sessions.get(MISSED_IP, []))
     assert runtime.recovery.missing_fabs == {MISSED}
-    assert f"unenrolled_entry1_{MISSED}" not in h.deleted_issues
+    assert issue_id("entry1", MISSED) not in h.deleted_issues
     assert h.hass.config_entries.reloads == []
     if failure in ("refresh", "ident"):
         assert [

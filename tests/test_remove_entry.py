@@ -11,6 +11,7 @@ from types import MappingProxyType, SimpleNamespace
 import pytest
 
 import custom_components.miele_lan as miele_lan
+from custom_components.miele_lan.enrollment_report import issue_ids
 from custom_components.miele_lan.const import DATA_ENROLLED_HOSTS
 from custom_components.miele_lan.transport import NetworkTimeoutError
 
@@ -135,12 +136,12 @@ def test_removing_the_entry_deletes_every_appliance_issue(clients, monkeypatch) 
 
     asyncio.run(miele_lan.async_remove_entry(_hass({FAB: "192.0.2.10"}), entry))
 
-    assert sorted(deleted) == [
+    assert sorted(deleted) == sorted([
         "unenrolled_devices_entry",
-        f"unenrolled_entry_{FAB}",
-        "unenrolled_entry_000000000002",
-        "unenrolled_entry_000000000003",
-    ]
+        *issue_ids("entry", FAB),
+        *issue_ids("entry", "000000000002"),
+        *issue_ids("entry", "000000000003"),
+    ])
 
 
 def test_removal_reads_the_listing_and_only_the_listed_slots(clients) -> None:
