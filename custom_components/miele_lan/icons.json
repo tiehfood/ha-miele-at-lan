@@ -1,0 +1,132 @@
+{
+  "entity": {
+    "sensor": {
+      "plate_1_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      },
+      "plate_2_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      },
+      "plate_3_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      },
+      "plate_4_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      },
+      "plate_5_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      },
+      "plate_6_step": {
+        "default": "mdi:circle-outline",
+        "range": {
+          "1": "mdi:circle-slice-1",
+          "2": "mdi:circle-slice-2",
+          "3": "mdi:circle-slice-3",
+          "4": "mdi:circle-slice-4",
+          "5": "mdi:circle-slice-5",
+          "6": "mdi:circle-slice-6",
+          "8": "mdi:circle-slice-7",
+          "9": "mdi:circle-slice-8"
+        },
+        "state": {
+          "boost": "mdi:alpha-b-circle-outline",
+          "boost_1": "mdi:alpha-b-circle-outline",
+          "boost_2": "mdi:alpha-b-circle",
+          "boost_3": "mdi:alpha-b-circle",
+          "boost_plus": "mdi:alpha-b-circle",
+          "keep_warm": "mdi:alpha-w-circle-outline"
+        }
+      }
+    }
+  }
+}
