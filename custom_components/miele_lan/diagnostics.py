@@ -2,9 +2,9 @@
 
 Shows what decides which entities an appliance gets (protocol version, Wi-Fi
 module, firmware, the raw /State including ExtendedState), how it is fed
-(push or polling), how each optional read went, and the values of 2/1585,
-so a bug report needs no round of "which module, which firmware, which
-protocol?".
+(push or polling, and whether its push signatures verify), how each optional
+read went, and the values of 2/1585, so a bug report needs no round of
+"which module, which firmware, which protocol?".
 """
 
 from __future__ import annotations
@@ -94,10 +94,28 @@ async def async_get_config_entry_diagnostics(
         )
     # A stable order that names no appliance: by type, then model.
     appliances.sort(key=lambda a: (a["device_type"], a["ident"]["tech_type"]))
+    listener = runtime.listener if runtime is not None else None
+    signatures = None
+    if listener is not None:
+        # Per appliance by its type, never by its serial number.
+        signatures = sorted(
+            (
+                {
+                    "appliance": coordinators[fab].device_type.name
+                    if fab in coordinators
+                    else "NOT_SET_UP",
+                    **counts,
+                }
+                for fab, counts in listener.signature_checks.items()
+            ),
+            key=lambda c: c["appliance"],
+        )
     return {
         "entry": {
             "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
         "appliances": appliances,
+        # Checked and counted only; a push is acted on either way.
+        "push_signatures": signatures,
     }

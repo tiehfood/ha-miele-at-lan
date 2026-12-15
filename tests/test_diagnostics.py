@@ -236,3 +236,35 @@ async def test_diagnostics_of_an_entry_that_is_not_set_up(new_coordinator) -> No
 
     assert result["appliances"] == []
     assert GROUP_KEY not in json.dumps(result)
+
+
+@pytest.mark.asyncio
+async def test_push_signature_counts_are_listed_by_appliance_type(new_coordinator) -> None:
+    entry = _entry({WASHER: _washer(new_coordinator)})
+    entry.runtime_data.listener = SimpleNamespace(
+        signature_checks={
+            WASHER: {"verified": 3, "mismatched": 1, "forms": {"host,ctype,accept,padded": 3}},
+            # A push from an appliance that is not set up.
+            "000000000055": {"verified": 0, "mismatched": 2},
+        }
+    )
+
+    result = await _diagnostics(entry)
+
+    assert result["push_signatures"] == [
+        {"appliance": "NOT_SET_UP", "verified": 0, "mismatched": 2},
+        {
+            "appliance": "WASHING_MACHINE",
+            "verified": 3,
+            "mismatched": 1,
+            "forms": {"host,ctype,accept,padded": 3},
+        },
+    ]
+    text = json.dumps(result)
+    assert WASHER not in text and "000000000055" not in text
+
+
+@pytest.mark.asyncio
+async def test_without_push_updates_there_are_no_signature_counts(new_coordinator) -> None:
+    result = await _diagnostics(_entry({WASHER: _washer(new_coordinator)}))
+    assert result["push_signatures"] is None
