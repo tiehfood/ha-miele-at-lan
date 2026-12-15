@@ -436,7 +436,7 @@ Network captures do not help, because the traffic is encrypted.
 
 ### Diagnostics
 
-Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Download diagnostics**. Attach the file to your issue. For each appliance it shows its model, WiFi module, firmware and protocol version, whether it sends push updates, and its raw state. Keys, the household ID, addresses and serial numbers are removed.
+Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Download diagnostics**. Attach the file to your issue. For each appliance it shows its model, Wi-Fi module, firmware and protocol version, whether it sends push updates, its raw state, how each optional read went and the values read from `2/1585`. Keys, the household ID, addresses, the names you gave your appliances and serial numbers are removed, also from the repair issues Home Assistant adds to the file.
 
 ### Read raw data from an appliance
 

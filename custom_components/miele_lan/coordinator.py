@@ -485,6 +485,92 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         return not self._hours_unsupported
 
+    @property
+    def _hours_applicable(self) -> bool:
+        return self.device_type in (*OVEN_FAMILY, *LAUNDRY_FAMILY)
+
+    @property
+    def _device_context_applicable(self) -> bool:
+        return self.device_type in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY) or self.is_cm7
+
+    @property
+    def _notifications_applicable(self) -> bool:
+        # Dishwashers (the old protocol, 2, has no DOP2) and CM7 coffee
+        # machines (_refresh_cm7_notifications).
+        return self.is_cm7 or (
+            self.device_type in DISHWASHER_FAMILY and self.protocol_version != 2
+        )
+
+    def leaf_status(self) -> dict[str, str]:
+        """For the diagnostics: how each optional read went in this run.
+
+        Per leaf, one of "not_applicable" (never read on this appliance),
+        "not_tried" (not read yet, e.g. the appliance was off),
+        "no_answer_yet" (read, but only while asleep, which counts no miss),
+        "failing n/m" (failed n times, given up at m), "unsupported" (given
+        up for this run) or "answered".
+        """
+        dop2 = self._data.dop2
+
+        def report(
+            applicable: bool, answered: bool, unsupported: bool,
+            tried: bool, misses: int = 0, max_misses: int = LEAF_MAX_MISSES,
+        ) -> str:
+            if not applicable:
+                return "not_applicable"
+            if answered:
+                return "answered"
+            if unsupported:
+                return "unsupported"
+            if misses:
+                return f"failing {misses}/{max_misses}"
+            return "not_tried" if not tried else "no_answer_yet"
+
+        def leaf(state: LeafState, applicable: bool, answered: bool) -> str:
+            return report(
+                applicable, answered or state.answered, state.stopped,
+                tried=state.misses > 0, misses=state.misses,
+            )
+
+        return {
+            "2/119": report(
+                self._hours_applicable,
+                "hours_of_operation" in dop2,
+                self._hours_unsupported,
+                tried=self._dop2_last_fetch != float("-inf"),
+            ),
+            "2/1585": report(
+                self._device_context_applicable,
+                self._device_context_answered,
+                self._device_context_unsupported,
+                tried=self._device_context_last_fetch != float("-inf"),
+                misses=self._device_context_miss_cycles,
+                max_misses=DEVICE_CONTEXT_MAX_MISS_CYCLES,
+            ),
+            f"2/{PROGRAM_LIST_LEAF}": leaf(
+                self._program_list_leaf,
+                self.program_select_supported,
+                self._data.program_list is not None,
+            ),
+            f"2/{PROGRAM_OPTIONS_LEAF}": leaf(
+                self._dryer_options_leaf,
+                self.dryer_options_supported,
+                self._data.dryer_options is not None,
+            ),
+            f"2/{NOTIFICATIONS_LEAF}": leaf(
+                self._notifications_leaf,
+                self._notifications_applicable,
+                self._data.notifications is not None,
+            ),
+            # Not a DOP2 leaf: two DOP1 settings (_maybe_refresh_hood_filters).
+            "hood_filter_settings": report(
+                self.hood_dop1_supported,
+                "grease_filter_grade" in dop2 or "charcoal_filter_grade" in dop2,
+                self._hood_filters_unsupported,
+                tried=self._hood_filters_last_fetch != float("-inf"),
+            ),
+        }
+
     # --------- diagnostic helpers (used by the diagnostic sensor) ---------
     @property
     def last_push_at(self) -> float | None:
@@ -722,7 +808,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         if self._hours_unsupported:
             return
-        if self.device_type not in (*OVEN_FAMILY, *LAUNDRY_FAMILY):
+        if not self._hours_applicable:
             return
         now = time.monotonic()
         if now - self._dop2_last_fetch < DOP2_REFRESH_INTERVAL:
@@ -796,7 +882,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_fresh = False
         if self._device_context_unsupported:
             return
-        if self.device_type not in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY) and not self.is_cm7:
+        if not self._device_context_applicable:
             return
         if (
             self._device_context_answered
@@ -1072,11 +1158,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if self.is_cm7:
             await self._refresh_cm7_notifications()
             return
-        if (
-            self.device_type not in DISHWASHER_FAMILY
-            or self.protocol_version == 2  # the old protocol has no DOP2
-            or self._notifications_leaf.stopped
-        ):
+        if not self._notifications_applicable or self._notifications_leaf.stopped:
             return
         answered = self._data.notifications is not None
         if usable_status(self._data.state) in (None, STATUS_OFF):
