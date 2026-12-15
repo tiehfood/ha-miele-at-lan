@@ -3,7 +3,8 @@
 Characterisation tests: a real MielePushListener on 127.0.0.1 with dummy
 keys, a recording zeroconf in place of Home Assistant's, and requests built
 the way an appliance builds them. They pin today's behaviour, including the
-parts that are weak (the signature of a push is not checked).
+parts that are weak (the signature of a push is checked and counted, but
+a push is acted on whether or not it verifies).
 """
 import contextlib
 import datetime as dt
@@ -24,7 +25,7 @@ from custom_components.miele_lan.push_listener import (
     MielePushListener,
     synthetic_mac_hostname,
 )
-from custom_components.miele_lan.transport import encrypt, sign_request
+from custom_components.miele_lan.transport import ACCEPT, encrypt, sign_request
 from tests.support import _RecordingZeroconf
 
 GROUP_ID = "00" * 8
@@ -234,6 +235,51 @@ async def test_push_signature_is_not_verified_a_wrong_one_still_gives_an_empty_e
     assert recorder.events[0].content == {}
     assert recorder.events[0].resource == "/State/"
     assert recorder.events[0].peer_fab == FAB
+
+
+@pytest.mark.asyncio
+async def test_a_push_signed_like_our_requests_verifies_and_is_counted(loopback) -> None:
+    recorder = _Recorder()
+    path = push_path()
+    headers, body = appliance_push(path, push_document())
+    # Signed over, and sent by real appliances; without it aiohttp sends */*.
+    headers["Accept"] = ACCEPT
+
+    async with running_listener(recorder) as (listener, base):
+        await post(base, path, headers, body)
+
+    assert len(recorder.events) == 1
+    counts = listener.signature_checks[FAB]
+    assert counts["verified"] == 1
+    assert counts["mismatched"] == 0
+    assert sum(counts["forms"].values()) == 1
+    assert set(counts["date_offset_s"]) == {"min", "max", "last"}
+
+
+@pytest.mark.asyncio
+async def test_a_push_whose_signature_does_not_verify_is_still_acted_on(
+    loopback, caplog,
+) -> None:
+    """Verify and log only: a changed Date breaks the signature but not the
+    decryption, and the push is handled as before. One info line per
+    appliance; the rest go to debug."""
+    recorder = _Recorder()
+    path = push_path()
+    document = push_document()
+    headers, body = appliance_push(path, document)
+    headers["Accept"] = ACCEPT
+    headers["Date"] = "Fri, 02 Jan 2026 12:00:00 GMT"
+
+    with caplog.at_level("INFO", logger=push_listener.__name__):
+        async with running_listener(recorder) as (listener, base):
+            first = await post(base, path, headers, body)
+            second = await post(base, path, headers, body)
+
+    assert first[0] == second[0] == 204
+    assert [event.content for event in recorder.events] == [document["Content"]] * 2
+    assert listener.signature_checks[FAB] == {"verified": 0, "mismatched": 2}
+    infos = [r for r in caplog.records if "did not verify" in r.getMessage()]
+    assert len(infos) == 1
 
 
 @pytest.mark.asyncio

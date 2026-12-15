@@ -30,7 +30,7 @@ import re
 import socket
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from email.utils import format_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any
 
 from aiohttp import web
@@ -159,6 +159,65 @@ def _decrypt_push(group_key: str, sig_hex: str, body: bytes) -> str | None:
         return None
 
 
+# Requests the integration sends are signed over
+# "METHOD\nhost/resource\ncontent-type\naccept\ndate\n" + body
+# (transport.sign_request). Whether every appliance signs its pushes that
+# way is not known yet, so the host spelling, the two headers and the body
+# padding are tried in every combination and the form that matched is
+# counted. The result is only logged and counted: a push is acted on
+# whether or not its signature verifies.
+def push_signature_variant(
+    *,
+    method: str,
+    path_qs: str,
+    headers: dict[str, str],
+    body: bytes,
+    group_key: str,
+    sig_hex: str,
+) -> str | None:
+    """Return the label of the canonical form the signature matches, or None."""
+    from cryptography.hazmat.backends import default_backend
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    if len(sig_hex) % 2:
+        sig_hex = "0" + sig_hex
+    sig = binascii.a2b_hex(sig_hex)
+    gk = bytes.fromhex(group_key)
+    padded = b""
+    if body:
+        decryptor = Cipher(
+            algorithms.AES(gk[: len(gk) // 2]), modes.CBC(sig[:16]), backend=default_backend()
+        ).decryptor()
+        padded = decryptor.update(body) + decryptor.finalize()
+
+    host = headers.get("Host", "")
+    hosts = {"host": host, "host-no-port": host.rsplit(":", 1)[0]}
+    resource = path_qs.lstrip("/")
+    date = headers.get("Date", "")
+    for host_label, host_value in hosts.items():
+        for ctype_label, ctype in (("ctype", headers.get("Content-Type", "")), ("no-ctype", "")):
+            for accept_label, accept in (("accept", headers.get("Accept", "")), ("no-accept", "")):
+                for body_label, plain in (("padded", padded), ("unpadded", padded.rstrip(b"\x20"))):
+                    canonical = (
+                        f"{method.upper()}\n{host_value}/{resource}\n{ctype}\n{accept}\n{date}\n"
+                    ).encode("utf-8") + plain
+                    expected = hmac.new(gk, canonical, hashlib.sha256).digest()
+                    if hmac.compare_digest(expected, sig):
+                        return ",".join((host_label, ctype_label, accept_label, body_label))
+    return None
+
+
+def date_offset(date: str) -> float | None:
+    """Seconds a push's Date header is ahead of local time; None if unreadable."""
+    try:
+        sent = parsedate_to_datetime(date)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if sent.tzinfo is None:
+        return None
+    return round((sent - dt.datetime.now(dt.UTC)).total_seconds(), 1)
+
+
 class MielePushListener:
     """HA-side SuperVision peer.
 
@@ -199,6 +258,9 @@ class MielePushListener:
         self._sub_slots: dict[str, int] = {}
         self._peer_connections: dict[str, set[asyncio.BaseTransport]] = {}
         self._hostname = synthetic_mac_hostname(our_fab)
+        # Push signatures, checked and counted, never acted on. Per appliance
+        # by fab number; the diagnostics show its type instead.
+        self.signature_checks: dict[str, dict[str, Any]] = {}
 
     @property
     def hostname(self) -> str:
@@ -366,6 +428,52 @@ class MielePushListener:
         gid, sig = rest.split(":", 1)
         return gid, sig
 
+    def _check_signature(
+        self, request: web.Request, headers: dict[str, str], body: bytes, sig: str
+    ) -> None:
+        """Check a decrypted push's MieleH256 signature, and log and count the
+        result. Nothing else: the push is handled the same either way. Never
+        raises, so a checking error can never cost a push."""
+        fab = request.match_info.get("peerfab", "")
+        try:
+            variant = push_signature_variant(
+                method=request.method,
+                path_qs=request.path_qs,
+                headers=headers,
+                body=body,
+                group_key=self._group_key,
+                sig_hex=sig,
+            )
+        except Exception as err:  # noqa: BLE001 - checking must never break a push
+            _LOGGER.debug("[%s] push signature could not be checked: %s", fab, err)
+            return
+        counts = self.signature_checks.setdefault(fab, {"verified": 0, "mismatched": 0})
+        if variant is None:
+            counts["mismatched"] += 1
+            if counts["mismatched"] == 1:
+                _LOGGER.info(
+                    "[%s] a push signature did not verify (method %s, Host %r, "
+                    "Content-Type %r, Accept %r, body %d bytes); it was acted on "
+                    "as usual. Further mismatches are logged at debug level",
+                    fab, request.method, headers.get("Host", ""),
+                    headers.get("Content-Type", ""), headers.get("Accept", ""), len(body),
+                )
+            else:
+                _LOGGER.debug("[%s] push signature did not verify", fab)
+            return
+        counts["verified"] += 1
+        forms = counts.setdefault("forms", {})
+        forms[variant] = forms.get(variant, 0) + 1
+        offset = date_offset(headers.get("Date", ""))
+        if offset is not None:
+            # How far the module's clock is off: data for a freshness rule.
+            seen = counts.setdefault("date_offset_s", {"min": offset, "max": offset})
+            seen.update(last=offset, min=min(seen["min"], offset), max=max(seen["max"], offset))
+        _LOGGER.debug(
+            "[%s] push signature verified (form %s, Date %s s from local time)",
+            fab, variant, "?" if offset is None else f"{offset:+.0f}",
+        )
+
     async def _emit(self, ev: PushEvent) -> None:
         try:
             await self._on_push(ev)
@@ -397,6 +505,8 @@ async def _handle_supervision_push(request: web.Request) -> web.Response:
     plain = None
     if gid.lower() == listener._group_id.lower() and sig and body:
         plain = _decrypt_push(listener._group_key, sig, body)
+    if plain is not None:
+        listener._check_signature(request, headers, body, sig)
     if plain is None:
         _LOGGER.warning(
             "push from %s on %s — decryption failed (group_id match=%s, sig_len=%d)",
