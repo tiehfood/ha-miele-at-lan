@@ -36,6 +36,7 @@ UpdateFailedUnreachable: type[UpdateFailed] = getattr(
     update_coordinator, "UpdateFailedUnreachable", UpdateFailed
 )
 
+from . import program_names
 from .api import (
     DOP1_ACK_BUSY,
     DOP1_ACK_NOT_SUCCESSFUL,
@@ -48,6 +49,7 @@ from .api import (
     parse_dop1_dishwasher_selection,
 )
 from .const import (
+    CM7_MESSAGE_PHASES,
     DOMAIN,
     DISHWASHER_FAMILY,
     DOP1_DISHWASHER_TYPES,
@@ -240,7 +242,8 @@ class MieleLanData:
     door_state: int | None = None
     # Programme ids from DOP2 2/1584, read once; None until then.
     program_list: list[int] | None = None
-    # Active notifications from DOP2 2/131; None until the leaf has answered.
+    # Active notifications from DOP2 2/131; None until the leaf has answered,
+    # except on a CM7 coffee machine, which has them from setup.
     notifications: Notifications | None = None
     # A dryer's drying steps and extras from DOP2 2/1574; None until read,
     # and again once the dryer is off or without a programme to choose.
@@ -343,6 +346,22 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if isinstance(raw, str) and raw.isdigit():
             return int(raw)
         return None
+
+    @property
+    def is_cm7(self) -> bool:
+        return program_names.is_cm7(
+            self.device_type, self.protocol_version, model_name(self._data.ident)
+        )
+
+    def _start_cm7_notifications(self) -> None:
+        """Give a CM7 an empty notification list once /Ident names it.
+
+        Its messages come and go within one drink, so the entities exist from
+        setup; added with the first message, they would come from unavailable
+        on the first one after each restart.
+        """
+        if self._data.notifications is None and self.is_cm7:
+            self._data.notifications = Notifications()
 
     @property
     def hob_extractor_speed_supported(self) -> bool:
@@ -551,6 +570,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if ident.get("device_type") or ident.get("protocol_version") is not None:
                 self._data.ident = ident
                 self._ident_loaded = True
+                self._start_cm7_notifications()
                 _LOGGER.info(
                     "[%s] /Ident was empty on first refresh but populated on "
                     "setup retry %d/%d — capability-gated entities will be created",
@@ -594,6 +614,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                     or self._ident_attempts >= IDENT_MAX_ATTEMPTS
                 ):
                     self._ident_loaded = True
+            self._start_cm7_notifications()
             await self._maybe_refresh_wlan()
             # The first refresh runs inside setup, which waits for it. The
             # optional DOP2 and filter reads can take a full timeout there
@@ -1030,7 +1051,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         await self.async_request_refresh()
 
     async def _maybe_refresh_notifications(self) -> None:
-        """Read the dishwasher's active notifications (DOP2 2/131, #15).
+        """Read the dishwasher's active notifications (DOP2 2/131, #15), or
+        a CM7 coffee machine's (#121, see _refresh_cm7_notifications).
 
         Only while /State shows the dishwasher switched on: it empties the
         list when it switches off, and a sleeping one is not woken for it.
@@ -1039,6 +1061,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         and given up after LEAF_MAX_MISSES, since a DOP2 timeout stalls an
         EK037's whole HTTP server for up to a minute.
         """
+        if self.is_cm7:
+            await self._refresh_cm7_notifications()
+            return
         if (
             self.device_type not in DISHWASHER_FAMILY
             or self.protocol_version == 2  # the old protocol has no DOP2
@@ -1055,17 +1080,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if now - self._notifications_last_try < DEVICE_CONTEXT_REFRESH_INTERVAL:
                 return
             self._notifications_last_try = now
-        try:
-            st, body = await self.client.request(
-                "GET",
-                f"/Devices/{self.fab}/DOP2/2/{NOTIFICATIONS_LEAF}?idx1=0&idx2=0",
-                allowed_status=(200, 403, 404, 500),
-            )
-        except Exception as err:  # noqa: BLE001
-            st, body = 0, b""
-            _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
-        outcome = classify_read((st, body))
-        parsed = parse_notifications(body) if outcome is ReadOutcome.OK else None
+        st, body, outcome, parsed = await self._read_notifications()
         if parsed is not None:
             self._data.notifications = parsed
             return
@@ -1081,6 +1096,52 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             "[%s] DOP2 2/131 gave no notifications (HTTP %d, %d bytes), miss %d/%d",
             self.fab, st, len(body), self._notifications_leaf.misses, LEAF_MAX_MISSES,
         )
+
+    async def _refresh_cm7_notifications(self) -> None:
+        """Read the message a CM7 coffee machine waits on (DOP2 2/131, #121).
+
+        /State only says that it waits at the appliance (ProgramPhase 10001
+        or 10003), not for what, so the leaf is read on every poll in those
+        phases while the machine is on, and nowhere else. Outside them the
+        list is emptied without a read. A 403 or 404 stops the reads for this
+        run; any other failed read keeps the last list.
+        """
+        state = self._data.state
+        if (
+            state.get("ProgramPhase") not in CM7_MESSAGE_PHASES
+            or usable_status(state) in (None, STATUS_OFF)
+        ):
+            self._data.notifications = Notifications()
+            return
+        if self._notifications_leaf.stopped:
+            return
+        st, body, outcome, parsed = await self._read_notifications()
+        if parsed is not None:
+            self._data.notifications = parsed
+            return
+        if outcome is ReadOutcome.UNSUPPORTED:
+            self._notifications_leaf.unsupported()
+        _LOGGER.debug(
+            "[%s] DOP2 2/131 gave no notifications (HTTP %d, %d bytes)%s",
+            self.fab, st, len(body),
+            ", not read again" if self._notifications_leaf.stopped else "",
+        )
+
+    async def _read_notifications(
+        self,
+    ) -> tuple[int, bytes, ReadOutcome, Notifications | None]:
+        try:
+            st, body = await self.client.request(
+                "GET",
+                f"/Devices/{self.fab}/DOP2/2/{NOTIFICATIONS_LEAF}?idx1=0&idx2=0",
+                allowed_status=(200, 403, 404, 500),
+            )
+        except Exception as err:  # noqa: BLE001
+            st, body = 0, b""
+            _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
+        outcome = classify_read((st, body))
+        parsed = parse_notifications(body) if outcome is ReadOutcome.OK else None
+        return st, body, outcome, parsed
 
     async def _maybe_refresh_hood_filters(self) -> None:
         """Read the hood's grease/charcoal filter saturation grades.
@@ -1270,6 +1331,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                     "[%s] push /State content: %s",
                     self.fab, render_state_for_log(event.content),
                 )
+                if self.is_cm7 and self._data.state.get("ProgramPhase") not in CM7_MESSAGE_PHASES:
+                    self._data.notifications = Notifications()
                 merged = True
             else:
                 _LOGGER.warning(

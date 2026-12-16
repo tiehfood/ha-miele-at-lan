@@ -19,6 +19,7 @@ from custom_components.miele_lan import coordinator as coordinator_mod
 from custom_components.miele_lan import event as event_mod
 from custom_components.miele_lan import sensor as sensor_mod
 from custom_components.miele_lan.const import (
+    CM7_NOTIFICATION_KEYS,
     DISHWASHER_NOTIFICATION_LABELS,
     NOTIFICATION_KEYS,
     MieleAppliance,
@@ -132,9 +133,10 @@ def test_the_apps_dishwasher_ids_are_all_mapped() -> None:
 @pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_every_notification_has_a_text(file: str) -> None:
     entity = json.loads((COMPONENT / file).read_text())["entity"]
-    assert set(entity["sensor"]["notification"]["state"]) == {"none", *NOTIFICATION_KEYS}
+    keys = {*NOTIFICATION_KEYS, *CM7_NOTIFICATION_KEYS}
+    assert set(entity["sensor"]["notification"]["state"]) == {"none", *keys}
     event_types = entity["event"]["notification"]["state_attributes"]["event_type"]["state"]
-    assert set(event_types) == set(NOTIFICATION_KEYS)
+    assert set(event_types) == keys
 
 
 # --- coordinator -------------------------------------------------------------
@@ -295,6 +297,7 @@ def _coord(notifications: Notifications | None) -> SimpleNamespace:
         client=SimpleNamespace(route=FAB),
         data=SimpleNamespace(notifications=notifications, state={}, ident={}),
         last_update_success=True,
+        is_cm7=False,
     )
 
 
