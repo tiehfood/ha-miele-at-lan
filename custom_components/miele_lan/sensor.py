@@ -76,7 +76,7 @@ from .const import (
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
-from .program_names import program_id_table
+from .program_names import is_cm7, program_id_table, program_phase_table
 
 
 # Per-device-type ProgramID and ProgramPhase tables.  Keyed by MieleAppliance.
@@ -163,6 +163,27 @@ def program_id_name(coordinator: MieleLanCoordinator, program_id: Any) -> str | 
 def _program_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
     """The name of /State.ProgramID, see `program_id_name`."""
     return program_id_name(coordinator, state.get("ProgramID"))
+
+
+def _phase_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str | None:
+    """The name of /State.ProgramPhase: the table of this model's family
+    first, then the one of its type. An unnamed phase is the bare number."""
+    device_type = coordinator.device_type
+    table = program_phase_table(
+        device_type, coordinator.protocol_version, model_name(coordinator.data.ident)
+    )
+    return _lookup_for_type(
+        {device_type: table} if table else _PROGRAM_PHASE_BY_TYPE,
+        state, "ProgramPhase", device_type,
+    )
+
+
+def _shows_program(coordinator: MieleLanCoordinator) -> bool:
+    """Coffee machines only get programme and phase where their names are known."""
+    device_type = coordinator.device_type
+    return device_type in CYCLE_FAMILY or is_cm7(
+        device_type, coordinator.protocol_version, model_name(coordinator.data.ident)
+    )
 
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
@@ -457,20 +478,22 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
     # here is just a placeholder — the enum lookup happens in
     # MieleLanProgramSensor.native_value which is selected at setup_entry().
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_id",
             translation_key="program_id",
             value_fn=lambda s: s.get("ProgramID"),
         ),
+        supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_phase",
             translation_key="program_phase",
             value_fn=lambda s: s.get("ProgramPhase"),
         ),
+        supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
         types=CYCLE_FAMILY,
@@ -757,7 +780,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
     # off by default, available for debugging or for users who want the
     # stale value to persist after a cycle ends.
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_id_raw",
             translation_key="program_id_raw",
@@ -765,9 +788,10 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             entity_registry_enabled_default=False,
             value_fn=lambda s: s.get("ProgramID"),
         ),
+        supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_phase_raw",
             translation_key="program_phase_raw",
@@ -775,6 +799,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             entity_registry_enabled_default=False,
             value_fn=lambda s: s.get("ProgramPhase"),
         ),
+        supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
         types=CYCLE_FAMILY,
@@ -1777,7 +1802,6 @@ class MieleLanProgramSensor(MieleLanEntity, SensorEntity):
         state = self.coordinator.data.state
         if is_idle_state(state):
             return None
-        dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id":
             return _program_name(self.coordinator, state)
@@ -1785,7 +1809,7 @@ class MieleLanProgramSensor(MieleLanEntity, SensorEntity):
             phase = state.get("ProgramPhase")
             if phase == 0:
                 return None
-            return _lookup_for_type(_PROGRAM_PHASE_BY_TYPE, state, "ProgramPhase", dt)
+            return _phase_name(self.coordinator, state)
         return None
 
 
@@ -1811,12 +1835,11 @@ class MieleLanProgramRawSensor(MieleLanEntity, SensorEntity):
         if not self.coordinator.data:
             return None
         state = self.coordinator.data.state
-        dt = self.coordinator.device_type
         key = self.entity_description.key
         if key == "program_id_raw":
             return _program_name(self.coordinator, state)
         if key == "program_phase_raw":
-            return _lookup_for_type(_PROGRAM_PHASE_BY_TYPE, state, "ProgramPhase", dt)
+            return _phase_name(self.coordinator, state)
         return None
 
 
