@@ -1,5 +1,28 @@
 {
   "entity": {
+    "binary_sensor": {
+      "option_short": {
+        "default": "mdi:clock-fast"
+      },
+      "option_energy_save": {
+        "default": "mdi:leaf"
+      },
+      "option_extra_dry": {
+        "default": "mdi:water-off"
+      },
+      "option_intensive_lower_basket": {
+        "default": "mdi:arrow-collapse-down"
+      },
+      "option_soak": {
+        "default": "mdi:water"
+      },
+      "option_pre_wash": {
+        "default": "mdi:shower-head"
+      },
+      "option_additional_drying": {
+        "default": "mdi:fan"
+      }
+    },
     "sensor": {
       "plate_1_step": {
         "default": "mdi:circle-outline",

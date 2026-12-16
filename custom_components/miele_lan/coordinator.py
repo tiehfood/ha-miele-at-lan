@@ -36,7 +36,17 @@ UpdateFailedUnreachable: type[UpdateFailed] = getattr(
     update_coordinator, "UpdateFailedUnreachable", UpdateFailed
 )
 
-from .api import ActionRejectedError, MieleLanClient
+from .api import (
+    DOP1_ACK_BUSY,
+    DOP1_ACK_NOT_SUCCESSFUL,
+    DOP1_ACK_SUCCESS,
+    ActionRejectedError,
+    MieleLanClient,
+    build_dop1_dishwasher_selection_read_request,
+    dop1_response_hex,
+    parse_dop1_ack,
+    parse_dop1_dishwasher_selection,
+)
 from .const import (
     DOMAIN,
     DISHWASHER_FAMILY,
@@ -55,6 +65,8 @@ from .const import (
     STATUS_IN_USE,
     STATUS_OFF,
     STATUS_PAUSE,
+    STATUS_PROGRAM_ENDED,
+    STATUS_PROGRAMMED,
     STATUS_WAITING_TO_START,
     MieleAppliance,
     is_idle_state,
@@ -97,6 +109,11 @@ IDENT_SETUP_RETRY_ATTEMPTS = 3  # bounded retries given to /Ident before platfor
 IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
 LEAF_MAX_MISSES = 3  # failed reads of an optional DOP2 leaf before giving up
+# Reads after an ack 2 or 5 (seen for a few seconds after an option was
+# toggled, #125) before the dishwasher options wait for the next trigger.
+DISHWASHER_OPTIONS_RETRIES = 2
+_DISHWASHER_CHOOSING_STATUSES = (STATUS_PROGRAMMED, STATUS_WAITING_TO_START)
+_DISHWASHER_RUN_STATUSES = (STATUS_IN_USE, STATUS_PAUSE, STATUS_PROGRAM_ENDED)
 # After a programme or option write a TWH780WP still served the old
 # ProgramID on an immediate /State read; two seconds later it had the new one.
 WRITE_SETTLE_SECONDS = 2
@@ -228,6 +245,11 @@ class MieleLanData:
     # A dryer's drying steps and extras from DOP2 2/1574; None until read,
     # and again once the dryer is off or without a programme to choose.
     dryer_options: DryerOptions | None = None
+    # Options chosen on a dishwasher on the old protocol (Dop1 0x8907) as a
+    # bit mask; None until read or cleared. `dishwasher_options_seen` holds
+    # every option bit it has shown as chosen or selectable in this run.
+    dishwasher_options: int | None = None
+    dishwasher_options_seen: int = 0
 
 
 class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
@@ -278,6 +300,13 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         # was none since the options were last cleared.
         self._dryer_options_tried_for: tuple[Any, Any] | None = None
         self._dryer_options_forced = False
+        self._dishwasher_options_leaf = LeafState()
+        # (Status, ProgramID, RemainingTime) of the last 0x8907 attempt; None
+        # when there was none since the options were last cleared.
+        self._dishwasher_options_tried_for: tuple[Any, Any, Any] | None = None
+        self._dishwasher_options_in_run = False
+        self._dishwasher_options_retries = 0
+        self._dishwasher_options_retry = False
         self._notifications_last_try: float = float("-inf")
         self._notifications_leaf = LeafState()
         self._hood_filters_last_fetch: float = float("-inf")
@@ -348,6 +377,17 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         semi-professional dishwasher on the old protocol (ProtocolVersion 2).
         Dishwashers on DOP2 are read through 2/1585 instead.
         """
+        return (
+            self.device_type in DOP1_DISHWASHER_TYPES
+            and self.protocol_version == 2
+        )
+
+    @property
+    def dishwasher_options_supported(self) -> bool:
+        """Whether the options chosen on this dishwasher are read from Dop1
+        0x8907, as the app does for every household and semi-professional
+        dishwasher on the old protocol (ProtocolVersion 2), whose /State
+        does not carry them (#125)."""
         return (
             self.device_type in DOP1_DISHWASHER_TYPES
             and self.protocol_version == 2
@@ -569,6 +609,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 await self._maybe_refresh_dryer_options()
                 await self._maybe_refresh_notifications()
                 await self._maybe_refresh_hood_filters()
+                await self._maybe_refresh_dishwasher_options()
         except Exception as err:  # noqa: BLE001
             self._consecutive_poll_failures += 1
             # Never-succeeded appliances raise immediately so first refresh
@@ -1077,6 +1118,103 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             self._data.dop2["grease_filter_grade"] = grease
         if charcoal is not None:
             self._data.dop2["charcoal_filter_grade"] = charcoal
+
+    async def _maybe_refresh_dishwasher_options(self) -> None:
+        """Read the programme options chosen on an old-protocol dishwasher
+        (Dop1 0x8907) when they can have changed.
+
+        Never while it is off or has no programme (Status outside 3-7): the
+        options are cleared to off instead, without a request. In Status 3
+        and 4 a read needs a change of (Status, ProgramID, RemainingTime)
+        since the last attempt; every option changes RemainingTime. Entering
+        5, 6 or 7 reads once more to latch what started, which can differ
+        when Start follows a toggle within one poll. Every attempt uses up
+        its trigger. Ack 2 or 5 re-arms it up to DISHWASHER_OPTIONS_RETRIES
+        times. Until the first ack 1 answer every other outcome counts as a
+        miss and LEAF_MAX_MISSES stop the reads; after it they keep the
+        last options. A 403/404 stops the reads for this run.
+        """
+        if not self.dishwasher_options_supported or self._dishwasher_options_leaf.stopped:
+            return
+        state = self._data.state
+        status = usable_status(state)
+        if status is None:
+            return
+        selection = (status, state.get("ProgramID"), state.get("RemainingTime"))
+        if status in _DISHWASHER_CHOOSING_STATUSES:
+            self._dishwasher_options_in_run = False
+            trigger = (
+                "selection changed"
+                if selection != self._dishwasher_options_tried_for
+                else None
+            )
+        elif status in _DISHWASHER_RUN_STATUSES:
+            trigger = None if self._dishwasher_options_in_run else "programme started"
+            self._dishwasher_options_in_run = True
+        else:
+            self._data.dishwasher_options = 0
+            self._dishwasher_options_tried_for = None
+            self._dishwasher_options_in_run = False
+            self._dishwasher_options_retry = False
+            return
+        if trigger is not None:
+            self._dishwasher_options_retries = DISHWASHER_OPTIONS_RETRIES
+        elif self._dishwasher_options_retry:
+            trigger = "retry"
+        else:
+            return
+        self._dishwasher_options_retry = False
+        self._dishwasher_options_tried_for = selection
+        try:
+            http, body = await self.client.request(
+                "POST",
+                f"/Devices/{self.fab}/DOP/",
+                body={"Request": build_dop1_dishwasher_selection_read_request()},
+                allowed_status=(200, 400, 403, 404, 500),
+            )
+            ack = parse_dop1_ack(body) if http == 200 else None
+            parsed = (
+                parse_dop1_dishwasher_selection(dop1_response_hex(body))
+                if ack == DOP1_ACK_SUCCESS
+                else None
+            )
+        except Exception as err:  # noqa: BLE001
+            self._dishwasher_options_miss(trigger, f"read failed: {err}")
+            return
+        if http in (403, 404):
+            self._dishwasher_options_leaf.unsupported()
+            self._dishwasher_options_miss(trigger, f"HTTP {http}")
+            return
+        if parsed is None:
+            if (
+                ack in (DOP1_ACK_NOT_SUCCESSFUL, DOP1_ACK_BUSY)
+                and self._dishwasher_options_retries > 0
+            ):
+                # Busy for a few seconds after an option is toggled (#125), so
+                # only a trigger that stays busy through its retries is a miss.
+                self._dishwasher_options_retries -= 1
+                self._dishwasher_options_retry = True
+                _LOGGER.debug(
+                    "[%s] Dop1 0x8907 read (%s): ack %d, retrying", self.fab, trigger, ack,
+                )
+                return
+            self._dishwasher_options_miss(trigger, f"HTTP {http}, ack {ack}, no options")
+            return
+        self._dishwasher_options_leaf.answered = True
+        if parsed.program_id:
+            self._data.dishwasher_options = parsed.selected
+            self._data.dishwasher_options_seen |= parsed.selected | parsed.selectable
+        else:
+            self._data.dishwasher_options = 0
+        _LOGGER.debug("[%s] Dop1 0x8907 read (%s): %s", self.fab, trigger, parsed)
+
+    def _dishwasher_options_miss(self, trigger: str, outcome: str) -> None:
+        """Count a 0x8907 read without options until it has answered once;
+        once the reads stop, the options are no longer known."""
+        self._dishwasher_options_leaf.miss()
+        if self._dishwasher_options_leaf.stopped:
+            self._data.dishwasher_options = None
+        _LOGGER.debug("[%s] Dop1 0x8907 read (%s): %s", self.fab, trigger, outcome)
 
     async def _fetch_wlan(self) -> dict[str, Any]:
         """Read `/WLAN/` once. The device exposes its current

@@ -320,6 +320,23 @@ DOP1_DEVICE_ACTION_SWITCH_OFF = 3
 #   write section: [0] Version = 0, [1:3] PF_ID (U16 BE), [3:7] Wert (U32 BE)
 DOP1_SETTING_PF_OBJECT_ID = "1201"
 
+# "SmartControl_GSD_Programmwahl_Lesen" — the programme and options chosen on
+# a dishwasher, from the app's ExtrasForDop1Source. Read with an empty
+# section. The answer's data after the 4-byte header (object id, message
+# type, ack):
+#   [0]      Version
+#   [1]      Programm_ID, 0 when no programme is chosen
+#   [2:4]    Extras: the options chosen, bits 0-6 Kurz, Sparsam, Trocken,
+#            Unten_Intensiv, Einweichen, Vorspuelen, Zusatztrocknung
+#   [4:6]    MoeglicheExtras: the options that can be chosen now, same bits
+#   [6]      MoeglicheSTVWTypen (delayed start types)
+#   [7:13]   Prognose: remaining minutes and hours, energy, water, longest run
+#   [13:15]  Extras_unterstuetzt, used by the app on ProfiLine models only
+# A G6840 (EK039W 02.72) answered ack 3 without data while off, ack 2 while
+# on without a programme, and kept programme and options through the run
+# and after its end (#125).
+DOP1_GSD_PROGRAMMWAHL_LESEN_OBJECT_ID = "8907"
+
 # Hood Programmierfunktion ids (ProgrammierfunktionEnum; DA_* = Dunstabzug).
 PF_DA_FETTFILTER_GRENZE_AKTUELL = 40010   # current grease-filter saturation grade
 PF_DA_KOHLEFILTER_GRENZE_AKTUELL = 40011  # current charcoal-filter saturation grade

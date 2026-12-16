@@ -18,7 +18,7 @@ import logging
 import re
 import struct
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from homeassistant.exceptions import HomeAssistantError
 
@@ -34,6 +34,7 @@ from .const import (
     DOP1_DEVICE_ACTION_STRUKTUR_VERSION,
     DOP1_DEVICE_ACTION_SWITCH_OFF,
     DOP1_DEVICE_ACTION_SWITCH_ON,
+    DOP1_GSD_PROGRAMMWAHL_LESEN_OBJECT_ID,
     DOP1_LIGHTINGMODE_COOKING,
     DOP1_LIGHTINGMODE_OFF,
     DOP1_LUEFTERSTEUERUNG_OBJECT_ID,
@@ -465,7 +466,17 @@ def build_dop1_setting_pf_read_request(pf_id: int) -> str:
     )
 
 
+def build_dop1_dishwasher_selection_read_request() -> str:
+    """SmartControl_GSD_Programmwahl_Lesen — the dishwasher's chosen
+    programme and options."""
+    return _dop1_request(
+        DOP1_GSD_PROGRAMMWAHL_LESEN_OBJECT_ID, DOP1_REQUEST_TYPE_READ, b""
+    )
+
+
 DOP1_ACK_SUCCESS = 1
+DOP1_ACK_NOT_SUCCESSFUL = 2
+DOP1_ACK_BUSY = 5
 DOP1_ACK_NAMES = {
     0: "not used",
     2: "not successful",
@@ -502,6 +513,40 @@ def parse_dop1_ack(raw: bytes) -> int | None:
     response = parsed.get("Response") if isinstance(parsed, dict) else None
     match = _DOP1_ACK.match(response) if isinstance(response, str) else None
     return int(match.group(1), 16) if match else None
+
+
+class DishwasherSelection(NamedTuple):
+    """A dishwasher's programme and options from Dop1 0x8907. The masks carry
+    one bit per option, bit 0 Short to bit 6 Additional drying."""
+
+    program_id: int
+    selected: int
+    selectable: int
+
+
+_DISHWASHER_OPTION_BITS = 0x7F
+
+
+def parse_dop1_dishwasher_selection(response_hex: str) -> DishwasherSelection | None:
+    """Programme and options from a SmartControl_GSD_Programmwahl_Lesen
+    answer, or None unless it is that object's answer with ack Success and
+    the option bytes (layout in const.py)."""
+    try:
+        raw = bytes.fromhex(response_hex)
+    except ValueError:
+        return None
+    if (
+        raw[:2] != bytes.fromhex(DOP1_GSD_PROGRAMMWAHL_LESEN_OBJECT_ID)
+        or len(raw) < 10
+        or raw[3] != DOP1_ACK_SUCCESS
+    ):
+        return None
+    data = raw[4:]
+    return DishwasherSelection(
+        program_id=data[1],
+        selected=data[2] & _DISHWASHER_OPTION_BITS,
+        selectable=data[4] & _DISHWASHER_OPTION_BITS,
+    )
 
 
 def parse_dop1_setting_pf_value(response_hex: str, pf_id: int) -> int | None:

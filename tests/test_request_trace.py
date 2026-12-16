@@ -1,10 +1,11 @@
 """Characterisation snapshot of the requests each coordinator sends.
 
-For a DOP2 dishwasher, a DOP2 washer, a DOP2 tumble dryer, an oven, a hood and a dish warmer on
-ProtocolVersion 2, a real MieleLanCoordinator drives a real MieleLanClient
-whose aiohttp session is a FakeSession, so the trace is what goes on the
-wire. The coordinator's clock (`time.monotonic` for the read throttles,
-`time.time` for push staleness) is a controllable one: the first refresh runs
+For a DOP2 dishwasher, a DOP2 washer, a DOP2 tumble dryer, an oven, and a
+dishwasher, a hood and a dish warmer on ProtocolVersion 2, a real
+MieleLanCoordinator drives a real MieleLanClient whose aiohttp session is a
+FakeSession, so the trace is what goes on the wire. The coordinator's clock
+(`time.monotonic` for the read throttles, `time.time` for push staleness) is
+a controllable one: the first refresh runs
 at t=0 and every following poll runs when the interval the previous one chose
 has passed, long enough for every throttle to expire at least twice: 21
 minutes (WLAN 5 min, DOP2 10 min), an hour and a minute for the hood (filter
@@ -34,7 +35,11 @@ from typing import Any
 import pytest
 
 from custom_components.miele_lan import coordinator as coordinator_mod
-from custom_components.miele_lan.api import MieleLanClient, build_dop1_setting_pf_read_request
+from custom_components.miele_lan.api import (
+    MieleLanClient,
+    build_dop1_dishwasher_selection_read_request,
+    build_dop1_setting_pf_read_request,
+)
 from custom_components.miele_lan.const import (
     PF_DA_FETTFILTER_GRENZE_AKTUELL,
     PF_DA_KOHLEFILTER_GRENZE_AKTUELL,
@@ -108,6 +113,12 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "leaves": {},
         "span": 3660,
     },
+    "dishwasher_protocol_2": {
+        "device_type": MieleAppliance.DISHWASHER,
+        "protocol_version": 2,
+        "tech_type": "G6840",
+        "leaves": {},
+    },
     "dish_warmer_protocol_2": {
         "device_type": MieleAppliance.DISH_WARMER,
         "protocol_version": 2,
@@ -158,6 +169,10 @@ def _responder(scenario: dict[str, Any]):
     def respond(request: WireRequest) -> tuple[int, bytes]:
         if request.method == "POST" and request.path == f"{DEVICE}/DOP/":
             sent = json.loads(decrypt_request(request, GROUP_KEY))["Request"]
+            if sent == build_dop1_dishwasher_selection_read_request():
+                return 200, json.dumps(
+                    {"Response": "890711010126010001000306001010012D"}
+                ).encode()
             pf = FILTER_GRADE_READS[sent]
             return 200, json.dumps(
                 {"Response": f"1201010000{pf:04X}{2:08X}{0:08X}{4:08X}"}

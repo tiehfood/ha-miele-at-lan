@@ -168,6 +168,35 @@ async def test_dop1_post_is_signed_like_a_put(frozen_date) -> None:
     )
 
 
+@pytest.mark.asyncio
+async def test_dishwasher_options_read_is_a_signed_dop1_post(frozen_date, new_coordinator) -> None:
+    session = FakeSession()
+    coord = new_coordinator(
+        _client(session), FAB,
+        ident={"device_type": 7, "protocol_version": 2},
+        state={"Status": 3, "ProgramID": 38, "RemainingTime": [0, 7]},
+    )
+
+    await coord._maybe_refresh_dishwasher_options()
+
+    request = _one_request(session)
+    assert request.method == "POST"
+    assert request.url == f"http://{HOST}/Devices/{FAB}/DOP/"
+    assert request.headers == {
+        **API_HEADERS,
+        "Authorization": "MieleH256 0000000000000000:"
+        "E154FCAA649370A1BC721F3764B0CB2C20980821E073D5B8EE19455EA27CC6D2",
+        "Content-Type": API_CONTENT_TYPE,
+    }
+    assert request.data.hex() == (
+        "0b83115187be27f04c6d90e65018a634a9caf8ac4741486128f5b6174a7d05ee"
+        "b4c1f03791fbd2241a8641fa6cf5efdecf0e0cf468d5984e194f1f39b2e1ef28"
+    )
+    assert decrypt_request(request, GROUP_KEY) == (
+        b'{"Request": "89070100"' + b" " * 41 + b"}"
+    )
+
+
 # --- padding ---------------------------------------------------------------------
 
 JSON_63 = b'{"k": "' + b"x" * 54 + b'"}'
