@@ -19,6 +19,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 
 from .api import build_program_select_payload
 from .const import (
+    CONF_DEVICES,
     DOMAIN,
     PROGRAM_SELECT_LEAF,
     PROGRAM_SELECT_UNIT,
@@ -29,10 +30,11 @@ from .dop2_dump import (
     build_dop2_resource,
     build_rest_resource,
     bytes_to_hex,
+    redact_serials,
     rest_resource_name,
 )
 from .dop2 import _walk_fields
-from .transport import NetworkConnectionError, NetworkTimeoutError
+from .transport import NetworkConnectionError, NetworkTimeoutError, ParseError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,6 +103,17 @@ def _resolve_coordinator(hass: HomeAssistant, fab: str) -> Any:
     )
 
 
+def _known_serials(hass: HomeAssistant, fab: str, coordinator: Any) -> set[str]:
+    ident = coordinator.data.ident
+    serials = {fab, ident.get("fab_number", ""), ident.get("xkm_fab_number", "")}
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        serials.update(entry.runtime_data.coordinators)
+        serials.update(
+            d.get("fabNr") or d.get("fab") or "" for d in entry.data.get(CONF_DEVICES) or []
+        )
+    return serials
+
+
 async def _async_dump_dop2_leaf(call: ServiceCall) -> ServiceResponse:
     """Read-only GET of a single DOP2 leaf; never writes, never raises on non-200."""
     hass = call.hass
@@ -120,7 +133,11 @@ async def _async_dump_dop2_leaf(call: ServiceCall) -> ServiceResponse:
         )
     except (NetworkConnectionError, NetworkTimeoutError) as err:
         raise HomeAssistantError(f"Could not reach the appliance: {err}") from err
+    except ParseError as err:
+        # Its message names the resource, which holds the serial number.
+        raise HomeAssistantError("The appliance's answer could not be decrypted") from err
 
+    body = redact_serials(body, _known_serials(hass, fab, coordinator))
     return {
         "unit": unit,
         "attribute": attribute,
@@ -154,9 +171,13 @@ async def _async_dump_rest_resource(call: ServiceCall) -> ServiceResponse:
         )
     except (NetworkConnectionError, NetworkTimeoutError) as err:
         raise HomeAssistantError(f"Could not reach the appliance: {err}") from err
+    except ParseError as err:
+        raise HomeAssistantError("The appliance's answer could not be decrypted") from err
 
+    serials = _known_serials(hass, fab, coordinator)
+    body = redact_serials(body, serials)
     return {
-        "resource": resource_name,
+        "resource": redact_serials(resource_name.encode(), serials).decode(),
         "status": status,
         "length": len(body),
         "hex": bytes_to_hex(body),
