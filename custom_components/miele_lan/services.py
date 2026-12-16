@@ -20,7 +20,9 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from .api import build_program_select_payload
 from .const import (
     CONF_DEVICES,
+    DISHWASHER_FAMILY,
     DOMAIN,
+    LAUNDRY_FAMILY,
     PROGRAM_SELECT_LEAF,
     PROGRAM_SELECT_UNIT,
     PROGRAM_SELECTABLE_STATUSES,
@@ -199,6 +201,13 @@ async def _select_program(coordinator: Any, program_id: int) -> dict[str, Any]:
     check as the Programme select entity, so nothing is written to an
     appliance that is off, waiting to start, running or paused.
     """
+    if coordinator.device_type not in (*DISHWASHER_FAMILY, *LAUNDRY_FAMILY):
+        # On a coffee machine the same write is the app's start command and
+        # pours a drink (#121).
+        raise HomeAssistantError(
+            "Selecting a programme is only offered for dishwashers, washing "
+            "machines and dryers; nothing was written."
+        )
     status = coordinator.data.state.get("Status")
     if status not in PROGRAM_SELECTABLE_STATUSES:
         raise HomeAssistantError(

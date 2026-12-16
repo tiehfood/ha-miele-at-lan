@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from custom_components.miele_lan.api import build_program_select_payload
+from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.dop2 import _walk_fields
 from custom_components.miele_lan.services import (
     ATTR_DEVICE_ID,
@@ -81,9 +82,14 @@ def test_schema() -> None:
     assert data[ATTR_PROGRAM_ID] == 200
 
 
-def _coordinator(raw: ScriptedTransport, status: int | None = 2):
+def _coordinator(
+    raw: ScriptedTransport,
+    status: int | None = 2,
+    device_type: MieleAppliance = MieleAppliance.DISHWASHER,
+):
     return SimpleNamespace(
         fab="000000000001",
+        device_type=device_type,
         client=SimpleNamespace(request=raw.request),
         data=SimpleNamespace(state={"Status": status}),
     )
@@ -142,3 +148,28 @@ async def test_select_program_touches_nothing_in_any_other_status(status) -> Non
         await _select_program(_coordinator(raw, status), ECO)
     assert raw.calls == []
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "device_type",
+    [MieleAppliance.COFFEE_SYSTEM, MieleAppliance.OVEN, MieleAppliance.HOB_INDUCTION],
+)
+async def test_select_program_touches_nothing_but_dishwashers_and_laundry(device_type) -> None:
+    """On a coffee machine the same write pours a drink (#121)."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    raw = ScriptedTransport([(200, READ)])
+    with pytest.raises(HomeAssistantError, match="nothing was written"):
+        await _select_program(_coordinator(raw, device_type=device_type), ECO)
+    assert raw.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "device_type", [MieleAppliance.WASHING_MACHINE, MieleAppliance.TUMBLE_DRYER, MieleAppliance.WASHER_DRYER],
+)
+async def test_select_program_still_writes_on_laundry(device_type) -> None:
+    raw = ScriptedTransport([(200, READ), (200, b""), (200, READ)])
+    result = await _select_program(_coordinator(raw, device_type=device_type), ECO)
+    assert result["status"] == 200
