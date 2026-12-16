@@ -57,7 +57,6 @@ from .const import (
     DRYER_TYPES,
     HOB_FAMILY,
     LAUNDRY_FAMILY,
-    NOTIFICATION_KEYS,
     OVEN_FAMILY,
     PROCESS_ACTION_PAUSE,
     PROCESS_ACTION_START,
@@ -71,6 +70,8 @@ from .const import (
     MieleAppliance,
     is_idle_state,
     notification_key,
+    notification_keys,
+    notification_labels,
     parse_minutes_field as _minutes,
     remote_enable_slot,
 )
@@ -2007,33 +2008,48 @@ class MieleLanForecastSensor(MieleLanDeviceContextSensor, RestoreSensor):
 
 
 class MieleLanNotificationSensor(MieleLanEntity, SensorEntity):
-    """What the dishwasher is telling the user, from DOP2 2/131 (#15).
+    """What a dishwasher (#15) or a CM7 coffee machine (#121) is telling the
+    user, from DOP2 2/131.
 
     The state is the first notification in the appliance's list; the
     attributes carry all of them. Error ids have no text table, so they
-    are only listed.
+    are only listed. A CM7 is read only while it shows a message, and its
+    queries count as notifications too. The state names what the app's CM7
+    table means by an id, which need not be the exact text on the panel.
     """
 
     _attr_translation_key = "notification"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["none", *NOTIFICATION_KEYS]
 
     def __init__(self, coordinator: MieleLanCoordinator) -> None:
         super().__init__(coordinator, "notification")
+        self._cm7 = coordinator.is_cm7
+        self._labels = notification_labels(self._cm7)
+        self._attr_options = ["none", *notification_keys(self._labels)]
+
+    def _ids(self) -> tuple[int, ...]:
+        notifications = self.coordinator.data.notifications
+        if self._cm7:
+            return notifications.info_ids + notifications.query_ids
+        return notifications.info_ids
 
     @property
     def native_value(self) -> str:
-        info_ids = self.coordinator.data.notifications.info_ids
-        return notification_key(info_ids[0]) if info_ids else "none"
+        ids = self._ids()
+        return notification_key(ids[0], self._labels) if ids else "none"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         notifications = self.coordinator.data.notifications
-        return {
-            "active": [notification_key(i) for i in notifications.info_ids],
-            "ids": list(notifications.info_ids),
+        ids = self._ids()
+        attributes: dict[str, Any] = {
+            "active": [notification_key(i, self._labels) for i in ids],
+            "ids": list(ids),
             "error_ids": list(notifications.error_ids),
         }
+        if self._cm7:
+            attributes["query_ids"] = list(notifications.query_ids)
+        return attributes
 
 
 class MieleLanPushStateSensor(MieleLanEntity, SensorEntity):

@@ -203,15 +203,55 @@ DISHWASHER_NOTIFICATION_LABELS: dict[int, str] = {
     **dict.fromkeys((6051, 6052), "autodos_lid_open"),
     **dict.fromkeys((6070, 6071), "spray_arm_blocked"),
 }
+# Info and query ids of a CM7 coffee machine that ask the owner to do
+# something, keyed by what the Miele app's CM7 table means by them (#121).
+# Ids the app gives the same text key share a label.
+CM7_NOTIFICATION_LABELS: dict[int, str] = {
+    25000: "close_door",
+    25001: "empty_drip_tray",
+    25002: "insert_drip_tray",
+    25007: "fill_water_container",
+    25009: "insert_central_spout",
+    25010: "fit_central_spout_cover",
+    25011: "insert_brew_unit",
+    25012: "close_ground_coffee_chute",
+    **dict.fromkeys((25021, 25400), "water_container_empty"),
+    25025: "fill_water_and_bean_container",
+    **dict.fromkeys((25027, 25029), "empty_drip_tray_and_waste_container"),
+    25028: "insert_drip_tray_and_waste_container",
+    **dict.fromkeys((25030, 25412), "fill_bean_container"),
+    25032: "open_door",
+    25202: "descale",
+    **dict.fromkeys((25203, 25805), "degrease_brew_unit"),
+    **dict.fromkeys((25204, 25806), "clean_milk_pipework"),
+    25245: "check_container_levels",
+    25802: "water_container_empty_continue",
+    25804: "start_descaling",
+    25808: "fill_and_insert_bean_container",
+    25809: "empty_waste_container",
+}
+# The /State ProgramPhase of a CM7 waiting on the owner at the appliance.
+CM7_MESSAGE_PHASES = (10001, 10003)
 NOTIFICATION_OTHER = "other"  # an id the table does not know
-NOTIFICATION_KEYS: list[str] = [
-    *sorted(set(DISHWASHER_NOTIFICATION_LABELS.values())),
-    NOTIFICATION_OTHER,
-]
 
 
-def notification_key(info_id: int) -> str:
-    return DISHWASHER_NOTIFICATION_LABELS.get(info_id, NOTIFICATION_OTHER)
+def notification_labels(cm7: bool) -> dict[int, str]:
+    """The id table of the appliance family; ids mean other things in another."""
+    return CM7_NOTIFICATION_LABELS if cm7 else DISHWASHER_NOTIFICATION_LABELS
+
+
+def notification_keys(labels: dict[int, str]) -> list[str]:
+    return [*sorted(set(labels.values())), NOTIFICATION_OTHER]
+
+
+NOTIFICATION_KEYS: list[str] = notification_keys(DISHWASHER_NOTIFICATION_LABELS)
+CM7_NOTIFICATION_KEYS: list[str] = notification_keys(CM7_NOTIFICATION_LABELS)
+
+
+def notification_key(
+    info_id: int, labels: dict[int, str] = DISHWASHER_NOTIFICATION_LABELS
+) -> str:
+    return labels.get(info_id, NOTIFICATION_OTHER)
 
 
 # An oven takes one programme parameter per 2/1577 write: SelectionType 2 and

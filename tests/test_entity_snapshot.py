@@ -385,6 +385,8 @@ async def _entities(new_coordinator, spec: dict[str, Any]) -> list[dict[str, Any
         publish=True,
         register=FAB,
     )
+    # What the first refresh does once /Ident is in.
+    coord._start_cm7_notifications()
     collected: list[tuple[str, str, Any]] = []
     phase = "setup"
     for platform in PLATFORMS:

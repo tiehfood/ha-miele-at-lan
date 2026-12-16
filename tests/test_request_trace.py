@@ -1,7 +1,8 @@
 """Characterisation snapshot of the requests each coordinator sends.
 
-For a DOP2 dishwasher, a DOP2 washer, a DOP2 tumble dryer, an oven, and a
-dishwasher, a hood and a dish warmer on ProtocolVersion 2, a real
+For a DOP2 dishwasher, a DOP2 washer, a DOP2 tumble dryer, an oven, a CM7
+coffee machine, and a dishwasher, a hood and a dish warmer on
+ProtocolVersion 2, a real
 MieleLanCoordinator drives a real MieleLanClient whose aiohttp session is a
 FakeSession, so the trace is what goes on the wire. The coordinator's clock
 (`time.monotonic` for the read throttles, `time.time` for push staleness) is
@@ -13,7 +14,9 @@ grades 1 h).
 
 Each appliance runs a programme the whole time, except the tumble dryer,
 which is switched on with Cottons chosen, the state in which it reads its
-drying steps and extras (2/1574). Each is traced twice:
+drying steps and extras (2/1574), and the coffee machine, which waits on the
+owner to confirm a coffee pot, the state in which it reads its message
+(2/131). Each is traced twice:
   * push active: enrolled with SuperVision and subscriptions, and a /State
     push arrives halfway through every poll interval;
   * polling only: enrolled with push switched off, nothing arrives.
@@ -124,6 +127,18 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "protocol_version": 2,
         "tech_type": "",
         "leaves": {},
+    },
+    # Waiting on the owner to confirm a coffee pot (#121).
+    "coffee_cm7_prompt": {
+        "device_type": MieleAppliance.COFFEE_SYSTEM,
+        "protocol_version": 4,
+        "tech_type": "CM7750",
+        "state": {"Status": 5, "ProgramID": 24060, "ProgramPhase": 10001},
+        "leaves": {
+            f"{DEVICE}/DOP2/2/131?idx1=0&idx2=0": fixture_bytes(
+                "cm7750_dop2_131_coffee_pot.hex"
+            ),
+        },
     },
 }
 
