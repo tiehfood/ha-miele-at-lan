@@ -296,6 +296,8 @@ def test_unreachable_appliance_that_is_set_up_raises_no_issue(monkeypatch) -> No
 
     assert issues == []
     assert issue_id("entry1", FLAKY) not in DELETED_ISSUES
+    # The id from before the fab number was hashed would leak it into diagnostics.
+    assert issue_ids("entry1", FLAKY)[1] in DELETED_ISSUES
 
 
 def test_unreachable_appliance_never_set_up_raises_the_unreachable_issue(monkeypatch) -> None:
@@ -333,12 +335,15 @@ def test_failure_the_user_can_fix_raises_an_issue_even_when_set_up(monkeypatch) 
 def test_only_an_appliance_that_set_up_has_its_issue_deleted(monkeypatch) -> None:
     """Deleting an issue and creating it again shows it as a new one and
     forgets that the user ignored it, so a missing appliance's issue is left
-    alone. The issue that used to list every appliance goes away."""
+    alone. The issue that used to list every appliance goes away, and so does
+    a missing appliance's issue from before its fab number was hashed."""
     issues = _patch_setup(monkeypatch)
 
     assert asyncio.run(miele_lan._setup_cloud(_Hass(), _Entry())) is True
 
-    assert sorted(DELETED_ISSUES) == sorted(["unenrolled_devices_entry1", *issue_ids("entry1", GOOD)])
+    assert sorted(DELETED_ISSUES) == sorted(
+        ["unenrolled_devices_entry1", *issue_ids("entry1", GOOD), issue_ids("entry1", FLAKY)[1]]
+    )
     assert [i["issue_id"] for i in issues] == [issue_id("entry1", FLAKY)]
 
 

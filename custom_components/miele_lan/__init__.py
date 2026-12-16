@@ -483,6 +483,8 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
         ir.async_delete_issue(hass, DOMAIN, f"{LEGACY_ISSUE_ID_PREFIX}{entry.entry_id}")
         device_types = {d.get("fabNr") or d.get("fab"): d.get("deviceType") for d in devices}
         for f in failed:
+            # An issue raised before the fab number was hashed has it in its id.
+            ir.async_delete_issue(hass, DOMAIN, issue_ids(entry.entry_id, f.fab)[1])
             name = registered_appliance_name(hass, entry.entry_id, f.fab)
             if f.transient and name is not None:
                 # Set up before: its device stays, with its entities unavailable
