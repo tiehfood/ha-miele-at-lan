@@ -3431,6 +3431,27 @@
       },
       "twindos_2_empty": {
         "name": "TwinDos Kammer 2 leer"
+      },
+      "option_short": {
+        "name": "Extra kurz"
+      },
+      "option_energy_save": {
+        "name": "Extra sparsam"
+      },
+      "option_extra_dry": {
+        "name": "Extra trocken"
+      },
+      "option_intensive_lower_basket": {
+        "name": "Unten intensiv"
+      },
+      "option_soak": {
+        "name": "Einweichen"
+      },
+      "option_pre_wash": {
+        "name": "Vorspülen"
+      },
+      "option_additional_drying": {
+        "name": "Zusatztrocknung"
       }
     },
     "switch": {

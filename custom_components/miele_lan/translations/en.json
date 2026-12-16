@@ -3431,6 +3431,27 @@
       },
       "twindos_2_empty": {
         "name": "TwinDos compartment 2 empty"
+      },
+      "option_short": {
+        "name": "Extra short"
+      },
+      "option_energy_save": {
+        "name": "Extra economical"
+      },
+      "option_extra_dry": {
+        "name": "Extra dry"
+      },
+      "option_intensive_lower_basket": {
+        "name": "Intensive lower basket"
+      },
+      "option_soak": {
+        "name": "Soak"
+      },
+      "option_pre_wash": {
+        "name": "Pre-wash"
+      },
+      "option_additional_drying": {
+        "name": "Additional drying"
       }
     },
     "switch": {

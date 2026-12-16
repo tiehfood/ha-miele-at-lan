@@ -28,12 +28,23 @@ from .const import (
     remote_enable_slot,
 )
 from .coordinator import MieleLanCoordinator, MieleLanData
-from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities
+from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .extended_state import hob_zone_count, parse_hob_extended_state
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
 
 DOOR_STATE_OPEN = 1  # GLOBAL_EnumDoorState
+
+# One per bit of the Dop1 0x8907 option masks, bit 0 first.
+DISHWASHER_OPTION_KEYS: tuple[str, ...] = (
+    "option_short",
+    "option_energy_save",
+    "option_extra_dry",
+    "option_intensive_lower_basket",
+    "option_soak",
+    "option_pre_wash",
+    "option_additional_drying",
+)
 
 
 def _door_open(data: MieleLanData) -> bool:
@@ -303,6 +314,7 @@ async def async_setup_entry(
             entities.append(MieleLanBinarySensor(coord, d.description))
         created: set[str] = set()
         entities.extend(_new_device_context_entities(coord, created))
+        entities.extend(_new_dishwasher_option_entities(coord, created, hass))
         entry.async_on_unload(
             coord.async_add_listener(_late_entity_adder(coord, created, async_add_entities))
         )
@@ -316,7 +328,11 @@ def _late_entity_adder(
 ) -> Callable[[], None]:
     @callback
     def _add() -> None:
-        if new := _new_device_context_entities(coord, created):
+        new = [
+            *_new_device_context_entities(coord, created),
+            *_new_dishwasher_option_entities(coord, created),
+        ]
+        if new:
             async_add_entities(new)
 
     return _add
@@ -339,6 +355,32 @@ def _new_device_context_entities(
             continue
         created.add(d.description.key)
         entities.append(MieleLanDeviceContextBinarySensor(coord, d.description))
+    return entities
+
+
+def _new_dishwasher_option_entities(
+    coord: MieleLanCoordinator, created: set[str], hass: HomeAssistant | None = None
+) -> list[BinarySensorEntity]:
+    """Option sensors of an old-protocol dishwasher that don't exist yet,
+    for the options it has shown as chosen or selectable. With `hass`, also
+    those the registry knows from an earlier run.
+
+    The selectable mask only lists what can be chosen now (with Short chosen,
+    only Short), so the set grows as the machine shows more.
+    """
+    if not coord.dishwasher_options_supported or not coord.data:
+        return []
+    seen = coord.data.dishwasher_options_seen
+    entities: list[BinarySensorEntity] = []
+    for bit, key in enumerate(DISHWASHER_OPTION_KEYS):
+        if key in created:
+            continue
+        if not seen >> bit & 1 and not (
+            hass is not None and registered(hass, coord, "binary_sensor", key)
+        ):
+            continue
+        created.add(key)
+        entities.append(MieleLanDishwasherOptionBinarySensor(coord, bit))
     return entities
 
 
@@ -384,3 +426,20 @@ class MieleLanDeviceContextBinarySensor(MieleLanEntity, BinarySensorEntity):
             self.coordinator.data.device_context,
             ReadLog.ERROR_AND_INPUT,
         )
+
+
+class MieleLanDishwasherOptionBinarySensor(MieleLanEntity, BinarySensorEntity):
+    """Whether an option is chosen on an old-protocol dishwasher (Dop1 0x8907)."""
+
+    def __init__(self, coordinator: MieleLanCoordinator, bit: int) -> None:
+        key = DISHWASHER_OPTION_KEYS[bit]
+        super().__init__(coordinator, key)
+        self.entity_description = BinarySensorEntityDescription(key=key, translation_key=key)
+        self._bit = bit
+
+    @property
+    def is_on(self) -> bool | None:
+        selected = self.coordinator.data.dishwasher_options if self.coordinator.data else None
+        if selected is None:
+            return None
+        return bool(selected >> self._bit & 1)
