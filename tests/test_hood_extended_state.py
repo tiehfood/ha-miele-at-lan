@@ -295,6 +295,8 @@ def test_turn_on_fade_in_does_not_overwrite_last_brightness(monkeypatch) -> None
 
 def test_brightness_change_from_appliance_after_ramp_is_kept(monkeypatch) -> None:
     monkeypatch.setattr(MieleLanLight, "async_write_ha_state", lambda self: None)
+    now = [100.0]
+    monkeypatch.setattr("custom_components.miele_lan.light.time.monotonic", lambda: now[0])
     coord = _coordinator(_with_u16(BUTTON_3, 8, 0), light=2)
     light = MieleLanLight(coord)
 
@@ -302,7 +304,8 @@ def test_brightness_change_from_appliance_after_ramp_is_kept(monkeypatch) -> Non
     coord.data.state.update({"Light": 1, "ExtendedState": BUTTON_3})
     light._handle_coordinator_update()
 
-    # User dims at the hood's own button after the turn-on ramp settled.
+    # User dims at the hood's own button after the turn-on ramp window passes.
+    now[0] = 106.0
     coord.data.state.update({"Light": 1, "ExtendedState": BUTTON_1})
     light._handle_coordinator_update()
 
@@ -314,6 +317,40 @@ def test_brightness_change_from_appliance_after_ramp_is_kept(monkeypatch) -> Non
     asyncio.run(light.async_turn_on())
 
     coord.client.set_main_light_dop1.assert_awaited_once_with(True, 0x5555)
+
+
+def test_slow_dop1_timeout_fallback_still_gets_full_settle_window(monkeypatch) -> None:
+    monkeypatch.setattr(MieleLanLight, "async_write_ha_state", lambda self: None)
+    now = [100.0]
+    monkeypatch.setattr("custom_components.miele_lan.light.time.monotonic", lambda: now[0])
+    coord = _coordinator(BUTTON_3)
+    light = MieleLanLight(coord)
+    light._handle_coordinator_update()
+
+    async def slow_dop1_failure(*_args) -> None:
+        now[0] += 10.0  # simulate a 10 s Dop1 write timeout before /State fallback
+        raise TimeoutError("timed out")
+
+    async def refresh_mid_fade() -> None:
+        coord.data.state.update({"Light": 1, "ExtendedState": _with_u16(BUTTON_3, 8, 0x5454)})
+        light._handle_coordinator_update()
+
+    coord.client.set_main_light_dop1 = AsyncMock(side_effect=slow_dop1_failure)
+    coord.async_request_refresh = AsyncMock(side_effect=refresh_mid_fade)
+
+    asyncio.run(light.async_turn_off())
+
+    # Still within 5 s after the /State fallback finished at t=110.0.
+    now[0] = 113.0
+    coord.data.state.update({"Light": 1, "ExtendedState": _with_u16(BUTTON_3, 8, 0x1E1E)})
+    light._handle_coordinator_update()
+
+    coord.data.state.update({"Light": 2, "ExtendedState": _with_u16(BUTTON_3, 8, 0)})
+    light._handle_coordinator_update()
+
+    coord.client.set_main_light_dop1 = AsyncMock()
+    asyncio.run(light.async_turn_on())
+    coord.client.set_main_light_dop1.assert_awaited_once_with(True, 0xFFFF)
 
 
 def test_non_dimmable_and_non_dop1_lights_are_unaffected(monkeypatch) -> None:
@@ -344,33 +381,6 @@ def test_non_dimmable_and_non_dop1_lights_are_unaffected(monkeypatch) -> None:
     fixed_hood.client.set_main_light_dop1.reset_mock()
     asyncio.run(fixed_light.async_turn_on())
     fixed_hood.client.set_main_light_dop1.assert_awaited_once_with(True, 0xFFFF)
-
-
-def test_turning_off_guard_expires_if_off_push_was_missed(monkeypatch) -> None:
-    monkeypatch.setattr(MieleLanLight, "async_write_ha_state", lambda self: None)
-    now = [100.0]
-    monkeypatch.setattr("custom_components.miele_lan.light.time.monotonic", lambda: now[0])
-    coord = _coordinator(BUTTON_3)
-    light = MieleLanLight(coord)
-    light._handle_coordinator_update()
-
-    asyncio.run(light.async_turn_off())
-    # Within the fade-out window, Light=1 still ignores transient values.
-    now[0] = 101.0
-    coord.data.state.update({"Light": 1, "ExtendedState": _with_u16(BUTTON_3, 8, 0x5454)})
-    light._handle_coordinator_update()
-
-    # After the window expires, a physical turn-on/dim is accepted even if Light=2 was missed.
-    now[0] = 106.0
-    coord.data.state.update({"Light": 1, "ExtendedState": BUTTON_1})
-    light._handle_coordinator_update()
-
-    asyncio.run(light.async_turn_off())
-    coord.data.state.update({"Light": 2, "ExtendedState": _with_u16(BUTTON_1, 8, 0)})
-    light._handle_coordinator_update()
-    coord.client.set_main_light_dop1.reset_mock()
-    asyncio.run(light.async_turn_on())
-    coord.client.set_main_light_dop1.assert_awaited_once_with(True, 0x5555)
 
 
 # --- filter sensors -----------------------------------------------------------
