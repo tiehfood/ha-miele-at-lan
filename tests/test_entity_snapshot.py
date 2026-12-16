@@ -304,6 +304,11 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         MieleAppliance.HOB_INDUCTION, 2, model="KMDA7876",
         ExtendedState=_sample("kmda7876_extractor.json", "level_2"),
     ),
+    "model.cm7750_coffee": scenario(
+        MieleAppliance.COFFEE_SYSTEM, 4, model="CM7750",
+        ProgramID=24030,
+        ProgramPhase=24002,
+    ),
     "model.wmv960_washer": scenario(
         MieleAppliance.WASHING_MACHINE, 2, model="WMV960",
         ExtendedState=_sample("wmv960_washer.json", "main wash, 1.4 kWh and 23 l"),

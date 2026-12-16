@@ -81,6 +81,47 @@ _DRYER_OLD: dict[int, str] = (
 # The TMV84x models report 24 for Cottons hygiene.
 _DRYER_OLD_TMV84: dict[int, str] = _DRYER_OLD | {24: "cottons_hygiene"}
 
+# Coffee machines of the CM7 series. Other coffee families number their
+# drinks differently, so these names hold for CM7 only.
+CM7_PROGRAMS: dict[int, str] = {
+    24000: "no_program",
+    24001: "ristretto",
+    24002: "espresso",
+    24003: "coffee",
+    24004: "long_coffee",
+    24005: "cappuccino",
+    24006: "cappuccino_italiano",
+    24007: "latte_macchiato",
+    24008: "caffe_latte",
+    24009: "caffe_americano",
+    24010: "espresso_macchiato",
+    24011: "long_black",
+    24012: "flat_white",
+    24013: "cafe_au_lait",
+    24014: "green_tea",
+    24015: "black_tea",
+    24016: "herbal_tea",
+    24017: "fruit_tea",
+    24018: "hot_water",
+    24019: "milk_froth",
+    24020: "hot_milk",
+    24030: "coffee_pot",
+    24031: "teapot",
+    # The machine shows a message and waits for an answer at the appliance.
+    24060: "waiting_at_appliance",
+}
+CM7_PHASES: dict[int, str] = {
+    10000: "not_running",
+    10001: "waiting_at_appliance",
+    10003: "waiting_at_appliance",
+    24001: "heating_up",
+    24002: "espresso",
+    24003: "espresso",
+    24004: "hot_milk",
+    24005: "milk_froth",
+    24006: "hot_water",
+}
+
 # "H6860BP" -> generation 6, class 8.
 _MODEL_CLASS = re.compile(r"^\D+\d(\d)\d\d")
 
@@ -108,11 +149,23 @@ def _old_oven_table(device_type: MieleAppliance, model: str) -> dict[int, str] |
     return None
 
 
+def is_cm7(device_type: MieleAppliance, protocol_version: int | None, model: str) -> bool:
+    """A CM7 coffee machine, as the Miele app tells it apart. `model` is the
+    TechType without whitespace, upper case."""
+    return (
+        device_type is MieleAppliance.COFFEE_SYSTEM
+        and protocol_version in NEW_PROTOCOLS
+        and model.startswith("CM7")
+    )
+
+
 def program_id_table(
     device_type: MieleAppliance, protocol_version: int | None, model: str
 ) -> dict[int, str] | None:
     """The ProgramID names for this appliance, or None when the table per
     appliance type applies. `model` is the TechType without whitespace."""
+    if is_cm7(device_type, protocol_version, model):
+        return CM7_PROGRAMS
     if device_type is MieleAppliance.WASHING_MACHINE_SEMI_PROFESSIONAL:
         return _WASHER_SEMI
     if device_type is MieleAppliance.TUMBLE_DRYER_SEMI_PROFESSIONAL:
@@ -136,4 +189,14 @@ def program_id_table(
             return _OVEN_NEW
         if device_type is MieleAppliance.STEAM_OVEN_MICRO:
             return _STEAM_OVEN_MICRO_NEW
+    return None
+
+
+def program_phase_table(
+    device_type: MieleAppliance, protocol_version: int | None, model: str
+) -> dict[int, str] | None:
+    """The ProgramPhase names for this appliance, or None when the table per
+    appliance type applies. `model` is the TechType without whitespace."""
+    if is_cm7(device_type, protocol_version, model):
+        return CM7_PHASES
     return None

@@ -8,6 +8,7 @@ import pytest
 from custom_components.miele_lan import enums, laundry_programs, oven_programs_dop1
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.program_names import (
+    CM7_PROGRAMS,
     DISHWASHER_NEW,
     DISHWASHER_OLD,
     program_id_table,
@@ -156,7 +157,7 @@ def test_sensor_prefers_model_then_generation_then_type() -> None:
 
 def test_every_name_is_translated() -> None:
     names = set(DISHWASHER_NEW.values()) | set(DISHWASHER_OLD.values())
-    names |= set(enums.OvenProgramId.values())
+    names |= set(enums.OvenProgramId.values()) | set(CM7_PROGRAMS.values())
     for table in OLD_OVEN_TABLES + LAUNDRY_TABLES:
         names |= set(table.values())
     for file in ("strings.json", "translations/en.json", "translations/de.json"):
