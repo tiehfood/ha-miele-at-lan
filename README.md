@@ -437,6 +437,8 @@ The maintainer may ask you for raw data. Go to **Developer tools** > **Actions**
 - `miele_lan.dump_rest_resource` (**Dump REST resource**): pick the device and a resource (`Ident`, `State`, `State.ExtendedState`, or `Index` for the list of resources the appliance offers). A name from that list can be typed in too, for example `Settings/`.
 - `miele_lan.dump_dop2_leaf` (**Dump DOP2 leaf**): pick the device and enter the unit and attribute numbers you were asked for.
 
+In their result, both replace the serial numbers of the household's appliances, and every `FabNumber` value, with `X` characters.
+
 There is also an experimental `miele_lan.select_program` action (**Select programme (experimental)**). It **does** change the selected programme on the appliance. Only use it when asked in an issue.
 
 ## For developers
