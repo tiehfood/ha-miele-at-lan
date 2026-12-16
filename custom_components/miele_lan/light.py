@@ -45,6 +45,8 @@ _LOGGER = logging.getLogger(__name__)
 # running, its cloud state has no `light` field and the cloud `light` action
 # list is empty. A light entity for these would never show a state.
 _NO_LIGHT_STATE_MODELS = frozenset({"H6800BMX"})
+# Measured on a DA 4208 D (EK039W, FW 02.80): fade-out finishes in ~1.6 s
+# and fade-in to 100 % in ~2.6 s; 5 s leaves ~2x margin.
 _RAMP_SETTLE_SECONDS = 5.0
 
 
@@ -80,12 +82,9 @@ class MieleLanLight(MieleLanEntity, LightEntity):
         # The write always carries a dim value, so switching on without a
         # brightness needs the last one to come back at the same level.
         self._last_dim_value = DOP1_HOOD_MAX_DIM_VALUE
-        # Hoods with hardware fade-in/fade-out keep reporting Light=1 with
-        # intermediate dim values while ramping; ignore those transitions so
-        # they do not overwrite `_last_dim_value`.
-        self._turning_off_until = 0.0
-        self._target_dim_value: int | None = None
-        self._ramp_deadline = 0.0
+        # Hoods with hardware fade-in/fade-out push intermediate dim values
+        # while Light stays 1; ignore updates until the ramp has settled.
+        self._ignore_dim_until = 0.0
 
     @property
     def _dim_value(self) -> int | None:
@@ -114,21 +113,12 @@ class MieleLanLight(MieleLanEntity, LightEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        now = time.monotonic()
-        if self._turning_off_until and (
-            self.is_on is False or now >= self._turning_off_until
+        if (
+            time.monotonic() >= self._ignore_dim_until
+            and self.is_on
+            and self._dim_value
         ):
-            self._turning_off_until = 0.0
-        if not self._turning_off_until and self.is_on and self._dim_value:
-            if self._target_dim_value is not None:
-                if (
-                    self._dim_value == self._target_dim_value
-                    or now >= self._ramp_deadline
-                ):
-                    self._target_dim_value = None
-                    self._last_dim_value = self._dim_value
-            else:
-                self._last_dim_value = self._dim_value
+            self._last_dim_value = self._dim_value
         super()._handle_coordinator_update()
 
     @property
@@ -144,52 +134,37 @@ class MieleLanLight(MieleLanEntity, LightEntity):
 
     async def _set_light(self, on: bool, dim_value: int = DOP1_HOOD_MAX_DIM_VALUE) -> None:
         client = self.coordinator.client
-        if self.coordinator.hood_dop1_supported:
-            try:
-                await client.set_main_light_dop1(on, dim_value)
-            except Exception as err:  # noqa: BLE001
-                # A light that can't be switched is worse than a slow one, so
-                # any Dop1 failure falls through to the /State path that every
-                # other lightable appliance uses.
-                _LOGGER.warning(
-                    "Dop1 main-light write failed (%s) — falling back to /State", err
-                )
-            else:
-                await self.coordinator.async_request_refresh()
-                return
-        await (client.light_on() if on else client.light_off())
+        # Hold off learning while the write (possibly a 10 s Dop1 timeout plus
+        # /State fallback) is in flight, then start the settle window before the
+        # immediate refresh so neither the refresh nor the fade is learned.
+        self._ignore_dim_until = float("inf")
+        wrote_dop1 = False
+        try:
+            if self.coordinator.hood_dop1_supported:
+                try:
+                    await client.set_main_light_dop1(on, dim_value)
+                    wrote_dop1 = True
+                except Exception as err:  # noqa: BLE001
+                    # A light that can't be switched is worse than a slow one, so
+                    # any Dop1 failure falls through to the /State path that every
+                    # other lightable appliance uses.
+                    _LOGGER.warning(
+                        "Dop1 main-light write failed (%s) — falling back to /State", err
+                    )
+            if not wrote_dop1:
+                await (client.light_on() if on else client.light_off())
+        finally:
+            self._ignore_dim_until = time.monotonic() + _RAMP_SETTLE_SECONDS
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         brightness = kwargs.get(ATTR_BRIGHTNESS)
-        dim_value = (
-            self._last_dim_value if brightness is None else brightness * 257
-        )
-        prev_last = self._last_dim_value
-        prev_target = self._target_dim_value
-        prev_deadline = self._ramp_deadline
-        prev_turning_off_until = self._turning_off_until
-        self._turning_off_until = 0.0
-        self._last_dim_value = dim_value
-        self._target_dim_value = dim_value
-        self._ramp_deadline = time.monotonic() + _RAMP_SETTLE_SECONDS
-        try:
+        if brightness is None:
+            await self._set_light(True, self._last_dim_value)
+        else:
+            dim_value = brightness * 257
+            self._last_dim_value = dim_value
             await self._set_light(True, dim_value)
-        except BaseException:
-            self._last_dim_value = prev_last
-            self._target_dim_value = prev_target
-            self._ramp_deadline = prev_deadline
-            self._turning_off_until = prev_turning_off_until
-            raise
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        prev_target = self._target_dim_value
-        prev_turning_off_until = self._turning_off_until
-        self._turning_off_until = time.monotonic() + _RAMP_SETTLE_SECONDS
-        self._target_dim_value = None
-        try:
-            await self._set_light(False)
-        except BaseException:
-            self._turning_off_until = prev_turning_off_until
-            self._target_dim_value = prev_target
-            raise
+        await self._set_light(False)
