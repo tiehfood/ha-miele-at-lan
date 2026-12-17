@@ -100,12 +100,8 @@ async def async_get_config_entry_diagnostics(
         # Per appliance by its type, never by its serial number.
         signatures = sorted(
             (
-                {
-                    "appliance": coordinators[fab].device_type.name
-                    if fab in coordinators
-                    else "NOT_SET_UP",
-                    **counts,
-                }
+                # Only set-up appliances are counted (known_peers).
+                {"appliance": coordinators[fab].device_type.name, **counts}
                 for fab, counts in listener.signature_checks.items()
             ),
             key=lambda c: c["appliance"],

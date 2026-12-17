@@ -342,6 +342,7 @@ async def _setup_cloud(hass: HomeAssistant, entry: MieleLanConfigEntry) -> bool:
                 port=ha_port,
                 on_push=_on_push,
                 zeroconf=shared_zc,
+                known_peers=runtime.coordinators,
             )
             runtime.listener = listener
             try:
