@@ -9,8 +9,6 @@ protocol?".
 
 from __future__ import annotations
 
-import dataclasses
-import enum
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -52,21 +50,13 @@ TO_REDACT = {
 
 
 def _json_safe(value: Any) -> Any:
-    """Parsed DOP2 values (enums, dataclasses, bytes) in a form JSON can hold."""
-    if isinstance(value, enum.Enum):
-        return value.name
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return _json_safe(dataclasses.asdict(value))
+    """2/1585 values in a form JSON can hold: the parser gives nested dicts
+    keyed by field number, lists and tuples of them, and scalars."""
     if isinstance(value, dict):
         return {str(k): _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        items = [_json_safe(v) for v in value]
-        return sorted(items, key=repr) if isinstance(value, (set, frozenset)) else items
-    if isinstance(value, (bytes, bytearray)):
-        return value.hex()
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    return repr(value)
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def _extended_state_length(state: dict[str, Any]) -> int | None:
@@ -98,12 +88,12 @@ async def async_get_config_entry_diagnostics(
                 "ident": async_redact_data(data.ident, TO_REDACT),
                 "state": data.state,
                 "extended_state_length": _extended_state_length(data.state),
-                "dop2_leaves": coordinator.leaf_status(),
+                "optional_reads": coordinator.leaf_status(),
                 "device_context": _json_safe(data.device_context),
             }
         )
     # A stable order that names no appliance: by type, then model.
-    appliances.sort(key=lambda a: (a["device_type"], str(a["ident"].get("tech_type", ""))))
+    appliances.sort(key=lambda a: (a["device_type"], a["ident"]["tech_type"]))
     return {
         "entry": {
             "data": async_redact_data(dict(entry.data), TO_REDACT),
