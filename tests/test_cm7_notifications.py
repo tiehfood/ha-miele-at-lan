@@ -439,3 +439,139 @@ async def test_a_push_that_leaves_the_message_empties_the_list(make_coordinator)
     assert coord._data.notifications.info_ids == (25025,)
     push({"ProgramID": 24030, "ProgramPhase": 24002})
     assert coord._data.notifications == Notifications()
+
+
+# --- push into a message -----------------------------------------------------
+
+STATE_RES = f"/Devices/{FAB}/State/"
+
+
+def _push(coord, content, resource: str = STATE_RES) -> None:
+    from custom_components.miele_lan.push_listener import PushEvent
+
+    coord.apply_push(PushEvent(
+        peer_fab=FAB, resource=resource, content=content, host_name=None, raw_plain="",
+    ))
+
+
+def _record_tasks(coord) -> list[tuple]:
+    """Stub the entry's async_create_background_task and the refresh it runs."""
+    tasks: list[tuple] = []
+    coord.entry.async_create_background_task = lambda hass, coro, name: tasks.append(
+        (hass, coro, name)
+    )
+    coord.async_request_refresh = AsyncMock()
+    coord.async_set_updated_data = Mock()
+    return tasks
+
+
+@pytest.mark.parametrize(
+    ("state", "phase"),
+    [
+        ({"Status": 2, "ProgramID": 24000, "ProgramPhase": 10000}, 10001),
+        ({"Status": 5, "ProgramID": 24030, "ProgramPhase": 24002}, 10003),
+        ({"Status": 5, "ProgramID": 24060}, 10001),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_push_into_a_message_refreshes_once(make_coordinator, state, phase) -> None:
+    """With push active the poll that reads 2/131 is up to a minute away."""
+    coord = make_coordinator([], state=state)
+    tasks = _record_tasks(coord)
+    interval = coord.update_interval
+
+    _push(coord, {"Status": 5, "ProgramID": 24060, "ProgramPhase": phase})
+    _push(coord, {"Status": 5})
+    _push(coord, {"ProgramPhase": phase})
+
+    assert len(tasks) == 1
+    hass, coro, _ = tasks[0]
+    assert hass is coord.hass
+    coord.async_request_refresh.assert_called_once_with()
+    await coro
+    coord.async_request_refresh.assert_awaited_once()
+    assert coord.client.transport.resources == []
+    coord.async_set_updated_data.assert_not_called()
+    assert coord.update_interval == interval
+
+
+@pytest.mark.parametrize(
+    ("state", "content"),
+    [
+        (PROMPT, {"ProgramPhase": 10001}),
+        (PROMPT, {"Status": 5}),
+        (PROMPT, {"ProgramPhase": 10003}),
+        ({**PROMPT, "ProgramPhase": 10003}, {"ProgramPhase": 10001}),
+        (PROMPT, {"ProgramID": 24030, "ProgramPhase": 24002}),
+        ({"Status": 2, "ProgramID": 24000, "ProgramPhase": 10000}, {"ProgramPhase": 24002}),
+    ],
+)
+@pytest.mark.asyncio
+async def test_other_pushes_do_not_refresh(make_coordinator, state, content) -> None:
+    coord = make_coordinator([], state=state)
+    tasks = _record_tasks(coord)
+    _push(coord, content)
+    assert tasks == []
+    coord.async_request_refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("model", "protocol_version"), [("CVA7440", 4), ("CM7750", 2)]
+)
+@pytest.mark.asyncio
+async def test_other_coffee_machines_do_not_refresh_on_a_push(
+    make_coordinator, model, protocol_version
+) -> None:
+    coord = make_coordinator(
+        [], state={"Status": 2, "ProgramPhase": 10000},
+        model=model, protocol_version=protocol_version,
+    )
+    tasks = _record_tasks(coord)
+    _push(coord, {"Status": 5, "ProgramPhase": 10001})
+    assert tasks == []
+    coord.async_request_refresh.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_dishwasher_does_not_refresh_on_a_push(new_coordinator) -> None:
+    coord = new_coordinator(
+        SimpleNamespace(route=FAB), FAB, entry=fake_entry("e"), publish=True,
+        ident={"device_type": int(MieleAppliance.DISHWASHER), "protocol_version": 4},
+        state={"Status": 2, "ProgramPhase": 10000},
+    )
+    tasks = _record_tasks(coord)
+    _push(coord, {"Status": 5, "ProgramPhase": 10001})
+    assert tasks == []
+    coord.async_request_refresh.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_stopped_leaf_does_not_refresh_on_a_push(make_coordinator) -> None:
+    coord = make_coordinator([(404, b"")])
+    await coord._maybe_refresh_notifications()
+    assert coord._notifications_leaf.stopped
+    coord._data.state = {"Status": 2, "ProgramPhase": 10000}
+    tasks = _record_tasks(coord)
+    _push(coord, {"Status": 5, "ProgramPhase": 10001})
+    assert tasks == []
+    coord.async_request_refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("resource", "content"),
+    [
+        (f"/Devices/{FAB}/Ident/", {"ProgramPhase": 10001}),
+        (f"/Devices/{FAB}/Other/", {"ProgramPhase": 10001}),
+        (STATE_RES, {}),
+        (STATE_RES, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_push_without_state_content_does_not_refresh(
+    make_coordinator, resource, content
+) -> None:
+    coord = make_coordinator([], state={"Status": 2, "ProgramPhase": 10000})
+    tasks = _record_tasks(coord)
+    _push(coord, content, resource)
+    assert tasks == []
+    coord.async_request_refresh.assert_not_called()
