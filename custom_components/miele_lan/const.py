@@ -93,6 +93,22 @@ def remote_enable_slot[T](
     return convert(value[slot])
 
 
+def remote_control_off(state: dict[str, Any]) -> bool:
+    """True when /State RemoteEnable reports full remote control as off.
+
+    Only an int 0 in slot 0 counts; a bool, a string or a shape nobody has
+    seen does not.
+    """
+    return bool(
+        remote_enable_slot(
+            state,
+            0,
+            lambda v: isinstance(v, int) and not isinstance(v, bool) and v == 0,
+            False,
+        )
+    )
+
+
 CONF_GROUP_ID = "group_id"
 CONF_GROUP_KEY = "group_key"
 CONF_ROUTE = "route"

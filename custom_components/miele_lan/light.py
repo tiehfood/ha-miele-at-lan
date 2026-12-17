@@ -8,8 +8,11 @@ Writes: signed `PUT /State {"Light": 1|2}` — wrapped by
 `MieleLanClient.light_on()` / `light_off()`. Hoods that take the Dop1 writes
 use `set_main_light_dop1()` instead, which the appliance applies much faster
 (~0.8s vs ~4.9s to switch on, measured on an EK039W hood), falling back to
-/State if that write fails. Only that write carries a brightness, so a hood
-light that reports itself as dimmable gets a brightness as well.
+/State if that write fails. The exception is a hood whose /State reports
+remote control as off: there the failure is raised as a HomeAssistantError
+saying so, since such a hood answered the /State write with HTTP 400, which
+counts as success. Only the Dop1 write carries a brightness, so a hood light
+that reports itself as dimmable gets a brightness as well.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from homeassistant.components.light import (
     LightEntityDescription,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MieleLanConfigEntry
@@ -127,9 +131,16 @@ class MieleLanLight(MieleLanEntity, LightEntity):
             try:
                 await client.set_main_light_dop1(on, dim_value)
             except Exception as err:  # noqa: BLE001
+                # A hood with remote control off answered the /State write
+                # with 400, which counts as a no-op success, so the fallback
+                # would hide the failure.
+                if isinstance(err, HomeAssistantError) and (
+                    remote_off := self._hood_remote_off_error()
+                ) is not None:
+                    raise remote_off from err
                 # A light that can't be switched is worse than a slow one, so
-                # any Dop1 failure falls through to the /State path that every
-                # other lightable appliance uses.
+                # any other Dop1 failure falls through to the /State path that
+                # every other lightable appliance uses.
                 _LOGGER.warning(
                     "Dop1 main-light write failed (%s) — falling back to /State", err
                 )
