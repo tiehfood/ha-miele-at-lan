@@ -93,6 +93,17 @@ def remote_enable_slot[T](
     return convert(value[slot])
 
 
+def mobile_start_on(state: dict[str, Any]) -> bool | None:
+    """Mobile Start from /State RemoteEnable slot 2.
+
+    W2/T2 appliances report no RemoteEnable but RemoteStatus.IsActivated,
+    which follows the Mobile Start setting; only a bool True counts as on.
+    """
+    remote_status = state.get("RemoteStatus")
+    activated = isinstance(remote_status, dict) and remote_status.get("IsActivated") is True
+    return remote_enable_slot(state, 2, bool, absent=activated)
+
+
 def remote_control_off(state: dict[str, Any]) -> bool:
     """True when /State RemoteEnable reports full remote control as off.
 
