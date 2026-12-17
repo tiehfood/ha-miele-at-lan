@@ -1667,6 +1667,23 @@
       "water_forecast": {
         "name": "Wasserprognose"
       },
+      "drinks_until_descaling": {
+        "name": "Bezüge bis Entkalkung"
+      },
+      "drinks_until_brew_unit_degreasing": {
+        "name": "Bezüge bis Brüheinheit entfetten"
+      },
+      "descaling_cartridge": {
+        "name": "Entkalkungskartusche",
+        "state": {
+          "not_detected": "Nicht erkannt",
+          "preparing": "Wird vorbereitet",
+          "full": "Voll",
+          "soon_empty": "Bald leer",
+          "empty": "Leer",
+          "expired": "Abgelaufen"
+        }
+      },
       "push_mode": {
         "name": "Push-Status",
         "state": {

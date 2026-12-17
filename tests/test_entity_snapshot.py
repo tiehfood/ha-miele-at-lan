@@ -40,7 +40,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.miele_lan import PLATFORMS, sensor as sensor_mod
+from custom_components.miele_lan import PLATFORMS, program_names, sensor as sensor_mod
 from custom_components.miele_lan.const import (
     COOLING_FAMILY,
     DISHWASHER_FAMILY,
@@ -213,7 +213,9 @@ WLAN = {
 }
 
 
-def late_data(device_type: MieleAppliance, protocol_version: int) -> dict[str, Any]:
+def late_data(
+    device_type: MieleAppliance, protocol_version: int, model: str = ""
+) -> dict[str, Any]:
     """What the slow reads deliver, gated like the coordinator reads them."""
     data: dict[str, Any] = {"dop2": {}}
     if protocol_version == 2:
@@ -233,6 +235,8 @@ def late_data(device_type: MieleAppliance, protocol_version: int) -> dict[str, A
     elif device_type is MieleAppliance.WASHER_DRYER:
         # The WTW870 is a washer-dryer, so its capture only fits that type.
         data["device_context"] = parse_global_device_context(fixture_bytes("wtw870_dop2_1585.hex"))
+    elif program_names.is_cm7(device_type, protocol_version, model):
+        data["device_context"] = parse_global_device_context(fixture_bytes("cm7750_dop2_1585.hex"))
     if "device_context" in data:
         data["door_state"] = data["device_context"].get("door_state")
     # The module in ident() is an EK057, so a tumble dryer passes the
@@ -256,7 +260,7 @@ def scenario(
     return {
         "ident": ident(device_type, protocol_version, model),
         "state": generic_state(device_type) | state,
-        "late": late_data(device_type, protocol_version),
+        "late": late_data(device_type, protocol_version, model),
     }
 
 

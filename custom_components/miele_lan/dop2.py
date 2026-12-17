@@ -489,6 +489,14 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
     if f16 is not None:
         wash2dry_raw = f16[1]
 
+    # GLOBAL_DeviceAttributesCCA on a CM7 coffee machine (#121): fields 5
+    # DrinksTillDescaling, 6 DrinksTillBrewUnitDegrease and 7
+    # StateDescalingCartridge, the ones the app reads.
+    coffee_attributes: dict = {}
+    f8 = root.get(8)
+    if f8 and f8[0] == 0x10 and isinstance(f8[1], dict):
+        coffee_attributes = f8[1]
+
     return {
         "device_state": device_state,
         "prog": prog,
@@ -531,6 +539,9 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
         "wash2dry_state": (
             _WASH2DRY_LABELS.get(wash2dry_raw) if wash2dry_raw is not None else None
         ),
+        "drinks_until_descaling": coffee_attributes.get(5, (None, None))[1],
+        "drinks_until_brew_unit_degreasing": coffee_attributes.get(6, (None, None))[1],
+        "descaling_cartridge_raw": coffee_attributes.get(7, (None, None))[1],
     }
 
 
