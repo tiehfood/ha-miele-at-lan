@@ -98,7 +98,9 @@ class MieleLanFan(MieleLanEntity, FanEntity):
         return preset if preset in self.preset_modes else None
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        await self.coordinator.client.set_fan_level(PRESET_TO_LEVEL[preset_mode])
+        await self._async_hood_write(
+            self.coordinator.client.set_fan_level(PRESET_TO_LEVEL[preset_mode])
+        )
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(
@@ -110,5 +112,5 @@ class MieleLanFan(MieleLanEntity, FanEntity):
         await self.async_set_preset_mode(preset_mode or PRESET_MODES[0])
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.set_fan_level(0)
+        await self._async_hood_write(self.coordinator.client.set_fan_level(0))
         await self.coordinator.async_request_refresh()

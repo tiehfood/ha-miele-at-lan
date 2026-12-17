@@ -108,7 +108,9 @@ class MieleLanFanRunOnSelect(MieleLanEntity, SelectEntity):
         self._attr_current_option: str | None = None
 
     async def async_select_option(self, option: str) -> None:
-        await self.coordinator.client.set_fan_run_on_time(RUN_ON_OPTIONS[option])
+        await self._async_hood_write(
+            self.coordinator.client.set_fan_run_on_time(RUN_ON_OPTIONS[option])
+        )
         self._attr_current_option = option
         self.async_write_ha_state()
 

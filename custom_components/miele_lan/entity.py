@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 import logging
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -16,7 +16,13 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEFAULT_NAME, DOMAIN, PROGRAM_SELECTABLE_STATUSES, MieleAppliance
+from .const import (
+    DEFAULT_NAME,
+    DOMAIN,
+    PROGRAM_SELECTABLE_STATUSES,
+    MieleAppliance,
+    remote_control_off,
+)
 from .coordinator import MieleLanCoordinator
 from .state_debug_log import render_state_for_log
 
@@ -213,6 +219,32 @@ class MieleLanEntity(CoordinatorEntity[MieleLanCoordinator]):
             _LOGGER.debug(
                 prefix + ": %s: %s", fab, key, type(err).__name__, err, exc_info=err
             )
+
+    def _hood_remote_off_error(self) -> HomeAssistantError | None:
+        """The error for a failed hood write when the latest /State reports
+        remote control as off, else None.
+
+        In that state the hood's own error says nothing about why, so the
+        owner gets told what to do instead.
+        """
+        state = self.coordinator.data.state
+        if not remote_control_off(state):
+            return None
+        return HomeAssistantError(
+            "The hood reports remote control as off "
+            f"(RemoteEnable={state.get('RemoteEnable')}) and did not take the "
+            "command. Switch the hood on at its panel first."
+        )
+
+    async def _async_hood_write(self, write: Awaitable[Any]) -> None:
+        """Await a hood write, reporting a failure while remote control is
+        off through `_hood_remote_off_error`."""
+        try:
+            await write
+        except HomeAssistantError as err:
+            if (remote_off := self._hood_remote_off_error()) is not None:
+                raise remote_off from err
+            raise
 
     @property
     def device_info(self) -> DeviceInfo:
