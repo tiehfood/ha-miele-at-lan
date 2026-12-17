@@ -232,7 +232,8 @@ CM7_NOTIFICATION_LABELS: dict[int, str] = {
     25011: "insert_brew_unit",
     25012: "close_ground_coffee_chute",
     **dict.fromkeys((25021, 25400), "water_container_empty"),
-    25025: "fill_water_and_bean_container",
+    # The panel shows the check-levels text for it, and removing the tank does not change it (#121).
+    25025: "check_container_levels",
     **dict.fromkeys((25027, 25029), "empty_drip_tray_and_waste_container"),
     25028: "insert_drip_tray_and_waste_container",
     **dict.fromkeys((25030, 25412), "fill_bean_container"),

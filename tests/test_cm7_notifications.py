@@ -2,8 +2,9 @@
 
 A CM7750 (protocol 4) waiting on its owner at the panel served /State
 ProgramID 24060, ProgramPhase 10001, Status 5 for both a coffee pot and a
-tea pot prompt; 2/131 told them apart: 25025 "fill the water container and
-the bean container" and 25007 "fill and replace the water container".
+tea pot prompt; 2/131 told them apart: 25025, which the panel shows as
+"check level in water container, bean container and waste container", and
+25007 "fill and replace the water container".
 """
 import struct
 from types import SimpleNamespace
@@ -101,6 +102,15 @@ def test_ids_with_one_app_text_share_a_label(ids: tuple[int, int]) -> None:
 def test_the_table_holds_only_the_owner_messages() -> None:
     assert set(CM7_NOTIFICATION_LABELS) == set(OWNER_IDS)
     assert notification_key(25411, CM7_NOTIFICATION_LABELS) == "other"
+
+
+def test_coffee_pot_prompt_is_the_check_levels_message() -> None:
+    """The panel shows the 25245 text for 25025, tank in or out (#121)."""
+    assert (
+        notification_key(25025, CM7_NOTIFICATION_LABELS)
+        == notification_key(25245, CM7_NOTIFICATION_LABELS)
+        == "check_container_levels"
+    )
 
 
 def test_close_door_is_the_dishwasher_key() -> None:
@@ -274,7 +284,7 @@ async def test_entities_exist_from_setup_before_any_read(new_coordinator, monkey
 
     coord.data = await coord._async_update_data()
     assert [r.path for r in session.requests].count(LEAF) == 1
-    assert sensors[0].native_value == "fill_water_and_bean_container"
+    assert sensors[0].native_value == "check_container_levels"
 
     run_unloads(unloads)
     await coord.hass.async_stop(force=True)
@@ -316,9 +326,9 @@ def _coord(notifications: Notifications, cm7: bool = True) -> SimpleNamespace:
 
 def test_sensor_shows_the_message() -> None:
     sensor = sensor_mod.MieleLanNotificationSensor(_coord(Notifications(info_ids=(25025,))))
-    assert sensor.native_value == "fill_water_and_bean_container"
+    assert sensor.native_value == "check_container_levels"
     assert sensor.extra_state_attributes == {
-        "active": ["fill_water_and_bean_container"],
+        "active": ["check_container_levels"],
         "ids": [25025],
         "error_ids": [],
         "query_ids": [],
@@ -389,7 +399,7 @@ def test_event_fires_once_for_a_message() -> None:
     coord.data.notifications = Notifications(info_ids=(25025,))
     entity._handle_coordinator_update()
     entity._handle_coordinator_update()
-    assert _fired(entity) == [("fill_water_and_bean_container", {"id": 25025})]
+    assert _fired(entity) == [("check_container_levels", {"id": 25025})]
 
 
 def test_event_fires_once_for_a_query() -> None:
@@ -407,7 +417,7 @@ def test_event_fires_again_on_the_next_prompt() -> None:
     entity._handle_coordinator_update()
     coord.data.notifications = Notifications(info_ids=(25025,))
     entity._handle_coordinator_update()
-    assert _fired(entity) == [("fill_water_and_bean_container", {"id": 25025})] * 2
+    assert _fired(entity) == [("check_container_levels", {"id": 25025})] * 2
 
 
 @pytest.mark.asyncio
