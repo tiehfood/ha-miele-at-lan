@@ -102,6 +102,8 @@ def test_parsed_context_keys() -> None:
         "last_energy_wh", "last_water_l",
         "energy_forecast_pct", "water_forecast_pct",
         "wash2dry_state",
+        "drinks_until_descaling", "drinks_until_brew_unit_degreasing",
+        "descaling_cartridge_raw",
     }
 
 
@@ -123,7 +125,10 @@ def test_sensor_defs() -> None:
         assert desc.key not in sensor_mod.LIFETIME_TOTALS
     assert [
         d.description.key for d in sensor_mod.DEVICE_CONTEXT_SENSORS if d.description.create_when_valued
-    ] == ["last_energy", "last_water", "energy_forecast", "water_forecast"]
+    ] == [
+        "last_energy", "last_water", "energy_forecast", "water_forecast",
+        "drinks_until_descaling", "drinks_until_brew_unit_degreasing", "descaling_cartridge",
+    ]
 
 
 @pytest.fixture

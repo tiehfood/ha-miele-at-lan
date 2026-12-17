@@ -749,13 +749,16 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             _LOGGER.debug("[%s] DOP2 2/119 parse failed: %s", self.fab, err)
 
     async def _maybe_refresh_device_context(self) -> None:
-        """Refresh GLOBAL_DeviceContext (DOP2 2/1585) for laundry-family devices.
+        """Refresh GLOBAL_DeviceContext (DOP2 2/1585) for washers, dryers,
+        washer-dryers, dishwashers and CM7 coffee machines.
 
         Carries TwinDos fill-level and dosage plus Wash2DryState (laundry),
-        and the dishwasher's consumables: AutoDos PowerDisk cartridge,
+        the dishwasher's consumables: AutoDos PowerDisk cartridge,
         salt %, and rinse aid % (fields 8/9 of
         GLOBAL_DeviceAttributesDWTDWM — verified live on a G7655 against
-        the values the Miele cloud API reports for the same machine).
+        the values the Miele cloud API reports for the same machine), and a
+        CM7's drinks until descaling and brew unit degreasing and its
+        descaling cartridge (#121). Other coffee machines are not read.
 
         Only available at HAN tier on devices whose firmware routes DOP2
         unit 2. Unsupportedness and sleep are two different things here:
@@ -774,6 +777,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
           without waking a sleeping machine every 10 minutes around the
           clock. Every later empty 500 is a sleeping module and is skipped
           like laundry's. Washers and dryers are never woken.
+        - A CM7 is never woken either: every 500, with or without a body,
+          is skipped like laundry's. It answers 200 in standby, so it is
+          read every 10 minutes whether on or off, with no quick refresh.
         - Misses are bounded: if 3 consecutive cycles end without a 200
           (a 500 after the wake, a 500 with a body, or a fetch
           failure/timeout), the leaf is latched unsupported just like a
@@ -790,7 +796,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_fresh = False
         if self._device_context_unsupported:
             return
-        if self.device_type not in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY):
+        if self.device_type not in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY) and not self.is_cm7:
             return
         if (
             self._device_context_answered
@@ -838,7 +844,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 allowed_status=(200, 403, 404, 500),
             )
             if st == 500 and (
-                self.device_type in LAUNDRY_FAMILY or (not first_read and not body)
+                self.device_type in LAUNDRY_FAMILY
+                or self.is_cm7
+                or (not first_read and not body)
             ):
                 # Waking a washer or dryer switches it on (door light and
                 # display, #65), so a background read must not do it, and a

@@ -1667,6 +1667,23 @@
       "water_forecast": {
         "name": "Water forecast"
       },
+      "drinks_until_descaling": {
+        "name": "Drinks until descaling"
+      },
+      "drinks_until_brew_unit_degreasing": {
+        "name": "Drinks until brew unit degreasing"
+      },
+      "descaling_cartridge": {
+        "name": "Descaling cartridge",
+        "state": {
+          "not_detected": "Not detected",
+          "preparing": "Preparing for use",
+          "full": "Full",
+          "soon_empty": "Soon empty",
+          "empty": "Empty",
+          "expired": "Expired"
+        }
+      },
       "push_mode": {
         "name": "Push status",
         "state": {

@@ -1155,6 +1155,22 @@ def _consumable_percent(ctx: dict[str, Any], key: str) -> Any:
     return v if isinstance(v, (int, float)) else None
 
 
+# GLOBAL_EnumStateDescalingCartridge, grouped as the app's consumables card
+# shows it on a CM7 (#121). The app shows any other value as full; here it
+# is unknown.
+_DESCALING_CARTRIDGE_STATES = {
+    0: "not_detected",
+    1: "not_detected",
+    2: "preparing",
+    3: "preparing",
+    4: "full",
+    5: "soon_empty",
+    6: "empty",
+    7: "expired",
+}
+_DESCALING_CARTRIDGE_OPTIONS = list(dict.fromkeys(_DESCALING_CARTRIDGE_STATES.values()))
+
+
 DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
     MieleLanDeviceContextSensorDef(
         types=TWINDOS_TYPES,
@@ -1357,6 +1373,42 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             entity_category=EntityCategory.DIAGNOSTIC,
             create_when_valued=True,
             value_fn=lambda ctx: ctx.get("water_forecast_pct"),
+        ),
+    ),
+    # Raw drink counts of a CM7 (#121). They count down and jump back after
+    # the care programme, so they are no totals.
+    MieleLanDeviceContextSensorDef(
+        types=(MieleAppliance.COFFEE_SYSTEM,),
+        description=MieleLanDeviceContextSensorDescription(
+            key="drinks_until_descaling",
+            translation_key="drinks_until_descaling",
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            create_when_valued=True,
+            value_fn=lambda ctx: ctx.get("drinks_until_descaling"),
+        ),
+    ),
+    MieleLanDeviceContextSensorDef(
+        types=(MieleAppliance.COFFEE_SYSTEM,),
+        description=MieleLanDeviceContextSensorDescription(
+            key="drinks_until_brew_unit_degreasing",
+            translation_key="drinks_until_brew_unit_degreasing",
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            create_when_valued=True,
+            value_fn=lambda ctx: ctx.get("drinks_until_brew_unit_degreasing"),
+        ),
+    ),
+    MieleLanDeviceContextSensorDef(
+        types=(MieleAppliance.COFFEE_SYSTEM,),
+        description=MieleLanDeviceContextSensorDescription(
+            key="descaling_cartridge",
+            translation_key="descaling_cartridge",
+            device_class=SensorDeviceClass.ENUM,
+            options=_DESCALING_CARTRIDGE_OPTIONS,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            create_when_valued=True,
+            value_fn=lambda ctx: _DESCALING_CARTRIDGE_STATES.get(ctx.get("descaling_cartridge_raw")),
         ),
     ),
 )

@@ -138,6 +138,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
             f"{DEVICE}/DOP2/2/131?idx1=0&idx2=0": fixture_bytes(
                 "cm7750_dop2_131_coffee_pot.hex"
             ),
+            f"{DEVICE}/DOP2/2/1585?idx1=0&idx2=0": fixture_bytes("cm7750_dop2_1585.hex"),
         },
     },
 }
