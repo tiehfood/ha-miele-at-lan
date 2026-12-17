@@ -266,15 +266,12 @@ async def test_push_signature_counts_are_listed_by_appliance_type(new_coordinato
     entry.runtime_data.listener = SimpleNamespace(
         signature_checks={
             WASHER: {"verified": 3, "mismatched": 1, "forms": {"host,ctype,accept,padded": 3}},
-            # A push from an appliance that is not set up.
-            "000000000055": {"verified": 0, "mismatched": 2},
         }
     )
 
     result = await _diagnostics(entry)
 
     assert result["push_signatures"] == [
-        {"appliance": "NOT_SET_UP", "verified": 0, "mismatched": 2},
         {
             "appliance": "WASHING_MACHINE",
             "verified": 3,

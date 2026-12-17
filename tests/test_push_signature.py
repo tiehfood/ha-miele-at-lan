@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from custom_components.miele_lan.push_listener import (
     MielePushListener,
+    _decrypt_padded,
     _miele_pad,
     date_offset,
     push_signature_variant,
@@ -55,8 +56,8 @@ def _signed_push(*, host: str = HOST, plain: bytes = BODY):
 
 def _variant(headers, body, sig):
     return push_signature_variant(
-        method="PUT", path_qs=PATH, headers=headers, body=body,
-        group_key=GROUP_KEY, sig_hex=sig,
+        method="PUT", path_qs=PATH, headers=headers,
+        padded=_decrypt_padded(GROUP_KEY, sig, body), group_key=GROUP_KEY, sig_hex=sig,
     )
 
 
@@ -93,9 +94,10 @@ def _request(headers):
 def test_results_are_counted_per_appliance_and_nothing_secret_is_kept() -> None:
     listener = _listener()
     headers, body, sig = _signed_push()
+    padded = _decrypt_padded(GROUP_KEY, sig, body)
 
-    listener._check_signature(_request(headers), headers, body, sig)
-    listener._check_signature(_request(headers), {**headers, "Date": "x"}, body, sig)
+    listener._check_signature(_request(headers), headers, padded, sig)
+    listener._check_signature(_request(headers), {**headers, "Date": "x"}, padded, sig)
 
     counts = listener.signature_checks[PEER]
     assert counts["verified"] == 1
@@ -116,3 +118,4 @@ def test_how_far_the_module_clock_is_off_is_measured() -> None:
     assert 28 <= date_offset(ahead) <= 31
     assert date_offset("not a date") is None
     assert date_offset("") is None
+    assert date_offset("Mon, 01 Jan 99999999999999999999 00:00:00 GMT") is None

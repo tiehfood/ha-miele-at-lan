@@ -58,18 +58,19 @@ def free_port() -> int:
 
 def appliance_push(
     path: str, document: dict, *, host: str = CALLBACK_HOST, group_id: str = GROUP_ID,
+    date: str = DATE,
 ) -> tuple[dict[str, str], bytes]:
     """Headers and body of a POST to `path`, signed and encrypted the way an
     appliance signs a request: HMAC over the canonical request, AES-CBC under
     the first half of the group key with the signature's first 16 bytes as IV."""
     body = enrollment._miele_pad(json.dumps(document).encode())
     auth, iv = sign_request(
-        "POST", host, path, DATE, bytes.fromhex(group_id), bytes.fromhex(GROUP_KEY),
+        "POST", host, path, date, bytes.fromhex(group_id), bytes.fromhex(GROUP_KEY),
         content_type=PEER_CONTENT_TYPE, body=body,
     )
     headers = {
         "Authorization": auth,
-        "Date": DATE,
+        "Date": date,
         "Content-Type": PEER_CONTENT_TYPE,
         "Host": host,
     }
@@ -89,12 +90,15 @@ def push_document(resource: str = "/State/", content: dict | None = None) -> dic
 
 
 @contextlib.asynccontextmanager
-async def running_listener(on_push, zc: _RecordingZeroconf | None = None):
+async def running_listener(
+    on_push, zc: _RecordingZeroconf | None = None, known_peers=None,
+):
     port = free_port()
     listener = MielePushListener(
         our_fab=HA_FAB, group_id=GROUP_ID, group_key=GROUP_KEY,
         host_ip="127.0.0.1", port=port, on_push=on_push,
         zeroconf=zc if zc is not None else _RecordingZeroconf([]),
+        known_peers=known_peers,
     )
     await listener.start()
     try:
@@ -215,22 +219,23 @@ async def test_undecryptable_push_gives_204_and_no_event(loopback, build) -> Non
 
 
 @pytest.mark.asyncio
-async def test_push_signature_is_not_verified_a_wrong_one_still_gives_an_empty_event(
+async def test_a_wrong_signature_is_counted_as_mismatched_and_gives_an_empty_event(
     loopback,
 ) -> None:
-    """Today's behaviour, not a requirement: the HMAC is never checked, so a
-    wrong signature only garbles the first block (it is the IV) and the body
-    no longer parses. The event still goes out, empty, with the resource
-    taken from the path."""
+    """Verify and log only: a wrong signature is counted as mismatched, and
+    since it is also the IV it garbles the first block, so the body no
+    longer parses. The event still goes out, empty, with the resource taken
+    from the path."""
     recorder = _Recorder()
     path = push_path()
     headers, body = appliance_push(path, push_document())
     headers["Authorization"] = f"MieleH256 {GROUP_ID.upper()}:{'AB' * 32}"
 
-    async with running_listener(recorder) as (_listener, base):
+    async with running_listener(recorder) as (listener, base):
         status, _headers, _reply = await post(base, path, headers, body)
 
     assert status == 204
+    assert listener.signature_checks[FAB] == {"verified": 0, "mismatched": 1}
     assert len(recorder.events) == 1
     assert recorder.events[0].content == {}
     assert recorder.events[0].resource == "/State/"
@@ -280,6 +285,68 @@ async def test_a_push_whose_signature_does_not_verify_is_still_acted_on(
     assert listener.signature_checks[FAB] == {"verified": 0, "mismatched": 2}
     infos = [r for r in caplog.records if "did not verify" in r.getMessage()]
     assert len(infos) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_verified_push_with_an_unreadable_date_is_acted_on_and_counted(
+    loopback,
+) -> None:
+    """A year out of range made the clock offset raise OverflowError outside
+    the check's try: the listener answered 500 and dropped the push."""
+    recorder = _Recorder()
+    path = push_path()
+    document = push_document()
+    headers, body = appliance_push(
+        path, document, date="Mon, 01 Jan 99999999999999999999 00:00:00 GMT"
+    )
+    headers["Accept"] = ACCEPT
+
+    async with running_listener(recorder) as (listener, base):
+        status, _headers, _reply = await post(base, path, headers, body)
+
+    assert status == 204
+    assert [event.content for event in recorder.events] == [document["Content"]]
+    counts = listener.signature_checks[FAB]
+    assert (counts["verified"], counts["date_unreadable"]) == (1, 1)
+    assert "date_offset_s" not in counts
+
+
+@pytest.mark.asyncio
+async def test_a_raising_signature_check_never_costs_the_push(loopback, monkeypatch) -> None:
+    def broken(**kwargs):
+        raise RuntimeError("checking failed")
+
+    monkeypatch.setattr(push_listener, "push_signature_variant", broken)
+    recorder = _Recorder()
+    path = push_path()
+    document = push_document()
+    headers, body = appliance_push(path, document)
+
+    async with running_listener(recorder) as (listener, base):
+        status, _headers, _reply = await post(base, path, headers, body)
+
+    assert status == 204
+    assert [event.content for event in recorder.events] == [document["Content"]]
+    assert listener.signature_checks == {}
+
+
+@pytest.mark.asyncio
+async def test_only_set_up_appliances_are_counted(loopback) -> None:
+    """The peer fab comes from the URL and takes any digits: one that is not
+    set up lands in no count. Its push is handled as before."""
+    recorder = _Recorder()
+    known = push_path()
+    invented = push_path(peer="000000999999")
+    document = push_document()
+
+    async with running_listener(recorder, known_peers={FAB}) as (listener, base):
+        for path in (known, invented):
+            headers, body = appliance_push(path, document)
+            headers["Accept"] = ACCEPT
+            await post(base, path, headers, body)
+
+    assert len(recorder.events) == 2
+    assert list(listener.signature_checks) == [FAB]
 
 
 @pytest.mark.asyncio
