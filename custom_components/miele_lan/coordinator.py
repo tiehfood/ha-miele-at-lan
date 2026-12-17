@@ -215,6 +215,8 @@ class LeafState:
 
     misses: int = 0
     answered: bool = False
+    # Read at least once in this run, whatever came back (diagnostics).
+    tried: bool = False
 
     @property
     def stopped(self) -> bool:
@@ -506,9 +508,12 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
 
         Per leaf, one of "not_applicable" (never read on this appliance),
         "not_tried" (not read yet, e.g. the appliance was off),
-        "no_answer_yet" (read, but only while asleep, which counts no miss),
-        "failing n/m" (failed n times, given up at m), "unsupported" (given
-        up for this run) or "answered".
+        "no_answer_yet" (read, but without an answer and without a counted
+        failure: the appliance was asleep, or a read that counts none failed,
+        as 2/119 and the hood settings count none), "failing n/m" (failed n
+        times, given up at m), "unsupported" (given up for this run, even
+        after an answer: 2/1585 is given up after DEVICE_CONTEXT_MAX_MISS_CYCLES
+        misses whether or not it answered before) or "answered".
         """
         dop2 = self._data.dop2
 
@@ -518,10 +523,11 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         ) -> str:
             if not applicable:
                 return "not_applicable"
-            if answered:
-                return "answered"
+            # Given up wins: the read stopped, whatever it answered before.
             if unsupported:
                 return "unsupported"
+            if answered:
+                return "answered"
             if misses:
                 return f"failing {misses}/{max_misses}"
             return "not_tried" if not tried else "no_answer_yet"
@@ -529,7 +535,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         def leaf(state: LeafState, applicable: bool, answered: bool) -> str:
             return report(
                 applicable, answered or state.answered, state.stopped,
-                tried=state.misses > 0, misses=state.misses,
+                tried=state.tried, misses=state.misses,
             )
 
         return {
@@ -557,10 +563,10 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 self.dryer_options_supported,
                 self._data.dryer_options is not None,
             ),
+            # Not `data.notifications`: a CM7 gets an empty list without
+            # any read (_start_cm7_notifications).
             f"2/{NOTIFICATIONS_LEAF}": leaf(
-                self._notifications_leaf,
-                self._notifications_applicable,
-                self._data.notifications is not None,
+                self._notifications_leaf, self._notifications_applicable, False,
             ),
             # Not a DOP2 leaf: two DOP1 settings (_maybe_refresh_hood_filters).
             "hood_filter_settings": report(
@@ -1033,6 +1039,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             or self._program_list_leaf.stopped
         ):
             return
+        self._program_list_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1103,6 +1110,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._dryer_options_tried_for = selection
         trigger = ", ".join(triggers)
+        self._dryer_options_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1212,6 +1220,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     async def _read_notifications(
         self,
     ) -> tuple[int, bytes, ReadOutcome, Notifications | None]:
+        self._notifications_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1223,6 +1232,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
         outcome = classify_read((st, body))
         parsed = parse_notifications(body) if outcome is ReadOutcome.OK else None
+        if parsed is not None:
+            self._notifications_leaf.answered = True
         return st, body, outcome, parsed
 
     async def _maybe_refresh_hood_filters(self) -> None:

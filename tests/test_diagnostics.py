@@ -8,13 +8,18 @@ dict `_fetch_full_ident` produces, not an appliance's raw /Ident.
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from custom_components.miele_lan import MieleLanRuntimeData, diagnostics
 from custom_components.miele_lan.const import MieleAppliance
-from custom_components.miele_lan.coordinator import LEAF_MAX_MISSES
+from custom_components.miele_lan.coordinator import (
+    DEVICE_CONTEXT_MAX_MISS_CYCLES,
+    LEAF_MAX_MISSES,
+)
 from custom_components.miele_lan.dop2 import parse_global_device_context
+from tests.support import fixture_bytes
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GROUP_ID = "AB" * 8
@@ -133,7 +138,7 @@ async def test_each_optional_read_reports_how_it_went(new_coordinator) -> None:
     oven._data.dop2["hours_of_operation"] = {"hours": 12}
 
     result = await _diagnostics(_entry({WASHER: washer, OVEN: oven}))
-    leaves = {a["device_type"]: a["dop2_leaves"] for a in result["appliances"]}
+    leaves = {a["device_type"]: a["optional_reads"] for a in result["appliances"]}
 
     assert leaves["WASHING_MACHINE"]["2/119"] == "unsupported"
     assert leaves["WASHING_MACHINE"]["2/1585"] == "failing 1/3"
@@ -154,6 +159,56 @@ async def test_a_leaf_given_up_after_its_misses_is_unsupported(new_coordinator) 
     for _ in range(LEAF_MAX_MISSES):
         dishwasher._notifications_leaf.miss()
     assert dishwasher.leaf_status()["2/131"] == "unsupported"
+
+
+def _scripted(*answers):
+    """A client answering each request in turn: (status, body), or an
+    exception class to raise."""
+    pending = list(answers)
+
+    async def request(method, resource, **kwargs):
+        answer = pending.pop(0)
+        if isinstance(answer, type):
+            raise answer()
+        return answer
+
+    return SimpleNamespace(request=request, wake=AsyncMock(return_value={}))
+
+
+def _dishwasher(new_coordinator, *answers):
+    return new_coordinator(
+        _scripted(*answers), DISHWASHER, publish=True,
+        ident=_ident(DISHWASHER, "000789", MieleAppliance.DISHWASHER, "G7655", 4, ""),
+        state={"Status": 5},
+    )
+
+
+@pytest.mark.asyncio
+async def test_2_1585_given_up_after_an_answer_is_unsupported(new_coordinator) -> None:
+    """The latch wins over an earlier answer: the read has stopped."""
+    misses = [TimeoutError] * DEVICE_CONTEXT_MAX_MISS_CYCLES
+    dishwasher = _dishwasher(
+        new_coordinator, (200, fixture_bytes("g7655_dop2_1585.hex")), *misses
+    )
+    await dishwasher._maybe_refresh_device_context()
+    assert dishwasher.leaf_status()["2/1585"] == "answered"
+    for _ in range(DEVICE_CONTEXT_MAX_MISS_CYCLES):
+        dishwasher._device_context_last_fetch = float("-inf")  # past the throttle
+        await dishwasher._maybe_refresh_device_context()
+
+    assert dishwasher._device_context_unsupported is True
+    assert dishwasher.leaf_status()["2/1585"] == "unsupported"
+
+
+@pytest.mark.asyncio
+async def test_2_131_read_while_asleep_is_tried_without_an_answer(new_coordinator) -> None:
+    """An empty 500 is a sleeping module: no miss is counted, but it was read."""
+    dishwasher = _dishwasher(new_coordinator, (500, b""))
+
+    await dishwasher._maybe_refresh_notifications()
+
+    assert dishwasher._notifications_leaf.misses == 0
+    assert dishwasher.leaf_status()["2/131"] == "no_answer_yet"
 
 
 @pytest.mark.asyncio
