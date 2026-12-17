@@ -1339,8 +1339,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                     "[%s] push /State content: %s",
                     self.fab, render_state_for_log(event.content),
                 )
-                if self.is_cm7 and self._data.state.get("ProgramPhase") not in CM7_MESSAGE_PHASES:
-                    self._data.notifications = Notifications()
+                if self.is_cm7:
+                    self._push_cm7_phase(before.get("ProgramPhase"))
                 merged = True
             else:
                 _LOGGER.warning(
@@ -1369,6 +1369,19 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             self.data = self._data
             self.last_update_success = True
             self.async_update_listeners()
+
+    def _push_cm7_phase(self, old_phase: Any) -> None:
+        """Empty a CM7's message list when a push leaves the message phases,
+        and refresh once when one enters them: with push active the next poll,
+        which reads 2/131, is up to a minute away (#121)."""
+        if self._data.state.get("ProgramPhase") not in CM7_MESSAGE_PHASES:
+            self._data.notifications = Notifications()
+        elif old_phase not in CM7_MESSAGE_PHASES and not self._notifications_leaf.stopped:
+            self.entry.async_create_background_task(
+                self.hass,
+                self.async_request_refresh(),
+                f"{DOMAIN} {self.fab} message refresh",
+            )
 
     async def _fetch_full_ident(self) -> dict[str, Any]:
         """Read raw /Devices/{fab}/Ident and extract appliance + XKM fields."""
