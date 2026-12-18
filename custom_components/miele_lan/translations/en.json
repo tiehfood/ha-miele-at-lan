@@ -3764,6 +3764,20 @@
         }
       }
     },
+    "dump_dop1_object": {
+      "name": "Dump DOP1 object",
+      "description": "Reads one DOP1 object from an appliance on the old protocol and returns its bytes as hex. Read-only — never writes anything to the appliance. Useful for reporting undocumented data of older appliances in a GitHub issue.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Miele@LAN device to read from."
+        },
+        "object_id": {
+          "name": "Object ID",
+          "description": "Number of the DOP1 object as four hex digits, e.g. 8907. In YAML, put it in quotes."
+        }
+      }
+    },
     "dump_rest_resource": {
       "name": "Dump REST resource",
       "description": "Reads one REST resource of an appliance and returns it as text and hex: Ident, State, the State ExtendedState blob, the index of resources the appliance offers, or any resource that index links. Read-only — never writes anything to the appliance. Useful for appliances that don't answer DOP2 reads, when reporting data in a GitHub issue.",

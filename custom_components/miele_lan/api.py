@@ -474,11 +474,23 @@ def build_dop1_dishwasher_selection_read_request() -> str:
     )
 
 
+def build_dop1_read_request(object_id: str) -> str:
+    """Read of any Dop1 object with an empty section, for the
+    `dump_dop1_object` debug service.
+
+    The section is always empty because a read that carries data can change
+    the appliance: the app selects a dishwasher programme by sending 0x8906
+    with the read request type and the selection as its section (#132).
+    """
+    return _dop1_request(object_id.upper(), DOP1_REQUEST_TYPE_READ, b"")
+
+
 DOP1_ACK_SUCCESS = 1
 DOP1_ACK_NOT_SUCCESSFUL = 2
 DOP1_ACK_BUSY = 5
 DOP1_ACK_NAMES = {
     0: "not used",
+    1: "success",
     2: "not successful",
     3: "invalid object",
     4: "invalid message",
