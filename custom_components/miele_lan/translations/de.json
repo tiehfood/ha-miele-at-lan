@@ -3779,6 +3779,20 @@
         }
       }
     },
+    "dump_dop1_object": {
+      "name": "DOP1-Objekt auslesen",
+      "description": "Liest ein DOP1-Objekt von einem Gerät mit dem alten Protokoll aus und gibt die Bytes als Hex-String zurück. Rein lesend — schreibt niemals etwas auf das Gerät. Nützlich, um nicht dokumentierte Daten älterer Geräte in einem GitHub-Issue zu melden.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Miele@LAN-Gerät, von dem du lesen möchtest."
+        },
+        "object_id": {
+          "name": "Objekt-ID",
+          "description": "Nummer des DOP1-Objekts als vier Hex-Ziffern, z. B. 8907. In YAML in Anführungszeichen setzen."
+        }
+      }
+    },
     "dump_rest_resource": {
       "name": "REST-Ressource auslesen",
       "description": "Liest eine REST-Ressource eines Geräts aus und gibt sie als Text und Hex zurück: Ident, State, den ExtendedState-Block aus State, das Verzeichnis der Ressourcen, die das Gerät anbietet, oder eine beliebige Ressource aus diesem Verzeichnis. Rein lesend — schreibt niemals etwas auf das Gerät. Nützlich für Geräte, die keine DOP2-Abfragen beantworten, um Daten in einem GitHub-Issue zu melden.",

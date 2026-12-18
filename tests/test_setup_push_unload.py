@@ -21,6 +21,7 @@ from custom_components.miele_lan.enrollment import EnrolledDevice, EnrollmentRes
 from custom_components.miele_lan.enrollment_report import FailedDevice
 from custom_components.miele_lan.push_listener import PushEvent, synthetic_mac_hostname
 from custom_components.miele_lan.services import (
+    SERVICE_DUMP_DOP1_OBJECT,
     SERVICE_DUMP_DOP2_LEAF,
     SERVICE_DUMP_REST_RESOURCE,
     SERVICE_SELECT_PROGRAM,
@@ -360,6 +361,7 @@ async def test_unload_takes_down_everything_setup_started(monkeypatch) -> None:
     assert await _accepts(h.port)
     assert len(h.zc.live) == len(MIELE_SERVICE_TYPES)
     assert h.hass.services.registered == {
+        (DOMAIN, SERVICE_DUMP_DOP1_OBJECT),
         (DOMAIN, SERVICE_DUMP_DOP2_LEAF),
         (DOMAIN, SERVICE_DUMP_REST_RESOURCE),
         (DOMAIN, SERVICE_SELECT_PROGRAM),

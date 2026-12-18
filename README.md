@@ -436,12 +436,13 @@ Network captures do not help, because the traffic is encrypted.
 
 ### Read raw data from an appliance
 
-The maintainer may ask you for raw data. Go to **Developer tools** > **Actions** and use one of these. Both only read; they never change anything on the appliance.
+The maintainer may ask you for raw data. Go to **Developer tools** > **Actions** and use one of these. They only read; they never change anything on the appliance.
 
 - `miele_lan.dump_rest_resource` (**Dump REST resource**): pick the device and a resource (`Ident`, `State`, `State.ExtendedState`, or `Index` for the list of resources the appliance offers). A name from that list can be typed in too, for example `Settings/`.
 - `miele_lan.dump_dop2_leaf` (**Dump DOP2 leaf**): pick the device and enter the unit and attribute numbers you were asked for.
+- `miele_lan.dump_dop1_object` (**Dump DOP1 object**), for appliances on the old protocol: pick the device and enter the object ID you were asked for, as four hex digits, for example `8907`. In YAML, put it in quotes.
 
-In their result, both replace the serial numbers of the household's appliances, and every `FabNumber` value, with `X` characters.
+In their result, all of them replace the serial numbers of the household's appliances, and every `FabNumber` value, with `X` characters (`58` in hex).
 
 There is also an experimental `miele_lan.select_program` action (**Select programme (experimental)**). It **does** change the selected programme on the appliance. Only use it when asked in an issue.
 

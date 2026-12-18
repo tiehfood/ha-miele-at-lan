@@ -1,4 +1,4 @@
-"""Pure helpers for the `dump_dop2_leaf` debug service.
+"""Pure helpers for the read-only dump debug services.
 
 No Home Assistant imports here — this module is exercised directly by
 tests/test_dop2_dump.py without booting HA.
@@ -108,3 +108,51 @@ def build_rest_resource(fab: str, resource_name: str) -> str:
     if resource_name == REST_RESOURCE_INDEX:
         return f"/Devices/{fab}"
     return f"/Devices/{fab}/{rest_resource_name(resource_name)}"
+
+
+_DOP1_OBJECT_ID = re.compile(r"(?:0[xX])?([0-9A-Fa-f]{4})")
+
+
+def dop1_object_id(value: object) -> str:
+    """Validate the `object_id` input of `dump_dop1_object`: four hex digits.
+
+    Only text is accepted. Unquoted in YAML, 8907 and 0x8907 are both numbers
+    and could not be told apart, so the wrong object would be read.
+    """
+    match = _DOP1_OBJECT_ID.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(
+            f"object_id must be four hex digits in quotes, like \"8907\": {value!r}"
+        )
+    return match.group(1).upper()
+
+
+_ASCII_SERIAL = re.compile(rb"\d{10,}")
+
+
+def redact_dop1_serials(data: bytes, serials: Iterable[str]) -> bytes:
+    """Replace serial numbers in a decoded Dop1 answer, keeping its length.
+
+    `redact_serials` is for text: run over the JSON around a Dop1 answer it
+    would blank any hex string that happens to hold only decimal digits, such
+    as "890711020002". Here the bytes themselves are searched, for any ASCII
+    run of ten or more digits and for every known serial as ASCII, as packed
+    decimal digits and as a number in either byte order.
+    """
+    redacted = _ASCII_SERIAL.sub(lambda m: SERIAL_PLACEHOLDER * len(m.group()), data)
+    needles: set[bytes] = set()
+    for serial in serials:
+        if len(serial) < _MIN_GLOBAL_SERIAL_LENGTH:
+            continue
+        needles.add(serial.encode())
+        if not (serial.isascii() and serial.isdigit()):
+            continue
+        number = int(serial)
+        needles.add(bytes.fromhex(serial.zfill(len(serial) + len(serial) % 2)))
+        size = (number.bit_length() + 7) // 8
+        needles.update(number.to_bytes(size, order) for order in ("big", "little"))
+    for needle in sorted(needles, key=len, reverse=True):
+        # Fewer than four bytes would also hit unrelated data.
+        if len(needle) >= 4:
+            redacted = redacted.replace(needle, SERIAL_PLACEHOLDER * len(needle))
+    return redacted
