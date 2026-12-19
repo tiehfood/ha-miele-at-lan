@@ -77,6 +77,7 @@ from .const import (
 from .dop2 import (
     DryerOptions,
     Notifications,
+    cycle_consumption_advertised,
     parse_dryer_options,
     parse_global_device_context,
     parse_hours_of_operation,
@@ -97,6 +98,17 @@ WLAN_REFRESH_INTERVAL = 300  # seconds — RSSI/signal-percentage drift slowly;
                              # 5-minute cadence keeps values roughly current.
 DEVICE_CONTEXT_REFRESH_INTERVAL = 600  # seconds — TwinDos fill level and wash2dry
                                        # state evolve on a per-cycle timescale.
+# Once 2/1585 is known to work, a running laundry programme benefits from
+# finer energy-counter resolution. Other states keep the slow cadence, and
+# the existing sleep handling below still ensures laundry is never woken.
+DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL = 60
+# Average power is derived from device-context energy readings. At the active
+# cadence one unchanged reading may just reflect the counter's integer-Wh
+# resolution, so retain the last average briefly before declaring a zero.
+AVERAGE_POWER_ZERO_AFTER = DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL * 2
+# Five active intervals tolerate a three-minute reading gap and scheduling
+# jitter without discarding a valid baseline, while still expiring old power.
+AVERAGE_POWER_STALE_AFTER = DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL * 5
 DEVICE_CONTEXT_MAX_MISS_CYCLES = 3  # consecutive poll cycles allowed to end
                                     # without a 200 (500 after wake, or a
                                     # fetch failure) before the leaf is
@@ -255,6 +267,25 @@ class MieleLanData:
     dishwasher_options_seen: int = 0
 
 
+@dataclass
+class _AveragePowerSample:
+    """Counter-change baseline and latest result for average power.
+
+    `changed_at` normally stays at the last energy increment while repeated
+    unchanged readings arrive. Declaring a zero rebases it, preventing a later
+    increase from averaging across an arbitrarily long idle period. The result
+    fields retain one previous average for a single short unchanged interval.
+    """
+
+    energy_wh: int
+    changed_at: float
+    last_seen_at: float
+    unchanged_since: float | None = None
+    power_w: float | None = None
+    period_s: float | None = None
+    calculated_at: float | None = None
+
+
 class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     """Per-device coordinator.
 
@@ -297,6 +328,17 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = False
         self._device_context_fresh = False
         self._device_context_tried = False
+        # Set once when a running laundry programme ends. The next ordinary
+        # coordinator refresh then reads 2/1585 despite the slow cadence, so
+        # last-programme consumption is captured before the appliance sleeps.
+        self._device_context_program_end_refresh = False
+        # Sticky once a tagged zero or nonzero running energy value arrives.
+        # Entity creation uses the same parser-level support check.
+        self._current_energy_supported = False
+        # Energy-counter baseline and monotonic timestamps used for interval-
+        # average power. Deliberately not restored: a value spanning an HA
+        # restart would cover an unknown period of appliance activity.
+        self._average_power_sample: _AveragePowerSample | None = None
         self._program_list_leaf = LeafState()
         self._dryer_options_leaf = LeafState()
         # (ProgramID, DryingStep) of the last 2/1574 attempt; None when there
@@ -583,6 +625,33 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             self.fab, attempts,
         )
 
+    def _arm_programme_end_refresh(self, state: dict[str, Any]) -> None:
+        """Arm one context read when a running laundry programme ends."""
+        if (
+            usable_status(self._data.state) == STATUS_IN_USE
+            and usable_status(state) == STATUS_PROGRAM_ENDED
+            and self.device_type in LAUNDRY_FAMILY
+            and self._device_context_answered
+            and not self._device_context_unsupported
+        ):
+            self._device_context_program_end_refresh = True
+
+    def _set_state(self, state: dict[str, Any]) -> None:
+        """Store /State and discard calculated power when Off is confirmed."""
+        self._data.state = state
+        if usable_status(state) == STATUS_OFF:
+            self._invalidate_average_power()
+
+    def _invalidate_average_power(self) -> None:
+        """Forget the baseline and published result after a confirmed Off."""
+        self._average_power_sample = None
+        context = self._data.device_context
+        if not context:
+            return
+        context["average_power_w"] = None
+        context["average_power_period_s"] = None
+        context["average_power_calculated_at"] = None
+
     async def _async_update_data(self) -> MieleLanData:
         """Polled fallback: refresh /State and (once) /Ident; WLAN on slow cadence."""
         try:
@@ -592,7 +661,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
                 pushed = self._pushed_during_poll
             finally:
                 self._pushed_during_poll = None
-            self._data.state = {**polled, **pushed}
+            state = {**polled, **pushed}
+            self._arm_programme_end_refresh(state)
+            self._set_state(state)
             _LOGGER.debug(
                 "[%s] polled /State: %s",
                 self.fab, render_state_for_log(polled),
@@ -760,6 +831,10 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         CM7's drinks until descaling and brew unit degreasing and its
         descaling cartridge (#121). Other coffee machines are not read.
 
+        Full reads normally use the 10-minute cadence. Once a laundry device
+        has advertised its running energy counter, Status 5 shortens that to
+        60 seconds for Average power; all other states keep the slow cadence.
+
         Only available at HAN tier on devices whose firmware routes DOP2
         unit 2. Unsupportedness and sleep are two different things here:
 
@@ -791,6 +866,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
           (or without a usable Status) is not read at all. The skip does
           not use up the 10-minute slot, so the first poll that sees it on
           again does the full read.
+        - A running laundry programme ending arms one read on the next
+          ordinary refresh, bypassing the 10-minute throttle. This captures
+          the completed programme's consumption before the appliance sleeps.
         """
         self._data.door_state = None
         self._device_context_fresh = False
@@ -805,7 +883,22 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         ):
             return
         now = time.monotonic()
-        if now - self._device_context_last_fetch < DEVICE_CONTEXT_REFRESH_INTERVAL:
+        refresh_interval = DEVICE_CONTEXT_REFRESH_INTERVAL
+        if (
+            self._device_context_answered
+            and self._current_energy_supported
+            and self.device_type in LAUNDRY_FAMILY
+            and usable_status(self._data.state) == STATUS_IN_USE
+        ):
+            # Finer energy-counter resolution for Average power. Requiring a
+            # previous answer and an advertised energy counter keeps other
+            # units on the slow path even when they expose 2/1585.
+            refresh_interval = DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL
+        program_end_refresh = getattr(self, "_device_context_program_end_refresh", False)
+        if (
+            now - self._device_context_last_fetch < refresh_interval
+            and not program_end_refresh
+        ):
             # The door needs poll cadence, not the 10-minute one (#59). Only
             # once the leaf has answered, so a unit that times out on it is
             # not stalled every poll; never wakes and never counts a miss,
@@ -813,6 +906,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if self._device_context_answered and self.device_type in DISHWASHER_FAMILY:
                 await self._quick_refresh_device_context()
             return
+        # One attempt only: repeated Programme ended updates must not create
+        # a faster cadence, and a sleeping laundry appliance is never woken.
+        self._device_context_program_end_refresh = False
         self._device_context_last_fetch = now
         first_read = not self._device_context_tried
         self._device_context_tried = True
@@ -930,11 +1026,124 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = True
         self._device_context_fresh = True
         try:
-            self._data.device_context = parse_global_device_context(body)
+            context = parse_global_device_context(body)
+            self._roll_over_programme_consumption(context)
+            if cycle_consumption_advertised(context, "current_energy_wh", 10):
+                self._current_energy_supported = True
+            self._update_average_power(context, time.monotonic())
+            self._data.device_context = context
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("[%s] DOP2 2/1585 parse failed: %s", self.fab, err)
             return
         self._data.door_state = self._data.device_context.get("door_state")
+
+    def _roll_over_programme_consumption(self, context: dict[str, Any]) -> None:
+        """Reset current totals once the appliance confirms them as completed.
+
+        At Programme ended the WCI660 reports the same final energy/water in
+        the current and last-programme fields. Keep the completed value under
+        Last programme and show the current counter as zero. Equality is the
+        appliance's confirmation; Status 7 alone does not invent a reset.
+        """
+        if usable_status(self._data.state) != STATUS_PROGRAM_ENDED:
+            return
+        for current_key, last_key in (
+            ("current_energy_wh", "last_energy_wh"),
+            ("current_water_l", "last_water_l"),
+        ):
+            current = context.get(current_key)
+            last = context.get(last_key)
+            if isinstance(current, int) and current > 0 and current == last:
+                context[current_key] = 0
+
+    def _update_average_power(self, context: dict[str, Any], now: float) -> None:
+        """Derive watts from current-programme energy-counter changes.
+
+        The first reading only establishes a baseline. A lower counter is a
+        programme reset, while a zero or stale baseline cannot be paired with
+        a later wash. Rising values use the actual time since the last counter
+        change, never an assumed polling interval.
+
+        One unchanged 60-second reading may only mean that the integer-Wh
+        counter has not advanced yet, so it briefly holds the previous result.
+        After AVERAGE_POWER_ZERO_AFTER it reports 0 W and establishes a fresh
+        baseline. This avoids alternating zero and spike readings without
+        allowing a later increment to average across an arbitrary idle period.
+        All timestamps are monotonic and are never restored across a restart.
+        """
+        energy_wh = (
+            None
+            if usable_status(self._data.state) == STATUS_OFF
+            else context.get("current_energy_wh")
+        )
+        previous = getattr(self, "_average_power_sample", None)
+        valid = isinstance(energy_wh, int) and not isinstance(energy_wh, bool)
+        sample: _AveragePowerSample | None = None
+
+        if valid:
+            if (
+                previous is None
+                or energy_wh <= 0
+                or previous.energy_wh <= 0
+                or energy_wh < previous.energy_wh
+                or now - previous.last_seen_at > AVERAGE_POWER_STALE_AFTER
+            ):
+                # Initial, zero, falling or stale sample: baseline only.
+                sample = _AveragePowerSample(energy_wh, now, now)
+            elif energy_wh > previous.energy_wh:
+                period_s = now - previous.changed_at
+                power_w = None
+                calculated_at = None
+                if 0 < period_s <= AVERAGE_POWER_STALE_AFTER:
+                    power_w = round(
+                        (energy_wh - previous.energy_wh) * 3600 / period_s, 1
+                    )
+                    calculated_at = now
+                else:
+                    period_s = None
+                sample = _AveragePowerSample(
+                    energy_wh,
+                    now,
+                    now,
+                    power_w=power_w,
+                    period_s=period_s,
+                    calculated_at=calculated_at,
+                )
+            else:
+                unchanged_since = (
+                    previous.unchanged_since
+                    if previous.unchanged_since is not None
+                    else previous.last_seen_at
+                )
+                if now - unchanged_since >= AVERAGE_POWER_ZERO_AFTER:
+                    # A sustained unchanged nonzero counter is a real zero-
+                    # energy interval. Rebase so the next increment cannot
+                    # include the whole quiet period in its averaging window.
+                    sample = _AveragePowerSample(
+                        energy_wh,
+                        now,
+                        now,
+                        power_w=0.0,
+                        period_s=now - previous.changed_at,
+                        calculated_at=now,
+                    )
+                else:
+                    # Too early to distinguish counter quantisation from no
+                    # consumption. Hold the last result, if there was one.
+                    sample = _AveragePowerSample(
+                        energy_wh,
+                        previous.changed_at,
+                        now,
+                        unchanged_since=unchanged_since,
+                        power_w=previous.power_w,
+                        period_s=previous.period_s,
+                        calculated_at=previous.calculated_at,
+                    )
+
+        self._average_power_sample = sample
+        context["average_power_w"] = sample.power_w if sample else None
+        context["average_power_period_s"] = sample.period_s if sample else None
+        context["average_power_calculated_at"] = sample.calculated_at if sample else None
 
     async def _maybe_fetch_program_list(self) -> None:
         """Read the programme list (DOP2 2/1584) once per HA run, where
@@ -1323,7 +1532,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if is_state:
             if isinstance(event.content, dict) and event.content:
                 before = dict(self._data.state)
-                self._data.state = {**before, **event.content}
+                state = {**before, **event.content}
+                self._arm_programme_end_refresh(state)
+                self._set_state(state)
                 if self._pushed_during_poll is not None:
                     self._pushed_during_poll.update(event.content)
                 changed = {

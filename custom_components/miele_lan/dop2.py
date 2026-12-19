@@ -296,6 +296,28 @@ def _eco_current(
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def cycle_consumption_advertised(
+    context: dict[str, Any], value_key: str, field: int
+) -> bool:
+    """Whether 2/1585 has shown evidence of a current-cycle counter.
+
+    Some machines idle with an untagged zero whether or not they ever update
+    the counter. A tagged zero is explicit evidence, as is any nonzero value.
+    Entity creation and active polling share this check so an appliance with
+    no running energy counter is not read more often for Average power.
+    """
+    value = context.get(value_key)
+    if value is None:
+        return False
+    if value != 0:
+        return True
+    prog = context.get("prog") or {}
+    node = prog.get(field)
+    if not (node and isinstance(node[1], dict)):
+        return False
+    return node[1].get(3, (None, None))[1] != 0
+
+
 def _eco_forecast(prog: dict[int, tuple[int, Any]] | None, field: int) -> int | None:
     """EcoFeedback forecast from prog field 8 (energy) / 9 (water).
 

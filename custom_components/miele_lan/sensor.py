@@ -9,6 +9,7 @@ multi-zone temperatures, a dryer gets program/phase/remaining-time, etc.
 from __future__ import annotations
 
 import datetime as _dt
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -24,6 +25,7 @@ from homeassistant.const import (
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
     UnitOfEnergy,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolume,
@@ -62,6 +64,7 @@ from .const import (
     PROCESS_ACTION_START,
     PROCESS_ACTION_STOP,
     STATUS_IN_USE,
+    STATUS_OFF,
     STATUS_PAUSE,
     STATUS_PROGRAM_ENDED,
     TWINDOS_TYPES,
@@ -74,8 +77,16 @@ from .const import (
     notification_labels,
     parse_minutes_field as _minutes,
     remote_enable_slot,
+    usable_status,
 )
-from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
+from .coordinator import (
+    AVERAGE_POWER_STALE_AFTER,
+    MieleLanCoordinator,
+    MieleLanData,
+    appliance_type,
+    model_name,
+)
+from .dop2 import cycle_consumption_advertised
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .program_names import is_cm7, program_id_table, program_phase_table
 
@@ -1123,24 +1134,9 @@ _CYCLE_CONSUMPTION_FIELDS = {
 
 
 def _cycle_consumption_advertised(ctx: dict[str, Any], key: str) -> bool:
-    """Whether 2/1585 has shown evidence of a current-cycle counter.
-
-    Some machines idle with an untagged zero whether or not they ever update
-    the counter. Do not create an entity for that ambiguous reading. A tagged
-    zero is explicit evidence, as is any nonzero value. Once registered, the
-    entity remains and an untagged zero is passed through as a reset.
-    """
+    """Whether 2/1585 has shown evidence of a current-cycle counter."""
     value_key, field = _CYCLE_CONSUMPTION_FIELDS[key]
-    value = ctx.get(value_key)
-    if value is None:
-        return False
-    if value != 0:
-        return True
-    prog = ctx.get("prog") or {}
-    node = prog.get(field)
-    if not (node and isinstance(node[1], dict)):
-        return False
-    return node[1].get(3, (None, None))[1] != 0
+    return cycle_consumption_advertised(ctx, value_key, field)
 
 
 def _consumable_percent(ctx: dict[str, Any], key: str) -> Any:
@@ -1309,6 +1305,22 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             value_fn=lambda ctx: ctx.get("current_energy_wh"),
         ),
     ),
+    # Derived only when the DOP2 energy counter above has advertised support.
+    # This is interval-average power, not an instantaneous appliance reading.
+    MieleLanDeviceContextSensorDef(
+        types=(*DISHWASHER_FAMILY, *WASHER_TYPES, *DRYER_TYPES, MieleAppliance.WASHER_DRYER),
+        description=MieleLanDeviceContextSensorDescription(
+            key="dop2_average_power",
+            translation_key="average_power",
+            native_unit_of_measurement=UnitOfPower.WATT,
+            suggested_display_precision=0,
+            device_class=SensorDeviceClass.POWER,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            container_index=None,
+            value_fn=lambda ctx: ctx.get("average_power_w"),
+        ),
+    ),
     MieleLanDeviceContextSensorDef(
         types=(*DISHWASHER_FAMILY, *WASHER_TYPES, MieleAppliance.WASHER_DRYER),
         description=MieleLanDeviceContextSensorDescription(
@@ -1415,6 +1427,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
 
 
 DOP2_CONSUMPTION_KEYS = ("dop2_energy_consumption", "dop2_water_consumption")
+AVERAGE_POWER = "dop2_average_power"
 LIFETIME_TOTALS = ("lifetime_energy", "lifetime_water")
 LAST_PROGRAMME_TOTALS = ("last_energy", "last_water")
 FORECASTS = ("energy_forecast", "water_forecast")
@@ -1592,6 +1605,7 @@ def _registered_device_context(
         if (
             key in (
                 *DOP2_CONSUMPTION_KEYS,
+                AVERAGE_POWER,
                 *LIFETIME_TOTALS,
                 *LAST_PROGRAMME_TOTALS,
                 *FORECASTS,
@@ -1609,6 +1623,8 @@ def _device_context_entity(
 ) -> SensorEntity:
     if description.key in DOP2_CONSUMPTION_KEYS:
         return MieleLanDeviceContextConsumptionSensor(coord, description)
+    if description.key == AVERAGE_POWER:
+        return MieleLanAveragePowerSensor(coord, description)
     if description.key in LIFETIME_TOTALS:
         return MieleLanLifetimeTotalSensor(coord, description)
     if description.key in LAST_PROGRAMME_TOTALS:
@@ -1685,7 +1701,12 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
             containers = coord.data.device_context.get("dos_containers")
             if not containers or len(containers) <= ci:
                 continue
-        if (
+        if d.description.key == AVERAGE_POWER:
+            if not _cycle_consumption_advertised(
+                coord.data.device_context, "dop2_energy_consumption"
+            ):
+                continue
+        elif (
             d.description.key in DOP2_CONSUMPTION_KEYS
             and not _cycle_consumption_advertised(coord.data.device_context, d.description.key)
         ):
@@ -2013,9 +2034,9 @@ class MieleLanLifetimeTotalSensor(MieleLanRestorableDeviceContextSensor):
 class MieleLanDeviceContextConsumptionSensor(MieleLanRestorableDeviceContextSensor):
     """Current or last programme total that survives sleep and restarts.
 
-    The WCI660 retains its final value through programme end and anti-crease.
-    Its counters cleared after the appliance was switched off. Any lower value,
-    including zero, is passed through as a reset whenever the appliance reports it.
+    The coordinator zeroes a current counter when a programme-end read shows
+    the same total under Last programme. Any lower value, including zero, is
+    otherwise passed through as a reset whenever the appliance reports it.
     """
 
 
@@ -2025,6 +2046,60 @@ class MieleLanLastProgrammeSensor(MieleLanLifetimeTotalSensor):
     Shares the lifetime totals' retention behaviour: the last programme stays
     visible when 2/1585 is unavailable and across a Home Assistant restart.
     """
+
+
+class MieleLanAveragePowerSensor(MieleLanDeviceContextSensor):
+    """Average power derived from DOP2 energy-counter changes.
+
+    Unlike the energy total, the calculated value is not restored. Before the
+    first calculation and after a counter reset it is available but Unknown.
+    A previously calculated measurement becomes Unavailable when it is stale;
+    coordinator failure keeps the entity's normal unavailable behaviour. A
+    confirmed Off state is genuine zero power, not a stale measurement.
+    """
+
+    @property
+    def _reported_off(self) -> bool:
+        return bool(self.coordinator.data) and usable_status(
+            self.coordinator.data.state
+        ) == STATUS_OFF
+
+    @property
+    def native_value(self) -> Any:
+        if self._reported_off:
+            return 0.0
+        value = super().native_value
+        if not self.coordinator.data:
+            return None
+        calculated_at = self.coordinator.data.device_context.get("average_power_calculated_at")
+        if (
+            value is None
+            or not isinstance(calculated_at, (int, float))
+            or time.monotonic() - calculated_at > AVERAGE_POWER_STALE_AFTER
+        ):
+            return None
+        return value
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        if self._reported_off:
+            return True
+        if not self.coordinator.data:
+            return True
+        calculated_at = self.coordinator.data.device_context.get("average_power_calculated_at")
+        # No calculation yet (or a reset) means Unknown, not Unavailable.
+        if not isinstance(calculated_at, (int, float)):
+            return True
+        return time.monotonic() - calculated_at <= AVERAGE_POWER_STALE_AFTER
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        if self._reported_off or self.native_value is None:
+            return {}
+        period_s = self.coordinator.data.device_context.get("average_power_period_s")
+        return {"averaging_period_seconds": round(period_s)} if period_s else {}
 
 
 class MieleLanForecastSensor(MieleLanDeviceContextSensor, RestoreSensor):

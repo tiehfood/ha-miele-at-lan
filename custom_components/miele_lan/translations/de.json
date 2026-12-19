@@ -1716,6 +1716,9 @@
       "water_consumption": {
         "name": "Wasserverbrauch"
       },
+      "average_power": {
+        "name": "Durchschnittliche Leistung"
+      },
       "plate_1_step": {
         "name": "Kochzone 1 Leistung",
         "state": {

@@ -1716,6 +1716,9 @@
       "water_consumption": {
         "name": "Water consumption"
       },
+      "average_power": {
+        "name": "Average power"
+      },
       "plate_1_step": {
         "name": "Cooking zone 1 power",
         "state": {

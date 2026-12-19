@@ -296,6 +296,7 @@ async def test_other_late_entities_are_not_created_from_the_registry(setup, devi
         if d.description.key not in (
             *sensor_mod.LIFETIME_TOTALS,
             *sensor_mod.DOP2_CONSUMPTION_KEYS,
+            sensor_mod.AVERAGE_POWER,
             *sensor_mod.LAST_PROGRAMME_TOTALS,
         )
     ]
