@@ -13,6 +13,7 @@ import custom_components.miele_lan.coordinator as coordinator_mod
 from custom_components.miele_lan.binary_sensor import _door_open
 from custom_components.miele_lan.const import MieleAppliance
 from custom_components.miele_lan.coordinator import (
+    DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL,
     DEVICE_CONTEXT_REFRESH_INTERVAL,
     MieleLanData,
 )
@@ -27,6 +28,7 @@ DOOR_CLOSED = fixture_bytes("g7197_dop2_1585_door_closed.hex")
 G7650_OFF = fixture_bytes("g7650_dop2_1585_off_door_closed.hex")
 G7650_ON_OPEN = fixture_bytes("g7650_dop2_1585_on_door_open.hex")
 G7650_RUNNING_CLOSED = fixture_bytes("g7650_dop2_1585_running_door_closed.hex")
+NO_RUNNING_ENERGY = fixture_bytes("wej885_dop2_1585.hex")
 
 
 # ------------------------------------------------------------------ parser
@@ -155,14 +157,63 @@ async def test_no_quick_read_before_the_leaf_ever_answered(make_coordinator, clo
 
 
 @pytest.mark.asyncio
-async def test_laundry_keeps_the_slow_cadence(make_coordinator, clock):
-    coord = make_coordinator(MieleAppliance.WASHING_MACHINE, [(200, DOOR_CLOSED)])
+async def test_supported_running_laundry_uses_the_active_cadence(make_coordinator, clock):
+    coord = make_coordinator(
+        MieleAppliance.WASHING_MACHINE,
+        [(200, DOOR_CLOSED), (200, DOOR_OPEN)],
+    )
     await coord._maybe_refresh_device_context()
 
-    clock["t"] += 60
+    clock["t"] += DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL
+    await coord._maybe_refresh_device_context()
+    assert len(coord.client.transport.calls) == 2
+    assert coord._data.door_state == 1
+
+
+@pytest.mark.asyncio
+async def test_idle_laundry_keeps_the_slow_cadence(make_coordinator, clock):
+    coord = make_coordinator(
+        MieleAppliance.WASHING_MACHINE,
+        [(200, DOOR_CLOSED), (200, DOOR_OPEN)],
+    )
+    await coord._maybe_refresh_device_context()
+    coord._data.state = {"Status": 2}
+
+    clock["t"] += DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL
     await coord._maybe_refresh_device_context()
     assert len(coord.client.transport.calls) == 1
-    assert coord._data.door_state is None
+
+
+@pytest.mark.asyncio
+async def test_unanswered_laundry_probe_keeps_the_slow_cadence(make_coordinator, clock):
+    coord = make_coordinator(
+        MieleAppliance.WASHING_MACHINE,
+        [(500, b""), (200, DOOR_CLOSED)],
+    )
+    await coord._maybe_refresh_device_context()
+    assert not coord._device_context_answered
+
+    clock["t"] += DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL
+    await coord._maybe_refresh_device_context()
+    assert len(coord.client.transport.calls) == 1
+    coord.client.wake.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_laundry_without_running_energy_keeps_the_slow_cadence(
+    make_coordinator, clock
+):
+    coord = make_coordinator(
+        MieleAppliance.WASHING_MACHINE,
+        [(200, NO_RUNNING_ENERGY), (200, DOOR_CLOSED)],
+    )
+    await coord._maybe_refresh_device_context()
+    assert coord._device_context_answered
+    assert not coord._current_energy_supported
+
+    clock["t"] += DEVICE_CONTEXT_ACTIVE_REFRESH_INTERVAL
+    await coord._maybe_refresh_device_context()
+    assert len(coord.client.transport.calls) == 1
 
 
 @pytest.mark.asyncio
