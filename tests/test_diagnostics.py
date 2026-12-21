@@ -185,16 +185,21 @@ def _dishwasher(new_coordinator, *answers):
 
 @pytest.mark.asyncio
 async def test_2_1585_given_up_after_an_answer_is_unsupported(new_coordinator) -> None:
-    """The latch wins over an earlier answer: the read has stopped."""
+    """A miss streak and then the latch win over an earlier answer: the read
+    is failing, then has stopped."""
     misses = [TimeoutError] * DEVICE_CONTEXT_MAX_MISS_CYCLES
     dishwasher = _dishwasher(
         new_coordinator, (200, fixture_bytes("g7655_dop2_1585.hex")), *misses
     )
     await dishwasher._maybe_refresh_device_context()
     assert dishwasher.leaf_status()["2/1585"] == "answered"
-    for _ in range(DEVICE_CONTEXT_MAX_MISS_CYCLES):
+    for miss in range(1, DEVICE_CONTEXT_MAX_MISS_CYCLES + 1):
         dishwasher._device_context_last_fetch = float("-inf")  # past the throttle
         await dishwasher._maybe_refresh_device_context()
+        if miss == 1:
+            assert dishwasher.leaf_status()["2/1585"] == (
+                f"failing 1/{DEVICE_CONTEXT_MAX_MISS_CYCLES}"
+            )
 
     assert dishwasher._device_context_unsupported is True
     assert dishwasher.leaf_status()["2/1585"] == "unsupported"
@@ -209,6 +214,23 @@ async def test_2_131_read_while_asleep_is_tried_without_an_answer(new_coordinato
 
     assert dishwasher._notifications_leaf.misses == 0
     assert dishwasher.leaf_status()["2/131"] == "no_answer_yet"
+
+
+@pytest.mark.asyncio
+async def test_dishwasher_options_read_reports_how_it_went(new_coordinator) -> None:
+    """Dop1 0x8907 is an optional read too, on old-protocol dishwashers only."""
+    old = new_coordinator(
+        _scripted((500, b"")), DISHWASHER, publish=True,
+        ident=_ident(DISHWASHER, "000789", MieleAppliance.DISHWASHER, "G6840", 2, ""),
+        state={"Status": 5},
+    )
+    assert old.leaf_status()["dishwasher_options"] == "not_tried"
+
+    await old._maybe_refresh_dishwasher_options()
+
+    assert old.leaf_status()["dishwasher_options"] == f"failing 1/{LEAF_MAX_MISSES}"
+    new = _dishwasher(new_coordinator)
+    assert new.leaf_status()["dishwasher_options"] == "not_applicable"
 
 
 @pytest.mark.asyncio

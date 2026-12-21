@@ -513,7 +513,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         as 2/119 and the hood settings count none), "failing n/m" (failed n
         times, given up at m), "unsupported" (given up for this run, even
         after an answer: 2/1585 is given up after DEVICE_CONTEXT_MAX_MISS_CYCLES
-        misses whether or not it answered before) or "answered".
+        misses whether or not it answered before) or "answered". 2/1585 shows
+        "failing n/m" while misses run, even after an earlier answer.
         """
         dop2 = self._data.dop2
 
@@ -526,10 +527,12 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             # Given up wins: the read stopped, whatever it answered before.
             if unsupported:
                 return "unsupported"
-            if answered:
-                return "answered"
+            # A miss streak wins over an earlier answer: only 2/1585 keeps
+            # counting after one (a LeafState stops counting once answered).
             if misses:
                 return f"failing {misses}/{max_misses}"
+            if answered:
+                return "answered"
             return "not_tried" if not tried else "no_answer_yet"
 
         def leaf(state: LeafState, applicable: bool, answered: bool) -> str:
@@ -567,6 +570,14 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             # any read (_start_cm7_notifications).
             f"2/{NOTIFICATIONS_LEAF}": leaf(
                 self._notifications_leaf, self._notifications_applicable, False,
+            ),
+            # Not a DOP2 leaf: Dop1 0x8907 on an old-protocol dishwasher
+            # (_maybe_refresh_dishwasher_options). Not `data.dishwasher_options`:
+            # it is set to 0 without a read while the dishwasher is off.
+            "dishwasher_options": leaf(
+                self._dishwasher_options_leaf,
+                self.dishwasher_options_supported,
+                False,
             ),
             # Not a DOP2 leaf: two DOP1 settings (_maybe_refresh_hood_filters).
             "hood_filter_settings": report(
@@ -1327,6 +1338,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._dishwasher_options_retry = False
         self._dishwasher_options_tried_for = selection
+        self._dishwasher_options_leaf.tried = True
         try:
             http, body = await self.client.request(
                 "POST",
