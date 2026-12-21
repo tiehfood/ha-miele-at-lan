@@ -91,14 +91,14 @@ def push_document(resource: str = "/State/", content: dict | None = None) -> dic
 
 @contextlib.asynccontextmanager
 async def running_listener(
-    on_push, zc: _RecordingZeroconf | None = None, known_peers=None,
+    on_push, zc: _RecordingZeroconf | None = None, is_known_peer=None,
 ):
     port = free_port()
     listener = MielePushListener(
         our_fab=HA_FAB, group_id=GROUP_ID, group_key=GROUP_KEY,
         host_ip="127.0.0.1", port=port, on_push=on_push,
         zeroconf=zc if zc is not None else _RecordingZeroconf([]),
-        known_peers=known_peers,
+        is_known_peer=is_known_peer,
     )
     await listener.start()
     try:
@@ -339,11 +339,37 @@ async def test_only_set_up_appliances_are_counted(loopback) -> None:
     invented = push_path(peer="000000999999")
     document = push_document()
 
-    async with running_listener(recorder, known_peers={FAB}) as (listener, base):
+    async with running_listener(recorder, is_known_peer=lambda fab: fab == FAB) as (
+        listener, base,
+    ):
         for path in (known, invented):
             headers, body = appliance_push(path, document)
             headers["Accept"] = ACCEPT
             await post(base, path, headers, body)
+
+    assert len(recorder.events) == 2
+    assert list(listener.signature_checks) == [FAB]
+
+
+@pytest.mark.asyncio
+async def test_an_appliance_set_up_after_the_listener_is_counted(loopback) -> None:
+    """Asked on each push: setup rebinds the coordinator dict after the
+    listener is built, as setup and the recovery watcher do."""
+    recorder = _Recorder()
+    runtime = SimpleNamespace(coordinators={})
+    path = push_path()
+
+    async with running_listener(
+        recorder, is_known_peer=lambda fab: fab in runtime.coordinators,
+    ) as (listener, base):
+        headers, body = appliance_push(path, push_document())
+        headers["Accept"] = ACCEPT
+        await post(base, path, headers, body)
+        assert listener.signature_checks == {}
+        runtime.coordinators = {FAB: object()}
+        headers, body = appliance_push(path, push_document(content={"Status": 6}))
+        headers["Accept"] = ACCEPT
+        await post(base, path, headers, body)
 
     assert len(recorder.events) == 2
     assert list(listener.signature_checks) == [FAB]

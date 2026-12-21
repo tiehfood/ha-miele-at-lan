@@ -28,7 +28,7 @@ import json
 import logging
 import re
 import socket
-from collections.abc import Awaitable, Callable, Container, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any
@@ -245,13 +245,15 @@ class MielePushListener:
         device_name: str = DEFAULT_DEVICE_NAME,
         country_domain: str = DEFAULT_COUNTRY_DOMAIN,
         zeroconf: AsyncZeroconf | None = None,
-        known_peers: Container[str] | None = None,
+        is_known_peer: Callable[[str], bool] | None = None,
     ) -> None:
         self._our_fab = our_fab
-        # Fab numbers of the set-up appliances (live: the entry's coordinator
-        # dict). Only their pushes are counted, so a fab number invented in
-        # a URL lands in no count, log line or diagnostics. None counts all.
-        self._known_peers = known_peers
+        # Whether a fab number is a set-up appliance. A callable, not the
+        # coordinator dict: setup rebinds that dict after the listener is
+        # built, and the recovery watcher adds appliances later. Only their
+        # pushes are counted, so a fab number invented in a URL lands in no
+        # count, log line or diagnostics. None counts all.
+        self._is_known_peer = is_known_peer
         self._group_id = group_id.upper()
         self._group_key = group_key
         self._host_ip = host_ip
@@ -452,7 +454,7 @@ class MielePushListener:
     def _count_signature(
         self, request: web.Request, headers: dict[str, str], padded: bytes, sig: str, fab: str
     ) -> None:
-        if self._known_peers is not None and fab not in self._known_peers:
+        if self._is_known_peer is not None and not self._is_known_peer(fab):
             _LOGGER.debug("[%s] push from an appliance that is not set up; not counted", fab)
             return
         variant = push_signature_variant(
