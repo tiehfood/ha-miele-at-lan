@@ -215,6 +215,8 @@ class LeafState:
 
     misses: int = 0
     answered: bool = False
+    # Read at least once in this run, whatever came back (diagnostics).
+    tried: bool = False
 
     @property
     def stopped(self) -> bool:
@@ -485,6 +487,107 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         return not self._hours_unsupported
 
+    @property
+    def _hours_applicable(self) -> bool:
+        return self.device_type in (*OVEN_FAMILY, *LAUNDRY_FAMILY)
+
+    @property
+    def _device_context_applicable(self) -> bool:
+        return self.device_type in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY) or self.is_cm7
+
+    @property
+    def _notifications_applicable(self) -> bool:
+        # Dishwashers (the old protocol, 2, has no DOP2) and CM7 coffee
+        # machines (_refresh_cm7_notifications).
+        return self.is_cm7 or (
+            self.device_type in DISHWASHER_FAMILY and self.protocol_version != 2
+        )
+
+    def leaf_status(self) -> dict[str, str]:
+        """For the diagnostics: how each optional read went in this run.
+
+        Per leaf, one of "not_applicable" (never read on this appliance),
+        "not_tried" (not read yet, e.g. the appliance was off),
+        "no_answer_yet" (read, but without an answer and without a counted
+        failure: the appliance was asleep, or a read that counts none failed,
+        as 2/119 and the hood settings count none), "failing n/m" (failed n
+        times, given up at m), "unsupported" (given up for this run, even
+        after an answer: 2/1585 is given up after DEVICE_CONTEXT_MAX_MISS_CYCLES
+        misses whether or not it answered before) or "answered". 2/1585 shows
+        "failing n/m" while misses run, even after an earlier answer.
+        """
+        dop2 = self._data.dop2
+
+        def report(
+            applicable: bool, answered: bool, unsupported: bool,
+            tried: bool, misses: int = 0, max_misses: int = LEAF_MAX_MISSES,
+        ) -> str:
+            if not applicable:
+                return "not_applicable"
+            # Given up wins: the read stopped, whatever it answered before.
+            if unsupported:
+                return "unsupported"
+            # A miss streak wins over an earlier answer: only 2/1585 keeps
+            # counting after one (a LeafState stops counting once answered).
+            if misses:
+                return f"failing {misses}/{max_misses}"
+            if answered:
+                return "answered"
+            return "not_tried" if not tried else "no_answer_yet"
+
+        def leaf(state: LeafState, applicable: bool, answered: bool) -> str:
+            return report(
+                applicable, answered or state.answered, state.stopped,
+                tried=state.tried, misses=state.misses,
+            )
+
+        return {
+            "2/119": report(
+                self._hours_applicable,
+                "hours_of_operation" in dop2,
+                self._hours_unsupported,
+                tried=self._dop2_last_fetch != float("-inf"),
+            ),
+            "2/1585": report(
+                self._device_context_applicable,
+                self._device_context_answered,
+                self._device_context_unsupported,
+                tried=self._device_context_last_fetch != float("-inf"),
+                misses=self._device_context_miss_cycles,
+                max_misses=DEVICE_CONTEXT_MAX_MISS_CYCLES,
+            ),
+            f"2/{PROGRAM_LIST_LEAF}": leaf(
+                self._program_list_leaf,
+                self.program_select_supported,
+                self._data.program_list is not None,
+            ),
+            f"2/{PROGRAM_OPTIONS_LEAF}": leaf(
+                self._dryer_options_leaf,
+                self.dryer_options_supported,
+                self._data.dryer_options is not None,
+            ),
+            # Not `data.notifications`: a CM7 gets an empty list without
+            # any read (_start_cm7_notifications).
+            f"2/{NOTIFICATIONS_LEAF}": leaf(
+                self._notifications_leaf, self._notifications_applicable, False,
+            ),
+            # Not a DOP2 leaf: Dop1 0x8907 on an old-protocol dishwasher
+            # (_maybe_refresh_dishwasher_options). Not `data.dishwasher_options`:
+            # it is set to 0 without a read while the dishwasher is off.
+            "dishwasher_options": leaf(
+                self._dishwasher_options_leaf,
+                self.dishwasher_options_supported,
+                False,
+            ),
+            # Not a DOP2 leaf: two DOP1 settings (_maybe_refresh_hood_filters).
+            "hood_filter_settings": report(
+                self.hood_dop1_supported,
+                "grease_filter_grade" in dop2 or "charcoal_filter_grade" in dop2,
+                self._hood_filters_unsupported,
+                tried=self._hood_filters_last_fetch != float("-inf"),
+            ),
+        }
+
     # --------- diagnostic helpers (used by the diagnostic sensor) ---------
     @property
     def last_push_at(self) -> float | None:
@@ -722,7 +825,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         if self._hours_unsupported:
             return
-        if self.device_type not in (*OVEN_FAMILY, *LAUNDRY_FAMILY):
+        if not self._hours_applicable:
             return
         now = time.monotonic()
         if now - self._dop2_last_fetch < DOP2_REFRESH_INTERVAL:
@@ -796,7 +899,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_fresh = False
         if self._device_context_unsupported:
             return
-        if self.device_type not in (*LAUNDRY_FAMILY, *DISHWASHER_FAMILY) and not self.is_cm7:
+        if not self._device_context_applicable:
             return
         if (
             self._device_context_answered
@@ -955,6 +1058,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             or self._program_list_leaf.stopped
         ):
             return
+        self._program_list_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1025,6 +1129,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._dryer_options_tried_for = selection
         trigger = ", ".join(triggers)
+        self._dryer_options_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1072,11 +1177,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if self.is_cm7:
             await self._refresh_cm7_notifications()
             return
-        if (
-            self.device_type not in DISHWASHER_FAMILY
-            or self.protocol_version == 2  # the old protocol has no DOP2
-            or self._notifications_leaf.stopped
-        ):
+        if not self._notifications_applicable or self._notifications_leaf.stopped:
             return
         answered = self._data.notifications is not None
         if usable_status(self._data.state) in (None, STATUS_OFF):
@@ -1138,6 +1239,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
     async def _read_notifications(
         self,
     ) -> tuple[int, bytes, ReadOutcome, Notifications | None]:
+        self._notifications_leaf.tried = True
         try:
             st, body = await self.client.request(
                 "GET",
@@ -1149,6 +1251,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             _LOGGER.debug("[%s] DOP2 2/131 read failed: %s", self.fab, err)
         outcome = classify_read((st, body))
         parsed = parse_notifications(body) if outcome is ReadOutcome.OK else None
+        if parsed is not None:
+            self._notifications_leaf.answered = True
         return st, body, outcome, parsed
 
     async def _maybe_refresh_hood_filters(self) -> None:
@@ -1234,6 +1338,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._dishwasher_options_retry = False
         self._dishwasher_options_tried_for = selection
+        self._dishwasher_options_leaf.tried = True
         try:
             http, body = await self.client.request(
                 "POST",

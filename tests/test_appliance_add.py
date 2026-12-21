@@ -103,8 +103,9 @@ class _Wire:
 class _Listener:
     hostname = "Miele-fake.local."
 
-    def __init__(self, *, on_push, **kwargs) -> None:
+    def __init__(self, *, on_push, is_known_peer=None, **kwargs) -> None:
         self.on_push = on_push
+        self.is_known_peer = is_known_peer
 
     async def start(self) -> None:
         return None
@@ -329,6 +330,7 @@ async def test_push_from_a_missed_appliance_adds_it_without_a_reload(harness, ca
     good = runtime.coordinators[GOOD]
     good_client = runtime.clients[0]
     assert set(runtime.coordinators) == {GOOD}
+    assert not h.listener.is_known_peer(MISSED)
     assert h.unique_ids(MISSED) == []
     h.browse_finds = [{"fabNr": MISSED, "deviceType": 7, "host": MISSED_IP}]
     mark = len(h.wire.requests)
@@ -343,6 +345,8 @@ async def test_push_from_a_missed_appliance_adds_it_without_a_reload(harness, ca
 
     assert h.hass.config_entries.reloads == []
     assert list(runtime.coordinators) == [GOOD, MISSED]
+    # Its pushes are counted from now on: the listener asks the live dict.
+    assert h.listener.is_known_peer(MISSED) and h.listener.is_known_peer(GOOD)
     assert runtime.coordinators[GOOD] is good
     assert runtime.clients[0] is good_client
     assert runtime.clients[1].host == MISSED_IP
