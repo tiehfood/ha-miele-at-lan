@@ -77,7 +77,7 @@ from .const import (
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
-from .program_names import is_cm7, program_id_table, program_phase_table
+from .program_names import is_cm6, is_cm7, program_id_table, program_phase_table
 
 
 # Per-device-type ProgramID and ProgramPhase tables.  Keyed by MieleAppliance.
@@ -182,9 +182,30 @@ def _phase_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str 
 def _shows_program(coordinator: MieleLanCoordinator) -> bool:
     """Coffee machines only get programme and phase where their names are known."""
     device_type = coordinator.device_type
-    return device_type in CYCLE_FAMILY or is_cm7(
-        device_type, coordinator.protocol_version, model_name(coordinator.data.ident)
+    args = (device_type, coordinator.protocol_version, model_name(coordinator.data.ident))
+    return device_type in CYCLE_FAMILY or is_cm7(*args) or is_cm6(*args)
+
+
+def _is_cm6(coordinator: MieleLanCoordinator) -> bool:
+    return is_cm6(
+        coordinator.device_type, coordinator.protocol_version,
+        model_name(coordinator.data.ident),
     )
+
+
+def _coffee_remaining_seconds(state: dict[str, Any]) -> int | None:
+    """RemainingTime of a coffee machine, read as [minutes, seconds].
+
+    A CM7 pot reported [1, 57] while three cups were dispensed (#121), which
+    cannot be hours. Not yet confirmed on a CM6160.
+    """
+    value = state.get("RemainingTime")
+    if (
+        not isinstance(value, list) or len(value) != 2
+        or not all(isinstance(v, int) and v >= 0 for v in value)
+    ):
+        return None
+    return value[0] * 60 + value[1] or None
 
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
@@ -497,7 +518,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
         supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_type",
             translation_key="program_type",
@@ -505,6 +526,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             options=[*sorted(set(PROGRAM_TYPE_LABELS.values())), "unknown"],
             value_fn=_gated(lambda s: _enum_option(s, "ProgramType", PROGRAM_TYPE_LABELS)),
         ),
+        supported_fn=lambda coord: coord.device_type in CYCLE_FAMILY or _is_cm6(coord),
     ),
     # Times — only cycle devices. Gated: while the firmware reports last-cycle
     # values when idle, we hide them to mirror the official app (which shows
@@ -518,6 +540,17 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             native_unit_of_measurement=UnitOfTime.MINUTES,
             value_fn=_gated(lambda s: _minutes(s.get("RemainingTime"))),
         ),
+    ),
+    MieleLanSensorDef(
+        types=(MieleAppliance.COFFEE_SYSTEM,),
+        description=MieleLanSensorDescription(
+            key="coffee_remaining_time",
+            translation_key="coffee_remaining_time",
+            device_class=SensorDeviceClass.DURATION,
+            native_unit_of_measurement=UnitOfTime.SECONDS,
+            value_fn=_gated(_coffee_remaining_seconds),
+        ),
+        supported_fn=_is_cm6,
     ),
     MieleLanSensorDef(
         types=CYCLE_FAMILY,

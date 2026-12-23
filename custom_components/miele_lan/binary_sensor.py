@@ -138,7 +138,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
     ),
     # Notification — cycle devices (cooking & laundry & dish)
     MieleLanBinarySensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanBinarySensorDescription(
             key="info",
             translation_key="info",
@@ -147,7 +147,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
     ),
     # Running (Status==5 = in_use) — cycle devices
     MieleLanBinarySensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanBinarySensorDescription(
             key="running",
             translation_key="running",

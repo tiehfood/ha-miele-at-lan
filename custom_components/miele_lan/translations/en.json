@@ -1414,7 +1414,22 @@
           "quick_microwave": "Quick microwave",
           "steam_bake": "Steam baking",
           "german_turnip_sliced": "Kohlrabi (sliced)",
-          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs"
+          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs",
+          "check_appliance": "Check appliance",
+          "very_hot_water": "Very hot water",
+          "milk_foam": "Milk foam",
+          "white_tea": "White tea",
+          "japanese_tea": "Japanese tea",
+          "chai_latte": "Chai latte",
+          "barista_assistant": "Barista assistant",
+          "appliance_settings": "Appliance settings",
+          "appliance_rinse": "Appliance rinse",
+          "intermediate_rinsing": "Intermediate rinsing",
+          "automatic_maintenance": "Automatic maintenance",
+          "descaling": "Descaling",
+          "brewing_unit_degrease": "Brewing unit degrease",
+          "milk_pipework_rinse": "Milk pipework rinse",
+          "milk_pipework_clean": "Milk pipework clean"
         }
       },
       "program_phase": {
@@ -1494,7 +1509,14 @@
           "waiting_at_appliance": "Waiting at the appliance",
           "waiting_for_start": "Waiting for start",
           "warm_air": "Warm air",
-          "water_shortage": "Insufficient water"
+          "water_shortage": "Insufficient water",
+          "milk_foam": "Milk foam",
+          "dispensing": "Dispensing",
+          "pre_brewing": "Pre brewing",
+          "grinding": "Grinding",
+          "second_espresso": "Second espresso",
+          "second_pre_brewing": "Second pre brewing",
+          "second_grinding": "Second grinding"
         }
       },
       "program_type": {
@@ -3186,7 +3208,22 @@
           "quick_microwave": "Quick microwave",
           "steam_bake": "Steam baking",
           "german_turnip_sliced": "Kohlrabi (sliced)",
-          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs"
+          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs",
+          "check_appliance": "Check appliance",
+          "very_hot_water": "Very hot water",
+          "milk_foam": "Milk foam",
+          "white_tea": "White tea",
+          "japanese_tea": "Japanese tea",
+          "chai_latte": "Chai latte",
+          "barista_assistant": "Barista assistant",
+          "appliance_settings": "Appliance settings",
+          "appliance_rinse": "Appliance rinse",
+          "intermediate_rinsing": "Intermediate rinsing",
+          "automatic_maintenance": "Automatic maintenance",
+          "descaling": "Descaling",
+          "brewing_unit_degrease": "Brewing unit degrease",
+          "milk_pipework_rinse": "Milk pipework rinse",
+          "milk_pipework_clean": "Milk pipework clean"
         }
       },
       "program_phase_raw": {
@@ -3266,7 +3303,14 @@
           "waiting_at_appliance": "Waiting at the appliance",
           "waiting_for_start": "Waiting for start",
           "warm_air": "Warm air",
-          "water_shortage": "Insufficient water"
+          "water_shortage": "Insufficient water",
+          "milk_foam": "Milk foam",
+          "dispensing": "Dispensing",
+          "pre_brewing": "Pre brewing",
+          "grinding": "Grinding",
+          "second_espresso": "Second espresso",
+          "second_pre_brewing": "Second pre brewing",
+          "second_grinding": "Second grinding"
         }
       },
       "program_type_raw": {
@@ -3391,6 +3435,9 @@
           "waterproof": "Waterproof system",
           "other": "Other"
         }
+      },
+      "coffee_remaining_time": {
+        "name": "Remaining time"
       }
     },
     "binary_sensor": {

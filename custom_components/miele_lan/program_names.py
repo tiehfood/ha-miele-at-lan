@@ -122,6 +122,118 @@ CM7_PHASES: dict[int, str] = {
     24006: "hot_water",
 }
 
+# Coffee machines of the CM6 series on the newer protocol. The names are the
+# ones Home Assistant core's official Miele integration uses.
+CM6_PROGRAMS: dict[int, str] = {
+    **dict.fromkeys((
+        0, -1,
+    ), "no_program"),
+    17004: "check_appliance",
+    **dict.fromkeys((
+        24000, 24032, 24064, 24096, 24128,
+    ), "ristretto"),
+    **dict.fromkeys((
+        24001, 24033, 24065, 24097, 24129,
+    ), "espresso"),
+    **dict.fromkeys((
+        24002, 24034, 24066, 24098, 24130,
+    ), "coffee"),
+    **dict.fromkeys((
+        24003, 24035, 24067, 24099, 24131,
+    ), "long_coffee"),
+    **dict.fromkeys((
+        24004, 24036, 24068, 24100, 24132,
+    ), "cappuccino"),
+    **dict.fromkeys((
+        24005, 24037, 24069, 24101, 24133,
+    ), "cappuccino_italiano"),
+    **dict.fromkeys((
+        24006, 24038, 24070, 24102, 24134,
+    ), "latte_macchiato"),
+    **dict.fromkeys((
+        24007, 24039, 24071, 24135,
+    ), "espresso_macchiato"),
+    **dict.fromkeys((
+        24008, 24040, 24072, 24104, 24136,
+    ), "cafe_au_lait"),
+    **dict.fromkeys((
+        24009, 24041, 24073, 24105, 24137,
+    ), "caffe_latte"),
+    24010: "caffe_americano",
+    24011: "long_black",
+    **dict.fromkeys((
+        24012, 24044, 24076, 24108, 24140,
+    ), "flat_white"),
+    **dict.fromkeys((
+        24013, 24045, 24077, 24109, 24141,
+    ), "very_hot_water"),
+    **dict.fromkeys((
+        24014, 24046, 24078, 24110, 24142,
+    ), "hot_water"),
+    **dict.fromkeys((
+        24015, 24047, 24079, 24111, 24143,
+    ), "hot_milk"),
+    **dict.fromkeys((
+        24016, 24048, 24080, 24112, 24144,
+    ), "milk_foam"),
+    **dict.fromkeys((
+        24017, 24049, 24081, 24113, 24145,
+    ), "black_tea"),
+    **dict.fromkeys((
+        24018, 24050, 24082, 24114, 24146,
+    ), "herbal_tea"),
+    **dict.fromkeys((
+        24019, 24051, 24083, 24115, 24147,
+    ), "fruit_tea"),
+    **dict.fromkeys((
+        24020, 24052, 24084, 24116, 24148,
+    ), "green_tea"),
+    **dict.fromkeys((
+        24021, 24053, 24085, 24117, 24149,
+    ), "white_tea"),
+    **dict.fromkeys((
+        24022, 24086, 24118, 24150, 24054,
+    ), "japanese_tea"),
+    24023: "chai_latte",
+    24400: "coffee_pot",
+    24407: "barista_assistant",
+    **dict.fromkeys((
+        16016, 16018, 16019, 16020, 16021, 16027, 16033, 16035,
+        16037, 24500, 24502, 24503, 24504, 24506, 24513, 24516,
+        24537, 24542, 24549, 24550, 24551, 24552, 24553, 24554,
+        24555, 24556, 24557, 24558, 24560, 24562, 24563, 24564,
+        24565, 24566, 24567, 24568, 24569, 24571, 24572, 24573,
+        24574, 24575, 24576, 24800, 24801, 24813,
+    ), "appliance_settings"),
+    **dict.fromkeys((
+        24750, 24759, 24773, 24787, 24788,
+    ), "appliance_rinse"),
+    24758: "intermediate_rinsing",
+    24778: "automatic_maintenance",
+    24751: "descaling",
+    24753: "brewing_unit_degrease",
+    24754: "milk_pipework_rinse",
+    24789: "milk_pipework_clean",
+}
+CM6_PHASES: dict[int, str] = {
+    **dict.fromkeys((
+        0, 4352, 65535,
+    ), "not_running"),
+    3073: "heating_up",
+    4353: "espresso",
+    4354: "hot_milk",
+    4355: "milk_foam",
+    **dict.fromkeys((
+        4361, 4404,
+    ), "dispensing"),
+    4369: "pre_brewing",
+    4377: "grinding",
+    4385: "second_espresso",
+    4393: "second_pre_brewing",
+    4401: "second_grinding",
+    4405: "rinse",
+}
+
 # "H6860BP" -> generation 6, class 8.
 _MODEL_CLASS = re.compile(r"^\D+\d(\d)\d\d")
 
@@ -159,6 +271,15 @@ def is_cm7(device_type: MieleAppliance, protocol_version: int | None, model: str
     )
 
 
+def is_cm6(device_type: MieleAppliance, protocol_version: int | None, model: str) -> bool:
+    """A CM6 coffee machine on the newer protocol."""
+    return (
+        device_type is MieleAppliance.COFFEE_SYSTEM
+        and protocol_version in NEW_PROTOCOLS
+        and model.startswith("CM6")
+    )
+
+
 def program_id_table(
     device_type: MieleAppliance, protocol_version: int | None, model: str
 ) -> dict[int, str] | None:
@@ -166,6 +287,8 @@ def program_id_table(
     appliance type applies. `model` is the TechType without whitespace."""
     if is_cm7(device_type, protocol_version, model):
         return CM7_PROGRAMS
+    if is_cm6(device_type, protocol_version, model):
+        return CM6_PROGRAMS
     if device_type is MieleAppliance.WASHING_MACHINE_SEMI_PROFESSIONAL:
         return _WASHER_SEMI
     if device_type is MieleAppliance.TUMBLE_DRYER_SEMI_PROFESSIONAL:
@@ -199,4 +322,6 @@ def program_phase_table(
     appliance type applies. `model` is the TechType without whitespace."""
     if is_cm7(device_type, protocol_version, model):
         return CM7_PHASES
+    if is_cm6(device_type, protocol_version, model):
+        return CM6_PHASES
     return None
