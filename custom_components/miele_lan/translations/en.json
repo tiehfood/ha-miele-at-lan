@@ -3435,9 +3435,6 @@
           "waterproof": "Waterproof system",
           "other": "Other"
         }
-      },
-      "coffee_remaining_time": {
-        "name": "Remaining time"
       }
     },
     "binary_sensor": {

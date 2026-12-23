@@ -21,7 +21,7 @@ from tests.support import fake_entry
 
 COFFEE = MieleAppliance.COFFEE_SYSTEM
 ROOT = Path(__file__).parents[1] / "custom_components/miele_lan"
-NEW_KEYS = {"program_id", "program_phase", "program_type", "coffee_remaining_time"}
+NEW_KEYS = {"program_id", "program_phase", "program_type"}
 
 
 @pytest.mark.parametrize(
@@ -49,7 +49,6 @@ def test_cm6_tables() -> None:
 def test_cm6_names_are_translated() -> None:
     for file in ("strings.json", "translations/en.json", "translations/de.json"):
         sensors = json.loads((ROOT / file).read_text(encoding="utf-8"))["entity"]["sensor"]
-        assert sensors["coffee_remaining_time"]["name"]
         for key in ("program_id", "program_id_raw"):
             assert set(CM6_PROGRAMS.values()) <= set(sensors[key]["state"]), (file, key)
         for key in ("program_phase", "program_phase_raw"):
@@ -95,18 +94,20 @@ async def test_cm6_switched_off(coffee) -> None:
 @pytest.mark.parametrize(
     ("program_id", "phase", "expected"),
     [
+        # Reported by a CM6160 while it made a cappuccino.
+        (24004, 3073, ("cappuccino", "heating_up")),
+        (24004, 4355, ("cappuccino", "milk_foam")),
+        (24004, 4353, ("cappuccino", "espresso")),
         (24001, 4377, ("espresso", "grinding")),
-        (24036, 4354, ("cappuccino", "hot_milk")),
         (24751, 4405, ("descaling", "rinse")),
         (24999, 4999, ("24999", "4999")),
     ],
 )
 async def test_cm6_running(coffee, program_id, phase, expected) -> None:
     entities = await coffee(sensor, "CM6160", _state(
-        Status=5, ProgramID=program_id, ProgramPhase=phase, RemainingTime=[1, 12],
+        Status=5, ProgramID=program_id, ProgramPhase=phase,
     ))
     assert (entities["program_id"].native_value, entities["program_phase"].native_value) == expected
-    assert entities["coffee_remaining_time"].native_value == 72
 
 
 @pytest.mark.asyncio

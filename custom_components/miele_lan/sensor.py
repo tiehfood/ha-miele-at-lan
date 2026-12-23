@@ -193,21 +193,6 @@ def _is_cm6(coordinator: MieleLanCoordinator) -> bool:
     )
 
 
-def _coffee_remaining_seconds(state: dict[str, Any]) -> int | None:
-    """RemainingTime of a coffee machine, read as [minutes, seconds].
-
-    A CM7 pot reported [1, 57] while three cups were dispensed (#121), which
-    cannot be hours. Not yet confirmed on a CM6160.
-    """
-    value = state.get("RemainingTime")
-    if (
-        not isinstance(value, list) or len(value) != 2
-        or not all(isinstance(v, int) and v >= 0 for v in value)
-    ):
-        return None
-    return value[0] * 60 + value[1] or None
-
-
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
 
 # --- enum lookups (translation-key values) -----------------------------------
@@ -540,17 +525,6 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             native_unit_of_measurement=UnitOfTime.MINUTES,
             value_fn=_gated(lambda s: _minutes(s.get("RemainingTime"))),
         ),
-    ),
-    MieleLanSensorDef(
-        types=(MieleAppliance.COFFEE_SYSTEM,),
-        description=MieleLanSensorDescription(
-            key="coffee_remaining_time",
-            translation_key="coffee_remaining_time",
-            device_class=SensorDeviceClass.DURATION,
-            native_unit_of_measurement=UnitOfTime.SECONDS,
-            value_fn=_gated(_coffee_remaining_seconds),
-        ),
-        supported_fn=_is_cm6,
     ),
     MieleLanSensorDef(
         types=CYCLE_FAMILY,
