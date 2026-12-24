@@ -124,11 +124,12 @@ CM7_PHASES: dict[int, str] = {
 
 # Coffee machines of the CM6 series on the newer protocol. The names are the
 # ones Home Assistant core's official Miele integration uses.
+CM6_CHECK_APPLIANCE = 17004
 CM6_PROGRAMS: dict[int, str] = {
     **dict.fromkeys((
         0, -1,
     ), "no_program"),
-    17004: "check_appliance",
+    CM6_CHECK_APPLIANCE: "check_appliance",
     **dict.fromkeys((
         24000, 24032, 24064, 24096, 24128,
     ), "ristretto"),

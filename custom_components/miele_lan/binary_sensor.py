@@ -28,9 +28,10 @@ from .const import (
     mobile_start_on,
     remote_enable_slot,
 )
-from .coordinator import MieleLanCoordinator, MieleLanData
+from .coordinator import MieleLanCoordinator, MieleLanData, model_name
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .extended_state import hob_zone_count, parse_hob_extended_state
+from .program_names import CM6_CHECK_APPLIANCE, is_cm6
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
 
@@ -112,6 +113,16 @@ DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] 
             is_on_fn=lambda ctx: _container_empty(ctx, 1),
         ),
     ),
+)
+
+
+# A CM6160 showed this programme while it asked to empty the drip tray and the
+# waste container. SignalInfo and SignalFailure stayed off meanwhile.
+CM6_NEEDS_ATTENTION = MieleLanBinarySensorDescription(
+    key="needs_attention",
+    translation_key="needs_attention",
+    device_class=BinarySensorDeviceClass.PROBLEM,
+    is_on_fn=lambda s: s.get("ProgramID") == CM6_CHECK_APPLIANCE,
 )
 
 
@@ -313,6 +324,8 @@ async def async_setup_entry(
                 if int(key.rsplit("_", 1)[1]) not in door_zones:
                     continue
             entities.append(MieleLanBinarySensor(coord, d.description))
+        if is_cm6(dt, coord.protocol_version, model_name(coord.data.ident)):
+            entities.append(MieleLanBinarySensor(coord, CM6_NEEDS_ATTENTION))
         created: set[str] = set()
         entities.extend(_new_device_context_entities(coord, created))
         entities.extend(_new_dishwasher_option_entities(coord, created, hass))

@@ -3533,6 +3533,9 @@
       },
       "option_additional_drying": {
         "name": "Zusatztrocknung"
+      },
+      "needs_attention": {
+        "name": "Bedienung nötig"
       }
     },
     "switch": {
