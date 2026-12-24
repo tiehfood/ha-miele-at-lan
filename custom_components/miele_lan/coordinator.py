@@ -371,6 +371,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         modules report the extractor in byte 62 of the 66-byte layout.
         """
         return self.device_type in HOB_FAMILY and model_name(self._data.ident) in (
+            "KMDA7476",
             "KMDA7634",
             "KMDA7876",
         )
