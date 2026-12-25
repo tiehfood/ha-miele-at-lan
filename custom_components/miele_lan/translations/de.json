@@ -1695,8 +1695,77 @@
       "drinks_until_brew_unit_degreasing": {
         "name": "Bezüge bis Brüheinheit entfetten"
       },
+      "all_coffees_count": {
+        "name": "Alle Kaffees (Gerätezähler)"
+      },
+      "all_teas_count": {
+        "name": "Alle Tees (Gerätezähler)"
+      },
+      "ristretto_count": {
+        "name": "Ristretto (Gerätezähler)"
+      },
+      "cappuccino_count": {
+        "name": "Cappuccino (Gerätezähler)"
+      },
+      "espresso_count": {
+        "name": "Espresso (Gerätezähler)"
+      },
+      "coffee_count": {
+        "name": "Kaffee (Gerätezähler)"
+      },
+      "long_coffee_count": {
+        "name": "Kaffee lang (Gerätezähler)"
+      },
+      "cappuccino_italiano_count": {
+        "name": "Cappuccino italiano (Gerätezähler)"
+      },
       "latte_macchiato_count": {
         "name": "Latte macchiato (Gerätezähler)"
+      },
+      "caffe_latte_count": {
+        "name": "Caffè Latte (Gerätezähler)"
+      },
+      "espresso_macchiato_count": {
+        "name": "Espresso macchiato (Gerätezähler)"
+      },
+      "flat_white_count": {
+        "name": "Flat white (Gerätezähler)"
+      },
+      "coffee_with_milk_count": {
+        "name": "Milchkaffee (Gerätezähler)"
+      },
+      "coffee_pot_count": {
+        "name": "Kaffeekanne (Gerätezähler)"
+      },
+      "black_tea_count": {
+        "name": "Schwarztee (Gerätezähler)"
+      },
+      "herbal_tea_count": {
+        "name": "Kräutertee (Gerätezähler)"
+      },
+      "fruit_tea_count": {
+        "name": "Früchtetee (Gerätezähler)"
+      },
+      "green_tea_count": {
+        "name": "Grüner Tee (Gerätezähler)"
+      },
+      "white_tea_count": {
+        "name": "Weißer Tee (Gerätezähler)"
+      },
+      "japanese_tea_count": {
+        "name": "Japanischer Tee (Gerätezähler)"
+      },
+      "milk_foam_count": {
+        "name": "Milchschaum (Gerätezähler)"
+      },
+      "hot_milk_count": {
+        "name": "Heiße Milch (Gerätezähler)"
+      },
+      "hot_water_count": {
+        "name": "Heißwasser (Gerätezähler)"
+      },
+      "very_hot_water_count": {
+        "name": "Heißes Wasser (sehr heiß) (Gerätezähler)"
       },
       "descaling_cartridge": {
         "name": "Entkalkungskartusche",

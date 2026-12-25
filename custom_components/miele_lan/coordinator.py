@@ -49,8 +49,8 @@ from .api import (
     parse_dop1_dishwasher_selection,
 )
 from .const import (
-    CM6_DEVICE_CONTEXT_UNIT,
-    CM6_STATISTICS_LEAF,
+    CM6_COUNTERS,
+    CM6_COUNTERS_LEAF,
     CM7_MESSAGE_PHASES,
     DEVICE_CONTEXT_LEAF,
     DOMAIN,
@@ -80,7 +80,7 @@ from .const import (
 from .dop2 import (
     DryerOptions,
     Notifications,
-    parse_cm6_statistics,
+    parse_cm6_counter,
     parse_dryer_options,
     parse_global_device_context,
     parse_hours_of_operation,
@@ -114,6 +114,7 @@ IDENT_SETUP_RETRY_ATTEMPTS = 3  # bounded retries given to /Ident before platfor
                                 # setup forwards entities — see async_ensure_ident_ready.
 IDENT_SETUP_RETRY_DELAY = 1.0  # seconds between those retries.
 POLL_FAILURE_TOLERANCE = 2  # consecutive failed polls tolerated before UpdateFailed
+DOP2_ERROR_NO_SUCH_ITEM = b"20643"  # seen on a CM6160 for an index its list lacks
 LEAF_MAX_MISSES = 3  # failed reads of an optional DOP2 leaf before giving up
 # Reads after an ack 2 or 5 (seen for a few seconds after an option was
 # toggled, #125) before the dishwasher options wait for the next trigger.
@@ -301,9 +302,10 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = False
         self._device_context_fresh = False
         self._device_context_tried = False
-        self._cm6_context_leaf = LeafState()
-        self._cm6_statistics_leaf = LeafState()
-        self._cm6_made_drink = False
+        self._cm6_counters_leaf = LeafState()
+        self._cm6_counters_due = True
+        self._cm6_counters_retry_at = 0.0
+        self._cm6_counters_missing: set[int] = set()
         self._program_list_leaf = LeafState()
         self._dryer_options_leaf = LeafState()
         # (ProgramID, DryingStep) of the last 2/1574 attempt; None when there
@@ -639,7 +641,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if self._poll_ever_succeeded:
                 await self._maybe_refresh_hours_of_operation()
                 await self._maybe_refresh_device_context()
-                await self._maybe_refresh_cm6_context()
+                await self._maybe_refresh_cm6_counters()
                 await self._maybe_fetch_program_list()
                 await self._maybe_refresh_dryer_options()
                 await self._maybe_refresh_notifications()
@@ -776,7 +778,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         the values the Miele cloud API reports for the same machine), and a
         CM7's drinks until descaling and brew unit degreasing and its
         descaling cartridge (#121). A CM6 has them elsewhere, see
-        _maybe_refresh_cm6_context. Other coffee machines are not read.
+        _maybe_refresh_cm6_counters. Other coffee machines are not read.
 
         Only available at HAN tier on devices whose firmware routes DOP2
         unit 2. Unsupportedness and sleep are two different things here:
@@ -954,69 +956,67 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         self._data.door_state = self._data.device_context.get("door_state")
 
-    async def _maybe_refresh_cm6_context(self) -> None:
-        """Read a CM6 coffee machine's drinks until descaling and brew unit
-        degreasing (DOP2 1/1585, laid out like a CM7's 2/1585) and its latte
-        macchiato count (2/291).
+    async def _maybe_refresh_cm6_counters(self) -> None:
+        """Read a CM6 coffee machine's own counters (DOP2 2/240), one by one.
 
-        A CM6160 answers 500 to every DOP2 read while it is off, so it is read
-        only while on: every 10 minutes, and once after a drink. It is left
-        alone while it makes one, since a DOP2 timeout stalls an EK037's whole
-        HTTP server. A failed read keeps the last values.
+        A CM6160 answers 500 to every DOP2 read while it is off, and the
+        counters change only with a drink or a care programme. So they are
+        read once each time it is on, and again after it was in use, but
+        never while it is. A failed read ends the round, since a DOP2 timeout
+        stalls an EK037's whole HTTP server, and the round is repeated later.
         """
-        if not self.is_cm6:
+        if not self.is_cm6 or self._cm6_counters_leaf.stopped:
             return
-        status = usable_status(self._data.state)
-        if status == STATUS_IN_USE:
-            self._cm6_made_drink = True
-        if status in (None, STATUS_OFF, STATUS_IN_USE):
+        if not self._cm6_idle():
+            self._cm6_counters_due = True
             return
-        now = time.monotonic()
-        if (
-            not self._cm6_made_drink
-            and now - self._device_context_last_fetch < DEVICE_CONTEXT_REFRESH_INTERVAL
-        ):
+        if not self._cm6_counters_due or time.monotonic() < self._cm6_counters_retry_at:
             return
-        self._device_context_last_fetch = now
-        self._cm6_made_drink = False
-        context = dict(self._data.device_context)
-        body = await self._read_cm6_leaf(
-            CM6_DEVICE_CONTEXT_UNIT, DEVICE_CONTEXT_LEAF, self._cm6_context_leaf
-        )
-        if body is not None:
-            context.update(parse_global_device_context(body))
-            # A CM6160 reports 2 here, "preparing" on a CM7, without having
-            # a descaling cartridge.
-            context["descaling_cartridge_raw"] = None
-        body = await self._read_cm6_leaf(2, CM6_STATISTICS_LEAF, self._cm6_statistics_leaf)
-        if body is not None:
-            context.update(parse_cm6_statistics(body))
-        self._data.device_context = context
+        self._cm6_counters_due = False
+        for counter, key in CM6_COUNTERS.items():
+            if counter in self._cm6_counters_missing:
+                continue
+            if not self._cm6_idle():
+                self._cm6_counters_due = True
+                return
+            if not await self._read_cm6_counter(counter, key):
+                self._cm6_counters_due = True
+                self._cm6_counters_retry_at = time.monotonic() + DEVICE_CONTEXT_REFRESH_INTERVAL
+                return
 
-    async def _read_cm6_leaf(self, unit: int, attribute: int, leaf: LeafState) -> bytes | None:
-        """The body of a 200, else None. Never wakes the machine."""
-        if leaf.stopped:
-            return None
+    def _cm6_idle(self) -> bool:
+        return usable_status(self._data.state) not in (None, STATUS_OFF, STATUS_IN_USE)
+
+    async def _read_cm6_counter(self, counter: int, key: str) -> bool:
+        """Store one counter. False if the round should end here."""
+        leaf = self._cm6_counters_leaf
         try:
+            # With idx2=0 a CM6160's network module stops answering and restarts.
             st, body = await self.client.request(
                 "GET",
-                f"/Devices/{self.fab}/DOP2/{unit}/{attribute}?idx1=0&idx2=0",
+                f"/Devices/{self.fab}/DOP2/2/{CM6_COUNTERS_LEAF}?idx1={counter}&idx2={counter + 1}",
                 allowed_status=(200, 403, 404, 500),
             )
         except Exception as err:  # noqa: BLE001
             leaf.miss()
-            _LOGGER.debug("[%s] DOP2 %d/%d read failed: %s", self.fab, unit, attribute, err)
-            return None
+            _LOGGER.debug("[%s] DOP2 2/240 item %d read failed: %s", self.fab, counter, err)
+            return False
         outcome = classify_read((st, body))
         if outcome is ReadOutcome.OK:
             leaf.answered = True
-            return body
+            item = parse_cm6_counter(body)
+            if item is not None and item[0] == counter:
+                self._data.device_context = {**self._data.device_context, key: item[1]}
+            return True
+        _LOGGER.debug("[%s] DOP2 2/240 item %d answered %d", self.fab, counter, st)
+        if outcome is ReadOutcome.OTHER and DOP2_ERROR_NO_SUCH_ITEM in body:
+            self._cm6_counters_missing.add(counter)
+            return True
         if outcome is ReadOutcome.UNSUPPORTED:
             leaf.unsupported()
         elif outcome is ReadOutcome.OTHER:
             leaf.miss()
-        _LOGGER.debug("[%s] DOP2 %d/%d answered %d", self.fab, unit, attribute, st)
-        return None
+        return False
 
     async def _maybe_fetch_program_list(self) -> None:
         """Read the programme list (DOP2 2/1584) once per HA run, where

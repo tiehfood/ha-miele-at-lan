@@ -1695,8 +1695,77 @@
       "drinks_until_brew_unit_degreasing": {
         "name": "Drinks until brew unit degreasing"
       },
+      "all_coffees_count": {
+        "name": "All coffees count"
+      },
+      "all_teas_count": {
+        "name": "All teas count"
+      },
+      "ristretto_count": {
+        "name": "Ristretto count"
+      },
+      "cappuccino_count": {
+        "name": "Cappuccino count"
+      },
+      "espresso_count": {
+        "name": "Espresso count"
+      },
+      "coffee_count": {
+        "name": "Coffee count"
+      },
+      "long_coffee_count": {
+        "name": "Long coffee count"
+      },
+      "cappuccino_italiano_count": {
+        "name": "Cappuccino italiano count"
+      },
       "latte_macchiato_count": {
         "name": "Latte macchiato count"
+      },
+      "caffe_latte_count": {
+        "name": "Caffè latte count"
+      },
+      "espresso_macchiato_count": {
+        "name": "Espresso macchiato count"
+      },
+      "flat_white_count": {
+        "name": "Flat white count"
+      },
+      "coffee_with_milk_count": {
+        "name": "Coffee with milk count"
+      },
+      "coffee_pot_count": {
+        "name": "Coffee pot count"
+      },
+      "black_tea_count": {
+        "name": "Black tea count"
+      },
+      "herbal_tea_count": {
+        "name": "Herbal tea count"
+      },
+      "fruit_tea_count": {
+        "name": "Fruit tea count"
+      },
+      "green_tea_count": {
+        "name": "Green tea count"
+      },
+      "white_tea_count": {
+        "name": "White tea count"
+      },
+      "japanese_tea_count": {
+        "name": "Japanese tea count"
+      },
+      "milk_foam_count": {
+        "name": "Milk foam count"
+      },
+      "hot_milk_count": {
+        "name": "Hot milk count"
+      },
+      "hot_water_count": {
+        "name": "Hot water count"
+      },
+      "very_hot_water_count": {
+        "name": "Very hot water count"
       },
       "descaling_cartridge": {
         "name": "Descaling cartridge",

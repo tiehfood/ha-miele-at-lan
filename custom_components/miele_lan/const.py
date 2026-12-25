@@ -181,11 +181,42 @@ PROGRAM_OPTIONS_LEAF = 1574
 # DOP2 GLOBAL_DeviceContext leaf. An H7264B oven answers it under unit 1
 # (#61); laundry and dishwashers use unit 2.
 DEVICE_CONTEXT_LEAF = 1585
-# A CM6160 answers 500 on 2/1585 and has the same structure in unit 1.
-CM6_DEVICE_CONTEXT_UNIT = 1
-# Statistics of a CM6160, read whole; see dop2.parse_cm6_statistics.
-CM6_STATISTICS_LEAF = 291
 OVEN_DEVICE_CONTEXT_UNIT = 1
+# DOP2 leaf with the counters of a CM6: one item per counter, addressed by the
+# counter's id. The ids are the ones Home Assistant's official Miele
+# integration lists for the machine's menu.
+CM6_COUNTERS_LEAF = 240
+CM6_DRINK_COUNTERS: dict[int, str] = {
+    24549: "all_coffees_count",
+    24550: "all_teas_count",
+    24551: "ristretto_count",
+    24552: "cappuccino_count",
+    24553: "espresso_count",
+    24554: "coffee_count",
+    24555: "long_coffee_count",
+    24556: "cappuccino_italiano_count",
+    24557: "latte_macchiato_count",
+    24558: "caffe_latte_count",
+    24560: "espresso_macchiato_count",
+    24562: "flat_white_count",
+    24563: "coffee_with_milk_count",
+    24400: "coffee_pot_count",
+    24564: "black_tea_count",
+    24565: "herbal_tea_count",
+    24566: "fruit_tea_count",
+    24567: "green_tea_count",
+    24568: "white_tea_count",
+    24569: "japanese_tea_count",
+    24571: "milk_foam_count",
+    24572: "hot_milk_count",
+    24573: "hot_water_count",
+    24574: "very_hot_water_count",
+}
+CM6_COUNTERS: dict[int, str] = {
+    24575: "drinks_until_descaling",
+    24576: "drinks_until_brew_unit_degreasing",
+    **CM6_DRINK_COUNTERS,
+}
 
 # Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep a
 # TWH780WP reported for each (64 -> 0, 16 -> 2, 4 -> 4, 512 -> 7).

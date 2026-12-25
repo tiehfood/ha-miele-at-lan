@@ -50,6 +50,8 @@ from .extended_state import (
     parse_kmda7876_extractor_speed,
 )
 from .const import (
+    CM6_COUNTERS,
+    CM6_DRINK_COUNTERS,
     COOLING_FAMILY,
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
@@ -1411,17 +1413,20 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             value_fn=lambda ctx: _DESCALING_CARTRIDGE_STATES.get(ctx.get("descaling_cartridge_raw")),
         ),
     ),
-    # CM6 only, see dop2.parse_cm6_statistics.
-    MieleLanDeviceContextSensorDef(
-        types=(MieleAppliance.COFFEE_SYSTEM,),
-        description=MieleLanDeviceContextSensorDescription(
-            key="latte_macchiato_count",
-            translation_key="latte_macchiato_count",
-            state_class=SensorStateClass.TOTAL_INCREASING,
-            entity_category=EntityCategory.DIAGNOSTIC,
-            create_when_valued=True,
-            value_fn=lambda ctx: ctx.get("latte_macchiato_count"),
-        ),
+    # CM6 only. A drink the machine never made gets no entity.
+    *(
+        MieleLanDeviceContextSensorDef(
+            types=(MieleAppliance.COFFEE_SYSTEM,),
+            description=MieleLanDeviceContextSensorDescription(
+                key=key,
+                translation_key=key,
+                state_class=SensorStateClass.TOTAL_INCREASING,
+                entity_category=EntityCategory.DIAGNOSTIC,
+                create_when_valued=True,
+                value_fn=lambda ctx, key=key: ctx.get(key) or None,
+            ),
+        )
+        for key in CM6_DRINK_COUNTERS.values()
     ),
 )
 
@@ -1431,9 +1436,7 @@ LIFETIME_TOTALS = ("lifetime_energy", "lifetime_water")
 LAST_PROGRAMME_TOTALS = ("last_energy", "last_water")
 FORECASTS = ("energy_forecast", "water_forecast")
 # Read only while a CM6 is on, so they keep their last value.
-CM6_COUNTS = (
-    "drinks_until_descaling", "drinks_until_brew_unit_degreasing", "latte_macchiato_count",
-)
+CM6_COUNTS = tuple(CM6_COUNTERS.values())
 
 
 # WLAN connection info — surfaced from the device's `/WLAN/` endpoint.
