@@ -740,8 +740,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             return
         if self.device_type not in (*OVEN_FAMILY, *LAUNDRY_FAMILY) and not self.is_cm6:
             return
-        if self.is_cm6 and usable_status(self._data.state) in (None, STATUS_OFF):
-            # Off, a CM6 answers 500; keep the slot for when it is on.
+        if self.is_cm6 and not self._cm6_idle():
+            # Off, a CM6 answers 500, and a DOP2 read while it makes a drink
+            # can hang its network module. Keep the slot for later.
             return
         now = time.monotonic()
         if now - self._dop2_last_fetch < DOP2_REFRESH_INTERVAL:

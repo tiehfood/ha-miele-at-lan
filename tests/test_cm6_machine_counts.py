@@ -86,13 +86,16 @@ async def test_read_once_while_on_and_again_after_use(make, clock) -> None:
 
 
 @pytest.mark.asyncio
-async def test_not_read_while_off(make) -> None:
+async def test_not_read_while_off_or_in_use(make) -> None:
     coord = make()
-    for state in (OFF, {}):
+    for state in (OFF, {}, IN_USE):
         coord._data.state = dict(state)
         await coord._maybe_refresh_cm6_counters()
         await coord._maybe_refresh_hours_of_operation()
     assert coord.client.resources == []
+    coord._data.state = dict(ON)
+    await coord._maybe_refresh_hours_of_operation()
+    assert coord.client.resources == [HOURS]
 
 
 @pytest.mark.asyncio
