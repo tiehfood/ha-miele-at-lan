@@ -549,6 +549,17 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
 # Per-leaf convenience helpers (semantic interpretation)
 # ---------------------------------------------------------------------------
 
+def parse_cm6_counter(payload: bytes) -> tuple[int, int] | None:
+    """One item of DOP2 2/240 of a CM6 coffee machine: counter id and value."""
+    if len(payload) < 12:
+        return None
+    root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
+    counter, value = (root.get(i, (None, None))[1] for i in (1, 2))
+    if isinstance(counter, int) and isinstance(value, int):
+        return counter, value
+    return None
+
+
 def parse_hours_of_operation(payload: bytes) -> dict[str, int]:
     """DOP2 2/119 — `CS_HoursOfOperation` (akappner annotation).
 

@@ -128,6 +128,7 @@ def test_sensor_defs() -> None:
     ] == [
         "last_energy", "last_water", "energy_forecast", "water_forecast",
         "drinks_until_descaling", "drinks_until_brew_unit_degreasing", "descaling_cartridge",
+        *sensor_mod.CM6_DRINK_COUNTERS.values(),
     ]
 
 

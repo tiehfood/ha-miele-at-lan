@@ -50,6 +50,8 @@ from .extended_state import (
     parse_kmda7876_extractor_speed,
 )
 from .const import (
+    CM6_COUNTERS,
+    CM6_DRINK_COUNTERS,
     COOLING_FAMILY,
     CYCLE_FAMILY,
     DISHWASHER_FAMILY,
@@ -77,7 +79,7 @@ from .const import (
 )
 from .coordinator import MieleLanCoordinator, MieleLanData, appliance_type, model_name
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
-from .program_names import is_cm7, program_id_table, program_phase_table
+from .program_names import is_cm6, is_cm7, program_id_table, program_phase_table
 
 
 # Per-device-type ProgramID and ProgramPhase tables.  Keyed by MieleAppliance.
@@ -182,9 +184,8 @@ def _phase_name(coordinator: MieleLanCoordinator, state: dict[str, Any]) -> str 
 def _shows_program(coordinator: MieleLanCoordinator) -> bool:
     """Coffee machines only get programme and phase where their names are known."""
     device_type = coordinator.device_type
-    return device_type in CYCLE_FAMILY or is_cm7(
-        device_type, coordinator.protocol_version, model_name(coordinator.data.ident)
-    )
+    args = (device_type, coordinator.protocol_version, model_name(coordinator.data.ident))
+    return device_type in CYCLE_FAMILY or is_cm7(*args) or is_cm6(*args)
 
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
@@ -497,7 +498,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
         supported_fn=_shows_program,
     ),
     MieleLanSensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanSensorDescription(
             key="program_type",
             translation_key="program_type",
@@ -505,6 +506,7 @@ SENSOR_TYPES: tuple[MieleLanSensorDef, ...] = (
             options=[*sorted(set(PROGRAM_TYPE_LABELS.values())), "unknown"],
             value_fn=_gated(lambda s: _enum_option(s, "ProgramType", PROGRAM_TYPE_LABELS)),
         ),
+        supported_fn=lambda coord: coord.device_type in CYCLE_FAMILY or coord.is_cm6,
     ),
     # Times — only cycle devices. Gated: while the firmware reports last-cycle
     # values when idle, we hide them to mirror the official app (which shows
@@ -1035,11 +1037,11 @@ class MieleLanDop2SensorDef:
 
 # DOP2-derived diagnostics. Only exposed by appliances whose firmware leaves
 # the DOP2 surface reachable at the HAN tier (locally-commissioned ovens and
-# laundry, in practice). Entries map a translation key to a getter against the coordinator's
+# laundry, in practice, and CM6 coffee machines while they are on). Entries map a translation key to a getter against the coordinator's
 # `dop2` dict, which is refreshed at DOP2_REFRESH_INTERVAL (see coordinator.py).
 DOP2_SENSORS: tuple[MieleLanDop2SensorDef, ...] = (
     MieleLanDop2SensorDef(
-        types=(*OVEN_FAMILY, *LAUNDRY_FAMILY),
+        types=(*OVEN_FAMILY, *LAUNDRY_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanDop2SensorDescription(
             key="hours_of_operation",
             translation_key="hours_of_operation",
@@ -1375,7 +1377,7 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             value_fn=lambda ctx: ctx.get("water_forecast_pct"),
         ),
     ),
-    # Raw drink counts of a CM7 (#121). They count down and jump back after
+    # Raw drink counts of a CM7 (#121) or a CM6. They count down and jump back after
     # the care programme, so they are no totals.
     MieleLanDeviceContextSensorDef(
         types=(MieleAppliance.COFFEE_SYSTEM,),
@@ -1411,6 +1413,21 @@ DEVICE_CONTEXT_SENSORS: tuple[MieleLanDeviceContextSensorDef, ...] = (
             value_fn=lambda ctx: _DESCALING_CARTRIDGE_STATES.get(ctx.get("descaling_cartridge_raw")),
         ),
     ),
+    # CM6 only. A drink the machine never made gets no entity.
+    *(
+        MieleLanDeviceContextSensorDef(
+            types=(MieleAppliance.COFFEE_SYSTEM,),
+            description=MieleLanDeviceContextSensorDescription(
+                key=key,
+                translation_key=key,
+                state_class=SensorStateClass.TOTAL_INCREASING,
+                entity_category=EntityCategory.DIAGNOSTIC,
+                create_when_valued=True,
+                value_fn=lambda ctx, key=key: ctx.get(key) or None,
+            ),
+        )
+        for key in CM6_DRINK_COUNTERS.values()
+    ),
 )
 
 
@@ -1418,6 +1435,8 @@ DOP2_CONSUMPTION_KEYS = ("dop2_energy_consumption", "dop2_water_consumption")
 LIFETIME_TOTALS = ("lifetime_energy", "lifetime_water")
 LAST_PROGRAMME_TOTALS = ("last_energy", "last_water")
 FORECASTS = ("energy_forecast", "water_forecast")
+# Read only while a CM6 is on, so they keep their last value.
+CM6_COUNTS = tuple(CM6_COUNTERS.values())
 
 
 # WLAN connection info — surfaced from the device's `/WLAN/` endpoint.
@@ -1590,18 +1609,38 @@ def _registered_device_context(
     for d in DEVICE_CONTEXT_SENSORS:
         key = d.description.key
         if (
-            key in (
-                *DOP2_CONSUMPTION_KEYS,
-                *LIFETIME_TOTALS,
-                *LAST_PROGRAMME_TOTALS,
-                *FORECASTS,
+            (
+                key in (
+                    *DOP2_CONSUMPTION_KEYS,
+                    *LIFETIME_TOTALS,
+                    *LAST_PROGRAMME_TOTALS,
+                    *FORECASTS,
+                )
+                or (coord.is_cm6 and key in CM6_COUNTS)
             )
             and coord.device_type in d.types
             and registered(hass, coord, "sensor", key)
         ):
             created.add(key)
             entities.append(_device_context_entity(coord, d.description))
+    for d in DOP2_SENSORS:
+        key = d.description.key
+        if (
+            coord.is_cm6
+            and coord.device_type in d.types
+            and registered(hass, coord, "sensor", key)
+        ):
+            created.add(key)
+            entities.append(_dop2_entity(coord, d.description))
     return entities
+
+
+def _dop2_entity(
+    coord: MieleLanCoordinator, description: MieleLanDop2SensorDescription
+) -> SensorEntity:
+    if coord.is_cm6:
+        return MieleLanRestorableDop2Sensor(coord, description)
+    return MieleLanDop2Sensor(coord, description)
 
 
 def _device_context_entity(
@@ -1615,6 +1654,8 @@ def _device_context_entity(
         return MieleLanLastProgrammeSensor(coord, description)
     if description.key in FORECASTS:
         return MieleLanForecastSensor(coord, description)
+    if coord.is_cm6 and description.key in CM6_COUNTS:
+        return MieleLanRestorableDeviceContextSensor(coord, description)
     return MieleLanDeviceContextSensor(coord, description)
 
 
@@ -1674,7 +1715,7 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
         if rdk is not None and rdk not in coord.data.dop2:
             continue
         created.add(d.description.key)
-        entities.append(MieleLanDop2Sensor(coord, d.description))
+        entities.append(_dop2_entity(coord, d.description))
     for d in DEVICE_CONTEXT_SENSORS:
         if dt not in d.types or d.description.key in created:
             continue
@@ -1956,6 +1997,34 @@ class MieleLanDop2Sensor(MieleLanEntity, SensorEntity):
         )
 
 
+class MieleLanRestorableDop2Sensor(MieleLanDop2Sensor, RestoreSensor):
+    """DOP2 total of a CM6, which is read only while the machine is on.
+
+    The sensor keeps the last total it read, also across a restart.
+    """
+
+    def __init__(
+        self,
+        coordinator: MieleLanCoordinator,
+        description: MieleLanDop2SensorDescription,
+    ) -> None:
+        super().__init__(coordinator, description)
+        self._last_value: int | float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, (int, float)):
+            self._last_value = last.native_value
+
+    @property
+    def native_value(self) -> Any:
+        value = super().native_value
+        if value is not None:
+            self._last_value = value
+        return self._last_value
+
+
 class MieleLanDeviceContextSensor(MieleLanEntity, SensorEntity):
     entity_description: MieleLanDeviceContextSensorDescription
 
@@ -1977,7 +2046,7 @@ class MieleLanDeviceContextSensor(MieleLanEntity, SensorEntity):
 
 
 class MieleLanRestorableDeviceContextSensor(MieleLanDeviceContextSensor, RestoreSensor):
-    """DOP2 energy or water total that keeps its last value.
+    """DOP2 energy or water total, or CM6 count, that keeps its last value.
 
     2/1585 is read only while a washer or dryer is awake, and a missed read
     can empty the device context. The sensor keeps the last total it read,

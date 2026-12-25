@@ -1414,7 +1414,22 @@
           "quick_microwave": "Quick microwave",
           "steam_bake": "Steam baking",
           "german_turnip_sliced": "Kohlrabi (sliced)",
-          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs"
+          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs",
+          "check_appliance": "Check appliance",
+          "very_hot_water": "Very hot water",
+          "milk_foam": "Milk foam",
+          "white_tea": "White tea",
+          "japanese_tea": "Japanese tea",
+          "chai_latte": "Chai latte",
+          "barista_assistant": "Barista assistant",
+          "appliance_settings": "Appliance settings",
+          "appliance_rinse": "Appliance rinse",
+          "intermediate_rinsing": "Intermediate rinsing",
+          "automatic_maintenance": "Automatic maintenance",
+          "descaling": "Descaling",
+          "brewing_unit_degrease": "Brewing unit degrease",
+          "milk_pipework_rinse": "Milk pipework rinse",
+          "milk_pipework_clean": "Milk pipework clean"
         }
       },
       "program_phase": {
@@ -1494,7 +1509,14 @@
           "waiting_at_appliance": "Waiting at the appliance",
           "waiting_for_start": "Waiting for start",
           "warm_air": "Warm air",
-          "water_shortage": "Insufficient water"
+          "water_shortage": "Insufficient water",
+          "milk_foam": "Milk foam",
+          "dispensing": "Dispensing",
+          "pre_brewing": "Pre brewing",
+          "grinding": "Grinding",
+          "second_espresso": "Second espresso",
+          "second_pre_brewing": "Second pre brewing",
+          "second_grinding": "Second grinding"
         }
       },
       "program_type": {
@@ -1672,6 +1694,78 @@
       },
       "drinks_until_brew_unit_degreasing": {
         "name": "Drinks until brew unit degreasing"
+      },
+      "all_coffees_count": {
+        "name": "All coffees count"
+      },
+      "all_teas_count": {
+        "name": "All teas count"
+      },
+      "ristretto_count": {
+        "name": "Ristretto count"
+      },
+      "cappuccino_count": {
+        "name": "Cappuccino count"
+      },
+      "espresso_count": {
+        "name": "Espresso count"
+      },
+      "coffee_count": {
+        "name": "Coffee count"
+      },
+      "long_coffee_count": {
+        "name": "Long coffee count"
+      },
+      "cappuccino_italiano_count": {
+        "name": "Cappuccino italiano count"
+      },
+      "latte_macchiato_count": {
+        "name": "Latte macchiato count"
+      },
+      "caffe_latte_count": {
+        "name": "Caffè latte count"
+      },
+      "espresso_macchiato_count": {
+        "name": "Espresso macchiato count"
+      },
+      "flat_white_count": {
+        "name": "Flat white count"
+      },
+      "coffee_with_milk_count": {
+        "name": "Coffee with milk count"
+      },
+      "coffee_pot_count": {
+        "name": "Coffee pot count"
+      },
+      "black_tea_count": {
+        "name": "Black tea count"
+      },
+      "herbal_tea_count": {
+        "name": "Herbal tea count"
+      },
+      "fruit_tea_count": {
+        "name": "Fruit tea count"
+      },
+      "green_tea_count": {
+        "name": "Green tea count"
+      },
+      "white_tea_count": {
+        "name": "White tea count"
+      },
+      "japanese_tea_count": {
+        "name": "Japanese tea count"
+      },
+      "milk_foam_count": {
+        "name": "Milk foam count"
+      },
+      "hot_milk_count": {
+        "name": "Hot milk count"
+      },
+      "hot_water_count": {
+        "name": "Hot water count"
+      },
+      "very_hot_water_count": {
+        "name": "Very hot water count"
       },
       "descaling_cartridge": {
         "name": "Descaling cartridge",
@@ -3186,7 +3280,22 @@
           "quick_microwave": "Quick microwave",
           "steam_bake": "Steam baking",
           "german_turnip_sliced": "Kohlrabi (sliced)",
-          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs"
+          "zander_on_a_bed_of_herbs": "Zander on a bed of herbs",
+          "check_appliance": "Check appliance",
+          "very_hot_water": "Very hot water",
+          "milk_foam": "Milk foam",
+          "white_tea": "White tea",
+          "japanese_tea": "Japanese tea",
+          "chai_latte": "Chai latte",
+          "barista_assistant": "Barista assistant",
+          "appliance_settings": "Appliance settings",
+          "appliance_rinse": "Appliance rinse",
+          "intermediate_rinsing": "Intermediate rinsing",
+          "automatic_maintenance": "Automatic maintenance",
+          "descaling": "Descaling",
+          "brewing_unit_degrease": "Brewing unit degrease",
+          "milk_pipework_rinse": "Milk pipework rinse",
+          "milk_pipework_clean": "Milk pipework clean"
         }
       },
       "program_phase_raw": {
@@ -3266,7 +3375,14 @@
           "waiting_at_appliance": "Waiting at the appliance",
           "waiting_for_start": "Waiting for start",
           "warm_air": "Warm air",
-          "water_shortage": "Insufficient water"
+          "water_shortage": "Insufficient water",
+          "milk_foam": "Milk foam",
+          "dispensing": "Dispensing",
+          "pre_brewing": "Pre brewing",
+          "grinding": "Grinding",
+          "second_espresso": "Second espresso",
+          "second_pre_brewing": "Second pre brewing",
+          "second_grinding": "Second grinding"
         }
       },
       "program_type_raw": {
@@ -3489,6 +3605,9 @@
       },
       "option_additional_drying": {
         "name": "Additional drying"
+      },
+      "needs_attention": {
+        "name": "Needs attention"
       }
     },
     "switch": {

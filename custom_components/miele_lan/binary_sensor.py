@@ -31,6 +31,7 @@ from .const import (
 from .coordinator import MieleLanCoordinator, MieleLanData
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .extended_state import hob_zone_count, parse_hob_extended_state
+from .program_names import CM6_CHECK_APPLIANCE
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
 
@@ -115,6 +116,16 @@ DEVICE_CONTEXT_BINARY_SENSORS: tuple[MieleLanDeviceContextBinarySensorDef, ...] 
 )
 
 
+# A CM6160 showed this programme while it asked to empty the drip tray and the
+# waste container. SignalInfo and SignalFailure stayed off meanwhile.
+CM6_NEEDS_ATTENTION = MieleLanBinarySensorDescription(
+    key="needs_attention",
+    translation_key="needs_attention",
+    device_class=BinarySensorDeviceClass.PROBLEM,
+    is_on_fn=lambda s: s.get("ProgramID") == CM6_CHECK_APPLIANCE,
+)
+
+
 BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
     # Door — every appliance that physically has one
     MieleLanBinarySensorDef(
@@ -138,7 +149,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
     ),
     # Notification — cycle devices (cooking & laundry & dish)
     MieleLanBinarySensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanBinarySensorDescription(
             key="info",
             translation_key="info",
@@ -147,7 +158,7 @@ BINARY_SENSOR_TYPES: tuple[MieleLanBinarySensorDef, ...] = (
     ),
     # Running (Status==5 = in_use) — cycle devices
     MieleLanBinarySensorDef(
-        types=CYCLE_FAMILY,
+        types=(*CYCLE_FAMILY, MieleAppliance.COFFEE_SYSTEM),
         description=MieleLanBinarySensorDescription(
             key="running",
             translation_key="running",
@@ -313,6 +324,8 @@ async def async_setup_entry(
                 if int(key.rsplit("_", 1)[1]) not in door_zones:
                     continue
             entities.append(MieleLanBinarySensor(coord, d.description))
+        if coord.is_cm6:
+            entities.append(MieleLanBinarySensor(coord, CM6_NEEDS_ATTENTION))
         created: set[str] = set()
         entities.extend(_new_device_context_entities(coord, created))
         entities.extend(_new_dishwasher_option_entities(coord, created, hass))
