@@ -154,18 +154,29 @@ async def test_entities(make) -> None:
 
 
 @pytest.mark.asyncio
-async def test_known_counts_come_back_before_the_machine_is_on(make, monkeypatch) -> None:
-    monkeypatch.setattr(sensor, "registered", lambda _hass, _coord, _platform, key: key in COUNTS)
+@pytest.mark.parametrize(
+    ("key", "saved", "data", "new"),
+    [
+        ("latte_macchiato_count", 3291, {"device_context": {"latte_macchiato_count": 3292}}, 3292),
+        ("hours_of_operation", 703.0, {"dop2": {"hours_of_operation": {"total": 42240}}}, 704.0),
+    ],
+)
+async def test_known_counts_come_back_before_the_machine_is_on(
+    make, monkeypatch, key, saved, data, new
+) -> None:
+    monkeypatch.setattr(sensor, "registered", lambda _hass, _coord, _platform, known: known == key)
     coord = make(state=OFF)
     out = []
     await sensor.async_setup_entry(coord.hass, coord.entry, out.extend)
-    entity = next(e for e in out if e.unique_id == f"{FAB}_latte_macchiato_count")
+    [entity] = [e for e in out if e.unique_id == f"{FAB}_{key}"]
 
     async def last():
-        return SimpleNamespace(native_value=3291)
+        return SimpleNamespace(native_value=saved)
 
     entity.hass, entity.async_get_last_sensor_data = coord.hass, last
     await entity.async_added_to_hass()
-    assert entity.native_value == 3291
-    coord.data.device_context = {"latte_macchiato_count": 3292}
-    assert entity.native_value == 3292
+    assert entity.native_value == saved
+    for field, value in data.items():
+        setattr(coord.data, field, value)
+    assert entity.native_value == new
+    assert not [e for e in sensor._new_late_entities(coord, {key}) if e.unique_id == f"{FAB}_{key}"]

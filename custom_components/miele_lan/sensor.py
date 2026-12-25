@@ -1620,7 +1620,24 @@ def _registered_device_context(
         ):
             created.add(key)
             entities.append(_device_context_entity(coord, d.description))
+    for d in DOP2_SENSORS:
+        key = d.description.key
+        if (
+            coord.is_cm6
+            and coord.device_type in d.types
+            and registered(hass, coord, "sensor", key)
+        ):
+            created.add(key)
+            entities.append(_dop2_entity(coord, d.description))
     return entities
+
+
+def _dop2_entity(
+    coord: MieleLanCoordinator, description: MieleLanDop2SensorDescription
+) -> SensorEntity:
+    if coord.is_cm6:
+        return MieleLanRestorableDop2Sensor(coord, description)
+    return MieleLanDop2Sensor(coord, description)
 
 
 def _device_context_entity(
@@ -1695,7 +1712,7 @@ def _new_late_entities(coord: MieleLanCoordinator, created: set[str]) -> list[Se
         if rdk is not None and rdk not in coord.data.dop2:
             continue
         created.add(d.description.key)
-        entities.append(MieleLanDop2Sensor(coord, d.description))
+        entities.append(_dop2_entity(coord, d.description))
     for d in DEVICE_CONTEXT_SENSORS:
         if dt not in d.types or d.description.key in created:
             continue
@@ -1975,6 +1992,34 @@ class MieleLanDop2Sensor(MieleLanEntity, SensorEntity):
         return self._miele_read(
             self.entity_description.value_fn, self.coordinator.data.dop2, ReadLog.ERROR_AND_INPUT
         )
+
+
+class MieleLanRestorableDop2Sensor(MieleLanDop2Sensor, RestoreSensor):
+    """DOP2 total of a CM6, which is read only while the machine is on.
+
+    The sensor keeps the last total it read, also across a restart.
+    """
+
+    def __init__(
+        self,
+        coordinator: MieleLanCoordinator,
+        description: MieleLanDop2SensorDescription,
+    ) -> None:
+        super().__init__(coordinator, description)
+        self._last_value: int | float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, (int, float)):
+            self._last_value = last.native_value
+
+    @property
+    def native_value(self) -> Any:
+        value = super().native_value
+        if value is not None:
+            self._last_value = value
+        return self._last_value
 
 
 class MieleLanDeviceContextSensor(MieleLanEntity, SensorEntity):
