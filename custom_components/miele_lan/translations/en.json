@@ -1695,6 +1695,9 @@
       "drinks_until_brew_unit_degreasing": {
         "name": "Drinks until brew unit degreasing"
       },
+      "latte_macchiato_count": {
+        "name": "Latte macchiato count"
+      },
       "descaling_cartridge": {
         "name": "Descaling cartridge",
         "state": {

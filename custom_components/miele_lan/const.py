@@ -181,6 +181,10 @@ PROGRAM_OPTIONS_LEAF = 1574
 # DOP2 GLOBAL_DeviceContext leaf. An H7264B oven answers it under unit 1
 # (#61); laundry and dishwashers use unit 2.
 DEVICE_CONTEXT_LEAF = 1585
+# A CM6160 answers 500 on 2/1585 and has the same structure in unit 1.
+CM6_DEVICE_CONTEXT_UNIT = 1
+# Statistics of a CM6160, read whole; see dop2.parse_cm6_statistics.
+CM6_STATISTICS_LEAF = 291
 OVEN_DEVICE_CONTEXT_UNIT = 1
 
 # Drying step bits of 2/1574 and 2/1577, named as the /State DryingStep a

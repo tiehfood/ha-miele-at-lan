@@ -28,10 +28,10 @@ from .const import (
     mobile_start_on,
     remote_enable_slot,
 )
-from .coordinator import MieleLanCoordinator, MieleLanData, model_name
+from .coordinator import MieleLanCoordinator, MieleLanData
 from .entity import MieleLanEntity, ReadLog, async_setup_appliance_entities, registered
 from .extended_state import hob_zone_count, parse_hob_extended_state
-from .program_names import CM6_CHECK_APPLIANCE, is_cm6
+from .program_names import CM6_CHECK_APPLIANCE
 
 ALL_TYPES: tuple[MieleAppliance, ...] = tuple(MieleAppliance)
 
@@ -324,7 +324,7 @@ async def async_setup_entry(
                 if int(key.rsplit("_", 1)[1]) not in door_zones:
                     continue
             entities.append(MieleLanBinarySensor(coord, d.description))
-        if is_cm6(dt, coord.protocol_version, model_name(coord.data.ident)):
+        if coord.is_cm6:
             entities.append(MieleLanBinarySensor(coord, CM6_NEEDS_ATTENTION))
         created: set[str] = set()
         entities.extend(_new_device_context_entities(coord, created))

@@ -49,7 +49,10 @@ from .api import (
     parse_dop1_dishwasher_selection,
 )
 from .const import (
+    CM6_DEVICE_CONTEXT_UNIT,
+    CM6_STATISTICS_LEAF,
     CM7_MESSAGE_PHASES,
+    DEVICE_CONTEXT_LEAF,
     DOMAIN,
     DISHWASHER_FAMILY,
     DOP1_DISHWASHER_TYPES,
@@ -77,6 +80,7 @@ from .const import (
 from .dop2 import (
     DryerOptions,
     Notifications,
+    parse_cm6_statistics,
     parse_dryer_options,
     parse_global_device_context,
     parse_hours_of_operation,
@@ -297,6 +301,9 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         self._device_context_answered = False
         self._device_context_fresh = False
         self._device_context_tried = False
+        self._cm6_context_leaf = LeafState()
+        self._cm6_statistics_leaf = LeafState()
+        self._cm6_made_drink = False
         self._program_list_leaf = LeafState()
         self._dryer_options_leaf = LeafState()
         # (ProgramID, DryingStep) of the last 2/1574 attempt; None when there
@@ -346,6 +353,12 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         if isinstance(raw, str) and raw.isdigit():
             return int(raw)
         return None
+
+    @property
+    def is_cm6(self) -> bool:
+        return program_names.is_cm6(
+            self.device_type, self.protocol_version, model_name(self._data.ident)
+        )
 
     @property
     def is_cm7(self) -> bool:
@@ -626,6 +639,7 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             if self._poll_ever_succeeded:
                 await self._maybe_refresh_hours_of_operation()
                 await self._maybe_refresh_device_context()
+                await self._maybe_refresh_cm6_context()
                 await self._maybe_fetch_program_list()
                 await self._maybe_refresh_dryer_options()
                 await self._maybe_refresh_notifications()
@@ -722,7 +736,10 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         """
         if self._hours_unsupported:
             return
-        if self.device_type not in (*OVEN_FAMILY, *LAUNDRY_FAMILY):
+        if self.device_type not in (*OVEN_FAMILY, *LAUNDRY_FAMILY) and not self.is_cm6:
+            return
+        if self.is_cm6 and usable_status(self._data.state) in (None, STATUS_OFF):
+            # Off, a CM6 answers 500; keep the slot for when it is on.
             return
         now = time.monotonic()
         if now - self._dop2_last_fetch < DOP2_REFRESH_INTERVAL:
@@ -758,7 +775,8 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
         GLOBAL_DeviceAttributesDWTDWM — verified live on a G7655 against
         the values the Miele cloud API reports for the same machine), and a
         CM7's drinks until descaling and brew unit degreasing and its
-        descaling cartridge (#121). Other coffee machines are not read.
+        descaling cartridge (#121). A CM6 has them elsewhere, see
+        _maybe_refresh_cm6_context. Other coffee machines are not read.
 
         Only available at HAN tier on devices whose firmware routes DOP2
         unit 2. Unsupportedness and sleep are two different things here:
@@ -935,6 +953,70 @@ class MieleLanCoordinator(DataUpdateCoordinator[MieleLanData]):
             _LOGGER.debug("[%s] DOP2 2/1585 parse failed: %s", self.fab, err)
             return
         self._data.door_state = self._data.device_context.get("door_state")
+
+    async def _maybe_refresh_cm6_context(self) -> None:
+        """Read a CM6 coffee machine's drinks until descaling and brew unit
+        degreasing (DOP2 1/1585, laid out like a CM7's 2/1585) and its latte
+        macchiato count (2/291).
+
+        A CM6160 answers 500 to every DOP2 read while it is off, so it is read
+        only while on: every 10 minutes, and once after a drink. It is left
+        alone while it makes one, since a DOP2 timeout stalls an EK037's whole
+        HTTP server. A failed read keeps the last values.
+        """
+        if not self.is_cm6:
+            return
+        status = usable_status(self._data.state)
+        if status == STATUS_IN_USE:
+            self._cm6_made_drink = True
+        if status in (None, STATUS_OFF, STATUS_IN_USE):
+            return
+        now = time.monotonic()
+        if (
+            not self._cm6_made_drink
+            and now - self._device_context_last_fetch < DEVICE_CONTEXT_REFRESH_INTERVAL
+        ):
+            return
+        self._device_context_last_fetch = now
+        self._cm6_made_drink = False
+        context = dict(self._data.device_context)
+        body = await self._read_cm6_leaf(
+            CM6_DEVICE_CONTEXT_UNIT, DEVICE_CONTEXT_LEAF, self._cm6_context_leaf
+        )
+        if body is not None:
+            context.update(parse_global_device_context(body))
+            # A CM6160 reports 2 here, "preparing" on a CM7, without having
+            # a descaling cartridge.
+            context["descaling_cartridge_raw"] = None
+        body = await self._read_cm6_leaf(2, CM6_STATISTICS_LEAF, self._cm6_statistics_leaf)
+        if body is not None:
+            context.update(parse_cm6_statistics(body))
+        self._data.device_context = context
+
+    async def _read_cm6_leaf(self, unit: int, attribute: int, leaf: LeafState) -> bytes | None:
+        """The body of a 200, else None. Never wakes the machine."""
+        if leaf.stopped:
+            return None
+        try:
+            st, body = await self.client.request(
+                "GET",
+                f"/Devices/{self.fab}/DOP2/{unit}/{attribute}?idx1=0&idx2=0",
+                allowed_status=(200, 403, 404, 500),
+            )
+        except Exception as err:  # noqa: BLE001
+            leaf.miss()
+            _LOGGER.debug("[%s] DOP2 %d/%d read failed: %s", self.fab, unit, attribute, err)
+            return None
+        outcome = classify_read((st, body))
+        if outcome is ReadOutcome.OK:
+            leaf.answered = True
+            return body
+        if outcome is ReadOutcome.UNSUPPORTED:
+            leaf.unsupported()
+        elif outcome is ReadOutcome.OTHER:
+            leaf.miss()
+        _LOGGER.debug("[%s] DOP2 %d/%d answered %d", self.fab, unit, attribute, st)
+        return None
 
     async def _maybe_fetch_program_list(self) -> None:
         """Read the programme list (DOP2 2/1584) once per HA run, where

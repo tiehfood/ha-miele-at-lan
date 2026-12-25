@@ -1695,6 +1695,9 @@
       "drinks_until_brew_unit_degreasing": {
         "name": "Bezüge bis Brüheinheit entfetten"
       },
+      "latte_macchiato_count": {
+        "name": "Latte macchiato (Gerätezähler)"
+      },
       "descaling_cartridge": {
         "name": "Entkalkungskartusche",
         "state": {

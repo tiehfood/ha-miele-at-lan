@@ -549,6 +549,20 @@ def parse_global_device_context(payload: bytes) -> dict[str, Any]:
 # Per-leaf convenience helpers (semantic interpretation)
 # ---------------------------------------------------------------------------
 
+def parse_cm6_statistics(payload: bytes) -> dict[str, int]:
+    """DOP2 2/291 of a CM6 coffee machine: the latte macchiatos it has made.
+
+    On a CM6160 field 9 held 3291, the latte macchiato count on its display,
+    and no other readable leaf held any of the display's counts. It has not
+    been seen counting up. The other fields are not identified.
+    """
+    if len(payload) < 12:
+        return {}
+    root, _ = _walk_fields(payload, 12, struct.unpack_from(">H", payload, 10)[0])
+    value = root.get(9, (None, None))[1]
+    return {"latte_macchiato_count": value} if isinstance(value, int) else {}
+
+
 def parse_hours_of_operation(payload: bytes) -> dict[str, int]:
     """DOP2 2/119 — `CS_HoursOfOperation` (akappner annotation).
 
