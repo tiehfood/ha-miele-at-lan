@@ -49,6 +49,7 @@ def make_coordinator(new_coordinator):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model,device_type,expected", [
+    ("KMDA7476", MieleAppliance.HOB_INDUCTION, True),
     ("KMDA7634", MieleAppliance.HOB_INDUCTION, True),
     ("KMDA7876", MieleAppliance.HOB_INDUCTION, True),
     ("kmda 7876", MieleAppliance.HOB_INDUCT_EXTR, True),
