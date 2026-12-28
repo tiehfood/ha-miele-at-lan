@@ -1,7 +1,8 @@
 """Oven stop: which user request is sent, and the /State fallback.
 
 A started programme gets the first of the app's gentle stop requests that
-the oven offers in DeviceContext field 9 (#61), otherwise STOP. An H6800BMX (XKM3100W, protocol 2) answers HTTP 404 to every DOP2 write. A
+the oven offers in DeviceContext field 9 (#61), otherwise STOP, and then one
+/State read at least (tests/test_oven_stop_query.py). An H6800BMX (XKM3100W, protocol 2) answers HTTP 404 to every DOP2 write. A
 PUT /State {"ProcessAction": 2} on it was acknowledged with
 [{"Success":{"ProcessAction":2}}] and the running programme ended (Status 5
 to 2). A Wake (DeviceAction 2) on the same oven and on a G6992 dishwasher
@@ -38,11 +39,17 @@ DOP2_RESOURCE = f"/Devices/{FAB}/DOP2/2/1583?idx1=0&idx2=0"
 CONTEXT_RESOURCE = f"/Devices/{FAB}/DOP2/1/1585?idx1=0&idx2=0"
 STATE_RESOURCE = f"/Devices/{FAB}/State"
 SUCCESS = b'[{"Success":{"ProcessAction":2}}]'
+ENDED = (200, b'{"Status": 2}')
 FAILURE = b'[{"Failure":{"DeviceAction":null}}]'
 
 
 def _run(coro):
     return asyncio.run(coro)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("custom_components.miele_lan.api.asyncio.sleep", AsyncMock())
 
 
 def _device_context(requests: list[int], unit: int = 1, slots: int = 20) -> bytes:
@@ -118,32 +125,33 @@ def test_not_started_sends_stop_without_a_read(state) -> None:
 
 
 def test_started_sends_the_offered_gentle_request() -> None:
-    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b"")])
+    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
     assert [(c.method, c.resource) for c in stub.calls] == [
         ("GET", CONTEXT_RESOURCE),
         ("PUT", DOP2_RESOURCE),
+        ("GET", STATE_RESOURCE),
     ]
     assert stub.calls[1].body == build_user_request_payload(55)
 
 
 def test_gentle_request_order_follows_the_app_not_the_oven() -> None:
-    stub = ScriptedTransport([(200, _device_context([57, 56, 55])), (204, b"")])
+    stub = ScriptedTransport([(200, _device_context([57, 56, 55])), (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
     assert stub.calls[1].body == build_user_request_payload(55)
 
 
 def test_second_gentle_request_when_the_first_is_not_offered() -> None:
-    stub = ScriptedTransport([(200, _device_context([57, 56])), (204, b"")])
+    stub = ScriptedTransport([(200, _device_context([57, 56])), (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
     assert stub.calls[1].body == build_user_request_payload(56)
 
 
 def test_started_without_a_gentle_request_sends_stop() -> None:
     body = fixture_bytes("g7650_dop2_1585_running_door_closed.hex")
-    stub = ScriptedTransport([(200, body), (204, b"")])
+    stub = ScriptedTransport([(200, body), (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
-    assert [c.resource for c in stub.calls] == [CONTEXT_RESOURCE, DOP2_RESOURCE]
+    assert [c.resource for c in stub.calls] == [CONTEXT_RESOURCE, DOP2_RESOURCE, STATE_RESOURCE]
     assert stub.calls[1].body == build_user_request_payload(OPCODE_STOP)
 
 
@@ -157,7 +165,7 @@ def test_started_without_a_gentle_request_sends_stop() -> None:
     ],
 )
 def test_started_statuses_read_the_device_context(state) -> None:
-    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b"")])
+    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(state))
     assert stub.calls[0].resource == CONTEXT_RESOURCE
     assert stub.calls[1].body == build_user_request_payload(55)
@@ -177,9 +185,9 @@ def test_started_statuses_read_the_device_context(state) -> None:
     ],
 )
 def test_failed_read_falls_back_to_stop(read) -> None:
-    stub = ScriptedTransport([read, (204, b"")])
+    stub = ScriptedTransport([read, (204, b""), ENDED])
     _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
-    assert [c.resource for c in stub.calls] == [CONTEXT_RESOURCE, DOP2_RESOURCE]
+    assert [c.resource for c in stub.calls] == [CONTEXT_RESOURCE, DOP2_RESOURCE, STATE_RESOURCE]
     assert stub.calls[1].body == build_user_request_payload(OPCODE_STOP)
 
 
@@ -213,7 +221,7 @@ def test_blocked_gentle_request_falls_back_to_process_action() -> None:
 
 
 def test_stop_logs_its_choice(caplog) -> None:
-    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b"")])
+    stub = ScriptedTransport([(200, _device_context(H7264B_OFFERED)), (204, b""), ENDED])
     with caplog.at_level(logging.DEBUG, logger="custom_components.miele_lan.api"):
         _run(MieleLanClient(stub, route=FAB).stop_program(RUNNING))
     [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Stop program")]

@@ -17,7 +17,13 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 
-from .api import build_program_select_payload
+from .api import (
+    DOP1_ACK_NAMES,
+    build_dop1_read_request,
+    build_program_select_payload,
+    dop1_response_hex,
+    parse_dop1_ack,
+)
 from .const import (
     CONF_DEVICES,
     DISHWASHER_FAMILY,
@@ -32,6 +38,8 @@ from .dop2_dump import (
     build_dop2_resource,
     build_rest_resource,
     bytes_to_hex,
+    dop1_object_id,
+    redact_dop1_serials,
     redact_serials,
     rest_resource_name,
 )
@@ -40,6 +48,7 @@ from .transport import NetworkConnectionError, NetworkTimeoutError, ParseError
 
 _LOGGER = logging.getLogger(__name__)
 
+SERVICE_DUMP_DOP1_OBJECT = "dump_dop1_object"
 SERVICE_DUMP_DOP2_LEAF = "dump_dop2_leaf"
 SERVICE_DUMP_REST_RESOURCE = "dump_rest_resource"
 SERVICE_SELECT_PROGRAM = "select_program"
@@ -51,6 +60,7 @@ ATTR_IDX1 = "idx1"
 ATTR_IDX2 = "idx2"
 ATTR_RESOURCE = "resource"
 ATTR_PROGRAM_ID = "program_id"
+ATTR_OBJECT_ID = "object_id"
 
 _DOP2_INDEX = vol.All(vol.Coerce(int), vol.Range(min=0, max=65535))
 
@@ -61,6 +71,13 @@ DUMP_DOP2_LEAF_SCHEMA = vol.Schema(
         vol.Required(ATTR_ATTRIBUTE): _DOP2_INDEX,
         vol.Optional(ATTR_IDX1, default=0): _DOP2_INDEX,
         vol.Optional(ATTR_IDX2, default=0): _DOP2_INDEX,
+    }
+)
+
+DUMP_DOP1_OBJECT_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Required(ATTR_OBJECT_ID): dop1_object_id,
     }
 )
 
@@ -149,6 +166,60 @@ async def _async_dump_dop2_leaf(call: ServiceCall) -> ServiceResponse:
         "length": len(body),
         "hex": bytes_to_hex(body),
     }
+
+
+async def _async_dump_dop1_object(call: ServiceCall) -> ServiceResponse:
+    """Read one Dop1 object, for appliances on the old protocol.
+
+    A Dop1 read is a POST with the read request type and an empty section,
+    and no input reaches the section: with data, the same request type
+    selects a dishwasher programme (0x8906). Never raises on a non-200
+    status or on an ack other than success.
+    """
+    hass = call.hass
+    object_id = call.data[ATTR_OBJECT_ID]
+
+    fab = _resolve_fab(hass, call.data[ATTR_DEVICE_ID])
+    coordinator = _resolve_coordinator(hass, fab)
+
+    request = build_dop1_read_request(object_id)
+    try:
+        status, body = await coordinator.client.request(
+            "POST",
+            f"/Devices/{fab}/DOP/",
+            body={"Request": request},
+            allowed_status=ANY_HTTP_STATUS,
+        )
+    except (NetworkConnectionError, NetworkTimeoutError) as err:
+        raise HomeAssistantError(f"Could not reach the appliance: {err}") from err
+    except ParseError as err:
+        raise HomeAssistantError("The appliance's answer could not be decrypted") from err
+
+    serials = _known_serials(hass, fab, coordinator)
+    ack = parse_dop1_ack(body)
+    result: dict[str, Any] = {
+        "object_id": object_id,
+        "request": request,
+        "status": status,
+        "ack": ack,
+        "ack_name": DOP1_ACK_NAMES.get(ack) if ack is not None else None,
+    }
+    try:
+        answer = bytes.fromhex(dop1_response_hex(body)) if ack is not None else None
+    except ValueError:
+        answer = None
+    if answer is None:
+        # Not a Dop1 answer, for example the error page of an appliance
+        # without Dop1: return the body itself.
+        body = redact_serials(body, serials)
+        return {
+            **result,
+            "length": len(body),
+            "hex": bytes_to_hex(body),
+            "text": body.decode("utf-8", errors="replace"),
+        }
+    answer = redact_dop1_serials(redact_serials(answer, serials), serials)
+    return {**result, "length": len(answer), "hex": bytes_to_hex(answer)}
 
 
 async def _async_dump_rest_resource(call: ServiceCall) -> ServiceResponse:
@@ -263,6 +334,14 @@ async def _async_select_program(call: ServiceCall) -> ServiceResponse:
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register domain services once, regardless of how many entries call this."""
+    if not hass.services.has_service(DOMAIN, SERVICE_DUMP_DOP1_OBJECT):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_DUMP_DOP1_OBJECT,
+            _async_dump_dop1_object,
+            schema=DUMP_DOP1_OBJECT_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_DUMP_DOP2_LEAF):
         hass.services.async_register(
             DOMAIN,
@@ -294,6 +373,7 @@ def async_remove_services(hass: HomeAssistant) -> None:
     """Drop domain services once the last config entry has unloaded."""
     if hass.config_entries.async_loaded_entries(DOMAIN):
         return
+    hass.services.async_remove(DOMAIN, SERVICE_DUMP_DOP1_OBJECT)
     hass.services.async_remove(DOMAIN, SERVICE_DUMP_DOP2_LEAF)
     hass.services.async_remove(DOMAIN, SERVICE_DUMP_REST_RESOURCE)
     hass.services.async_remove(DOMAIN, SERVICE_SELECT_PROGRAM)

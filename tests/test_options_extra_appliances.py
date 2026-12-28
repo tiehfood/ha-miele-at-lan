@@ -144,3 +144,15 @@ def test_a_listed_line_wins_over_a_bad_advertise_address(monkeypatch) -> None:
 
     assert result["type"] == "form"
     assert result["errors"] == {"base": "listed_in_other_appliances"}
+
+
+def test_both_forms_take_the_lines_in_a_multiline_box(monkeypatch) -> None:
+    """A single-line input drops the line breaks, so two entries become one bad line (#138)."""
+    flow = _flow(monkeypatch, {EXTRA: EXTRA_IP, OTHER: OTHER_IP})
+    lines = f"{EXTRA}={EXTRA_IP}\n{OTHER}={OTHER_IP}"
+
+    for step in (flow.async_step_known_devices, flow.async_step_freeform):
+        schema = asyncio.run(step())["data_schema"]
+
+        assert schema.schema[STATIC_IPS_TEXT_FIELD].config["multiline"] is True
+        assert schema({STATIC_IPS_TEXT_FIELD: lines})[STATIC_IPS_TEXT_FIELD] == lines
