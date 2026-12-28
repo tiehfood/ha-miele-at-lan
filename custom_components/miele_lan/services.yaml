@@ -38,6 +38,19 @@ dump_dop2_leaf:
           max: 65535
           mode: box
 
+dump_dop1_object:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: miele_lan
+    object_id:
+      required: true
+      example: "8907"
+      selector:
+        text:
+
 dump_rest_resource:
   fields:
     device_id:
