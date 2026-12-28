@@ -73,7 +73,7 @@ Some diagnostic sensors are turned off by default. To turn one on, open the devi
 
 **Notes**
 
-1. The KMDA7634 and KMDA7876 hobs also show **Extractor speed** (Off, 1–3, Boost). It is read-only: the extractor cannot be changed from Home Assistant, nor from the Miele app.
+1. The KMDA7476, KMDA7634 and KMDA7876 hobs also show **Extractor speed** (Off, 1–3, Boost). It is read-only: the extractor cannot be changed from Home Assistant, nor from the Miele app.
 2. These values only exist where the appliance's firmware shares them. They show up on their own after setup, as soon as the appliance first answers, so they can take a while to appear. Lifetime energy and water totals have been seen on G7655, G7197 and G7650 dishwashers and on WEJ885 and WCI660 washing machines; a lifetime energy total on the TEL785WP tumble dryer. Energy and water use for the current or last programme exist for older washing machines (checked on a WMV960) and older dishwashers (checked on a G6992), both on the old protocol. Newer appliances that share these counters get them too (seen counting during a programme on a WCI660 washing machine).
 3. The **Programme** list appears only on dishwashers, washing machines, washer-dryers and dryers that share their programme list (for example a G7655 dishwasher or a TWH780WP dryer). Tumble dryers that share their programme options (for example a TWH780WP) also get **Drying step** and **DryCare 40**. Tumble dryers with an EK037 network module get none of these. See [Choosing a programme](#choosing-a-programme).
 4. Washing machines, washer-dryers and dryers get **Power** once they have answered the DOP2 device read, so the first time it can take until the appliance is next switched on. After that they keep it across restarts. Those without DOP2 (the older protocol, and the newer W2/T2 machines) get no Power switch. Power has been confirmed on a WTR870 washer-dryer; other models get the same command, but it has not been checked on them yet.
@@ -434,14 +434,19 @@ logger:
 With debug logging on, each appliance's state appears in the log as lines containing `polled /State:` or `push /State content:`. These lines help the most.
 Network captures do not help, because the traffic is encrypted.
 
+### Diagnostics
+
+Go to **Settings** > **Devices & services** > **Miele@LAN**, select the three dots and choose **Download diagnostics**. Attach the file to your issue. For each appliance it shows its model, Wi-Fi module, firmware and protocol version, whether it sends push updates, its raw state, how each optional read went and the values read from `2/1585`. Keys, the household ID, addresses, the names you gave your appliances and serial numbers are removed, also from the repair issues Home Assistant adds to the file.
+
 ### Read raw data from an appliance
 
-The maintainer may ask you for raw data. Go to **Developer tools** > **Actions** and use one of these. Both only read; they never change anything on the appliance.
+The maintainer may ask you for raw data. Go to **Developer tools** > **Actions** and use one of these. They only read; they never change anything on the appliance.
 
 - `miele_lan.dump_rest_resource` (**Dump REST resource**): pick the device and a resource (`Ident`, `State`, `State.ExtendedState`, or `Index` for the list of resources the appliance offers). A name from that list can be typed in too, for example `Settings/`.
 - `miele_lan.dump_dop2_leaf` (**Dump DOP2 leaf**): pick the device and enter the unit and attribute numbers you were asked for.
+- `miele_lan.dump_dop1_object` (**Dump DOP1 object**), for appliances on the old protocol: pick the device and enter the object ID you were asked for, as four hex digits, for example `8907`. In YAML, put it in quotes.
 
-In their result, both replace the serial numbers of the household's appliances, and every `FabNumber` value, with `X` characters.
+In their result, all of them replace the serial numbers of the household's appliances, and every `FabNumber` value, with `X` characters (`58` in hex).
 
 There is also an experimental `miele_lan.select_program` action (**Select programme (experimental)**). It **does** change the selected programme on the appliance. Only use it when asked in an issue.
 

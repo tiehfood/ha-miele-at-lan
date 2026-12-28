@@ -30,13 +30,13 @@ import re
 import socket
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from email.utils import format_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Any
 
 from aiohttp import web
 
 from .const import MIELE_SERVICE_TYPES
-from .transport import _miele_pad, decrypt_response
+from .transport import _decrypt, _miele_pad
 
 try:
     from zeroconf import IPVersion, ServiceInfo
@@ -146,17 +146,80 @@ def _sign_and_encrypt(
     return ciphertext, f"MieleH256 {group_id.upper()}:{sig.hex().upper()}"
 
 
-def _decrypt_push(group_key: str, sig_hex: str, body: bytes) -> str | None:
-    """Decrypt an incoming push body. Returns plaintext or None on failure."""
+def _decrypt_padded(group_key: str, sig_hex: str, body: bytes) -> bytes | None:
+    """Decrypt an incoming push body, padding kept: what its signature is
+    checked over. None on failure."""
     try:
         if len(sig_hex) % 2:
             sig_hex = "0" + sig_hex
-        sig = binascii.a2b_hex(sig_hex)
-        plain = decrypt_response(body, sig, bytes.fromhex(group_key))
-        return plain.decode("utf-8", errors="replace")
+        return _decrypt(body, binascii.a2b_hex(sig_hex), bytes.fromhex(group_key))
     except Exception as err:
         _LOGGER.debug("push decrypt failed: %s", err)
         return None
+
+
+def _plaintext(padded: bytes) -> str:
+    """A decrypted push body as text, without its 0x20 padding."""
+    return padded.rstrip(b"\x20").decode("utf-8", errors="replace")
+
+
+def _decrypt_push(group_key: str, sig_hex: str, body: bytes) -> str | None:
+    """Decrypt an incoming push body. Returns plaintext or None on failure."""
+    padded = _decrypt_padded(group_key, sig_hex, body)
+    return None if padded is None else _plaintext(padded)
+
+
+# Requests the integration sends are signed over
+# "METHOD\nhost/resource\ncontent-type\naccept\ndate\n" + body
+# (transport.sign_request). Whether every appliance signs its pushes that
+# way is not known yet, so the host spelling, the two headers and the body
+# padding are tried in every combination and the form that matched is
+# counted. The result is only logged and counted: a push is acted on
+# whether or not its signature verifies.
+def push_signature_variant(
+    *,
+    method: str,
+    path_qs: str,
+    headers: dict[str, str],
+    padded: bytes,
+    group_key: str,
+    sig_hex: str,
+) -> str | None:
+    """Return the label of the canonical form the signature matches, or None.
+
+    `padded` is the decrypted body with its padding (_decrypt_padded).
+    """
+    if len(sig_hex) % 2:
+        sig_hex = "0" + sig_hex
+    sig = binascii.a2b_hex(sig_hex)
+    gk = bytes.fromhex(group_key)
+
+    host = headers.get("Host", "")
+    hosts = {"host": host, "host-no-port": host.rsplit(":", 1)[0]}
+    resource = path_qs.lstrip("/")
+    date = headers.get("Date", "")
+    for host_label, host_value in hosts.items():
+        for ctype_label, ctype in (("ctype", headers.get("Content-Type", "")), ("no-ctype", "")):
+            for accept_label, accept in (("accept", headers.get("Accept", "")), ("no-accept", "")):
+                for body_label, plain in (("padded", padded), ("unpadded", padded.rstrip(b"\x20"))):
+                    canonical = (
+                        f"{method.upper()}\n{host_value}/{resource}\n{ctype}\n{accept}\n{date}\n"
+                    ).encode("utf-8") + plain
+                    expected = hmac.new(gk, canonical, hashlib.sha256).digest()
+                    if hmac.compare_digest(expected, sig):
+                        return ",".join((host_label, ctype_label, accept_label, body_label))
+    return None
+
+
+def date_offset(date: str) -> float | None:
+    """Seconds a push's Date header is ahead of local time; None if unreadable."""
+    try:
+        sent = parsedate_to_datetime(date)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if sent.tzinfo is None:
+        return None
+    return round((sent - dt.datetime.now(dt.UTC)).total_seconds(), 1)
 
 
 class MielePushListener:
@@ -182,8 +245,15 @@ class MielePushListener:
         device_name: str = DEFAULT_DEVICE_NAME,
         country_domain: str = DEFAULT_COUNTRY_DOMAIN,
         zeroconf: AsyncZeroconf | None = None,
+        is_known_peer: Callable[[str], bool] | None = None,
     ) -> None:
         self._our_fab = our_fab
+        # Whether a fab number is a set-up appliance. A callable, not the
+        # coordinator dict: setup rebinds that dict after the listener is
+        # built, and the recovery watcher adds appliances later. Only their
+        # pushes are counted, so a fab number invented in a URL lands in no
+        # count, log line or diagnostics. None counts all.
+        self._is_known_peer = is_known_peer
         self._group_id = group_id.upper()
         self._group_key = group_key
         self._host_ip = host_ip
@@ -199,6 +269,9 @@ class MielePushListener:
         self._sub_slots: dict[str, int] = {}
         self._peer_connections: dict[str, set[asyncio.BaseTransport]] = {}
         self._hostname = synthetic_mac_hostname(our_fab)
+        # Push signatures, checked and counted, never acted on. Per appliance
+        # by fab number; the diagnostics show its type instead.
+        self.signature_checks: dict[str, dict[str, Any]] = {}
 
     @property
     def hostname(self) -> str:
@@ -366,6 +439,62 @@ class MielePushListener:
         gid, sig = rest.split(":", 1)
         return gid, sig
 
+    def _check_signature(
+        self, request: web.Request, headers: dict[str, str], padded: bytes, sig: str
+    ) -> None:
+        """Check a decrypted push's MieleH256 signature, and log and count the
+        result. Nothing else: the push is handled the same either way. Never
+        raises, so a checking error can never cost a push."""
+        fab = request.match_info.get("peerfab", "")
+        try:
+            self._count_signature(request, headers, padded, sig, fab)
+        except Exception as err:  # noqa: BLE001 - checking must never break a push
+            _LOGGER.debug("[%s] push signature could not be checked: %s", fab, err)
+
+    def _count_signature(
+        self, request: web.Request, headers: dict[str, str], padded: bytes, sig: str, fab: str
+    ) -> None:
+        if self._is_known_peer is not None and not self._is_known_peer(fab):
+            _LOGGER.debug("[%s] push from an appliance that is not set up; not counted", fab)
+            return
+        variant = push_signature_variant(
+            method=request.method,
+            path_qs=request.path_qs,
+            headers=headers,
+            padded=padded,
+            group_key=self._group_key,
+            sig_hex=sig,
+        )
+        counts = self.signature_checks.setdefault(fab, {"verified": 0, "mismatched": 0})
+        if variant is None:
+            counts["mismatched"] += 1
+            if counts["mismatched"] == 1:
+                _LOGGER.info(
+                    "[%s] a push signature did not verify (method %s, Host %r, "
+                    "Content-Type %r, Accept %r, body %d bytes); it was acted on "
+                    "as usual. Further mismatches are logged at debug level",
+                    fab, request.method, headers.get("Host", ""),
+                    headers.get("Content-Type", ""), headers.get("Accept", ""), len(padded),
+                )
+            else:
+                _LOGGER.debug("[%s] push signature did not verify", fab)
+            return
+        counts["verified"] += 1
+        forms = counts.setdefault("forms", {})
+        forms[variant] = forms.get(variant, 0) + 1
+        offset = date_offset(headers.get("Date", ""))
+        if offset is None:
+            # Verified, but no Date to measure the module's clock with.
+            counts["date_unreadable"] = counts.get("date_unreadable", 0) + 1
+        else:
+            # How far the module's clock is off: data for a freshness rule.
+            seen = counts.setdefault("date_offset_s", {"min": offset, "max": offset})
+            seen.update(last=offset, min=min(seen["min"], offset), max=max(seen["max"], offset))
+        _LOGGER.debug(
+            "[%s] push signature verified (form %s, Date %s s from local time)",
+            fab, variant, "?" if offset is None else f"{offset:+.0f}",
+        )
+
     async def _emit(self, ev: PushEvent) -> None:
         try:
             await self._on_push(ev)
@@ -396,7 +525,11 @@ async def _handle_supervision_push(request: web.Request) -> web.Response:
 
     plain = None
     if gid.lower() == listener._group_id.lower() and sig and body:
-        plain = _decrypt_push(listener._group_key, sig, body)
+        # Decrypted once: the padded body is what the signature covers.
+        padded = _decrypt_padded(listener._group_key, sig, body)
+        if padded is not None:
+            plain = _plaintext(padded)
+            listener._check_signature(request, headers, padded, sig)
     if plain is None:
         _LOGGER.warning(
             "push from %s on %s — decryption failed (group_id match=%s, sig_len=%d)",

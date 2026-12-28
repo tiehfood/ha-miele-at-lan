@@ -23,6 +23,7 @@ from homeassistant.components import zeroconf
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
 
 from .cloud import (
     CONSUMER_CLIENT_IDS,
@@ -57,6 +58,9 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# One appliance per line; a plain `str` field is a single-line input.
+_STATIC_IPS_TEXT = TextSelector(TextSelectorConfig(multiline=True))
 
 
 def _validate_keys(group_id: str, group_key: str) -> tuple[str, str] | None:
@@ -455,7 +459,7 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                                 if fab not in names
                             )
                         },
-                    ): str,
+                    ): _STATIC_IPS_TEXT,
                 }
             ),
             errors=errors,
@@ -502,7 +506,7 @@ class MieleLanOptionsFlow(config_entries.OptionsFlow):
                     vol.Optional(
                         STATIC_IPS_TEXT_FIELD,
                         description={"suggested_value": default_text},
-                    ): str,
+                    ): _STATIC_IPS_TEXT,
                     vol.Optional(
                         CONF_ADVERTISE_ADDRESS,
                         description={"suggested_value": current_addr},

@@ -18,6 +18,7 @@ that reports itself as dimmable gets a brightness as well.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from homeassistant.components.light import (
@@ -48,6 +49,9 @@ _LOGGER = logging.getLogger(__name__)
 # running, its cloud state has no `light` field and the cloud `light` action
 # list is empty. A light entity for these would never show a state.
 _NO_LIGHT_STATE_MODELS = frozenset({"H6800BMX"})
+# Measured on a DA 4208 D (EK039W, FW 02.80): fade-out finishes in ~1.6 s
+# and fade-in to 100 % in ~2.6 s; 5 s leaves ~2x margin.
+_RAMP_SETTLE_SECONDS = 5.0
 
 
 def _light_is_dead(data: Any) -> bool:
@@ -82,6 +86,9 @@ class MieleLanLight(MieleLanEntity, LightEntity):
         # The write always carries a dim value, so switching on without a
         # brightness needs the last one to come back at the same level.
         self._last_dim_value = DOP1_HOOD_MAX_DIM_VALUE
+        # Hoods with hardware fade-in/fade-out push intermediate dim values
+        # while Light stays 1; ignore updates until the ramp has settled.
+        self._ignore_dim_until = 0.0
 
     @property
     def _dim_value(self) -> int | None:
@@ -110,7 +117,11 @@ class MieleLanLight(MieleLanEntity, LightEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        if self.is_on and self._dim_value:
+        if (
+            time.monotonic() >= self._ignore_dim_until
+            and self.is_on
+            and self._dim_value
+        ):
             self._last_dim_value = self._dim_value
         super()._handle_coordinator_update()
 
@@ -127,27 +138,34 @@ class MieleLanLight(MieleLanEntity, LightEntity):
 
     async def _set_light(self, on: bool, dim_value: int = DOP1_HOOD_MAX_DIM_VALUE) -> None:
         client = self.coordinator.client
-        if self.coordinator.hood_dop1_supported:
-            try:
-                await client.set_main_light_dop1(on, dim_value)
-            except Exception as err:  # noqa: BLE001
-                # A hood with remote control off answered the /State write
-                # with 400, which counts as a no-op success, so the fallback
-                # would hide the failure.
-                if isinstance(err, HomeAssistantError) and (
-                    remote_off := self._hood_remote_off_error()
-                ) is not None:
-                    raise remote_off from err
-                # A light that can't be switched is worse than a slow one, so
-                # any other Dop1 failure falls through to the /State path that
-                # every other lightable appliance uses.
-                _LOGGER.warning(
-                    "Dop1 main-light write failed (%s) — falling back to /State", err
-                )
-            else:
-                await self.coordinator.async_request_refresh()
-                return
-        await (client.light_on() if on else client.light_off())
+        # Hold off learning while the write (possibly a 10 s Dop1 timeout plus
+        # /State fallback) is in flight, then start the settle window before the
+        # immediate refresh so neither the refresh nor the fade is learned.
+        self._ignore_dim_until = float("inf")
+        wrote_dop1 = False
+        try:
+            if self.coordinator.hood_dop1_supported:
+                try:
+                    await client.set_main_light_dop1(on, dim_value)
+                    wrote_dop1 = True
+                except Exception as err:  # noqa: BLE001
+                    # A hood with remote control off answered the /State write
+                    # with 400, which counts as a no-op success, so the fallback
+                    # would hide the failure.
+                    if isinstance(err, HomeAssistantError) and (
+                        remote_off := self._hood_remote_off_error()
+                    ) is not None:
+                        raise remote_off from err
+                    # A light that can't be switched is worse than a slow one, so
+                    # any other Dop1 failure falls through to the /State path that
+                    # every other lightable appliance uses.
+                    _LOGGER.warning(
+                        "Dop1 main-light write failed (%s) — falling back to /State", err
+                    )
+            if not wrote_dop1:
+                await (client.light_on() if on else client.light_off())
+        finally:
+            self._ignore_dim_until = time.monotonic() + _RAMP_SETTLE_SECONDS
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -155,7 +173,9 @@ class MieleLanLight(MieleLanEntity, LightEntity):
         if brightness is None:
             await self._set_light(True, self._last_dim_value)
         else:
-            await self._set_light(True, brightness * 257)
+            dim_value = brightness * 257
+            self._last_dim_value = dim_value
+            await self._set_light(True, dim_value)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set_light(False)
